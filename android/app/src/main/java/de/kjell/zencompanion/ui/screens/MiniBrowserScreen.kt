@@ -1,7 +1,6 @@
 package de.kjell.zencompanion.ui.screens
 
 import androidx.compose.material3.FilledTonalIconButton
-import de.kjell.zencompanion.data.AddressActions
 import de.kjell.zencompanion.data.AddressEntry
 import de.kjell.zencompanion.data.AddressKind
 import de.kjell.zencompanion.data.KeptPageLifetime
@@ -2816,29 +2815,13 @@ private fun BrowserPageScreen(
                             openAddressTarget(target)
                             finishAddressEdit()
                         },
-                        onPickCommand = { row ->
+                        onClearAddressScope = viewModel::clearAddressScope,
+                        onPickSpace = { row ->
                             viewModel.selectCommand()
                             addressSubmitted = true
                             finishAddressEdit()
-                            val command = row.command.orEmpty()
-                            if (row.kind == AddressKind.SPACE) {
-                                command.toIntOrNull()?.let(onSelectSpace)
-                                spacesDrawer?.open()
-                            } else {
-                                when (command) {
-                                    AddressActions.RELOAD -> reloadPage()
-                                    AddressActions.FIND -> {
-                                        viewModel.openFind()
-                                        session.translation.findInPageOpened()
-                                    }
-                                    AddressActions.SHARE -> shareUrl(context, effectiveUrl, state.currentTitle)
-                                    AddressActions.COPY_LINK -> if (effectiveUrl.isNotEmpty()) {
-                                        copyLink(context, effectiveUrl)
-                                        viewModel.confirmCopied()
-                                    }
-                                    AddressActions.DOWNLOADS -> onOpenDownloads()
-                                }
-                            }
+                            row.command?.toIntOrNull()?.let(onSelectSpace)
+                            spacesDrawer?.open()
                         },
                         // A private page shows none: they belong to the normal profile.
                         essentials = if (session.isPrivate) emptyList() else essentials,

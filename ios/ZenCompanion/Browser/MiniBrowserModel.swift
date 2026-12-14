@@ -570,7 +570,6 @@ enum AddressKind: String {
     case zenTab = "zen_tab"
     case bookmark
     case history
-    case action
     case space
 
     var label: String {
@@ -579,7 +578,6 @@ enum AddressKind: String {
         case .zenTab: "Zen tab"
         case .bookmark: "Bookmark"
         case .history: "History"
-        case .action: "Action"
         case .space: "Space"
         }
     }
@@ -589,14 +587,13 @@ enum AddressKind: String {
 /// first word of the text, then the words to look for. The long form and the
 /// short symbol do the same.
 enum AddressScope: CaseIterable {
-    case bookmarks, tabs, history, actions, spaces
+    case bookmarks, tabs, history, spaces
 
     var word: String {
         switch self {
         case .bookmarks: "@bookmarks"
         case .tabs: "@tabs"
         case .history: "@history"
-        case .actions: "@actions"
         case .spaces: "@spaces"
         }
     }
@@ -606,8 +603,17 @@ enum AddressScope: CaseIterable {
         case .bookmarks: "*"
         case .tabs: "%"
         case .history: "^"
-        case .actions: ">"
         case .spaces: "`"
+        }
+    }
+
+    /// What the pill in the field says.
+    var label: String {
+        switch self {
+        case .bookmarks: "Bookmarks"
+        case .tabs: "Tabs"
+        case .history: "History"
+        case .spaces: "Spaces"
         }
     }
 
@@ -616,7 +622,6 @@ enum AddressScope: CaseIterable {
         case .bookmarks: [.bookmark]
         case .tabs: [.openTab, .zenTab]
         case .history: [.history]
-        case .actions: [.action]
         case .spaces: [.space]
         }
     }
@@ -627,6 +632,22 @@ struct AddressQuery: Equatable {
     let scope: AddressScope?
     let text: String
 
+    init(scope: AddressScope?, text: String) {
+        self.scope = scope
+        self.text = text
+    }
+
+    /// The scope the field turns into a pill, with the text that stays: a
+    /// scope word already followed by a space, so "*" alone is still text
+    /// being typed.
+    static func pill(_ raw: String) -> AddressQuery? {
+        let query = AddressQuery(raw)
+        let trimmed = raw.drop(while: \.isWhitespace)
+        let rest = trimmed.drop { !$0.isWhitespace }
+        guard let scope = query.scope, !rest.isEmpty else { return nil }
+        return AddressQuery(scope: scope, text: String(rest.dropFirst()))
+    }
+
     /// A scope is the first word and nothing else: "*" or "@tabs" alone, or
     /// followed by a space and the search. "100%" and "a > b" are text.
     init(_ raw: String) {
@@ -635,18 +656,16 @@ struct AddressQuery: Equatable {
         guard let scope = AddressScope.allCases.first(where: {
             first.caseInsensitiveCompare($0.word) == .orderedSame || first == $0.symbol
         }) else {
-            self.scope = nil
-            self.text = raw
+            self.init(scope: nil, text: raw)
             return
         }
-        self.scope = scope
-        self.text = trimmed.dropFirst(first.count).trimmingCharacters(in: .whitespacesAndNewlines)
+        self.init(scope: scope, text: trimmed.dropFirst(first.count).trimmingCharacters(in: .whitespacesAndNewlines))
     }
 }
 
 /// One thing the address field can offer besides a search phrase: a page of
-/// one of the sources, or a command. `url` is empty for a command or a space,
-/// and `command` then names what the row does.
+/// one of the sources, or a space. `url` is empty for a space, and `command`
+/// then holds its index.
 struct AddressEntry: Equatable {
     let kind: AddressKind
     let title: String
@@ -657,24 +676,6 @@ struct AddressEntry: Equatable {
     var displayAddress: String {
         BrowserVisit(url: url, title: title, lastVisited: .distantPast, visits: 0).displayAddress
     }
-}
-
-/// The page commands the field can run, by their `AddressEntry.command`.
-enum AddressActions {
-    static let reload = "reload"
-    static let find = "find"
-    static let share = "share"
-    static let copyLink = "copyLink"
-    static let downloads = "downloads"
-
-    /// The commands in the order they list.
-    static let all: [AddressEntry] = [
-        AddressEntry(kind: .action, title: "Reload page", command: reload),
-        AddressEntry(kind: .action, title: "Find in page", command: find),
-        AddressEntry(kind: .action, title: "Share page", command: share),
-        AddressEntry(kind: .action, title: "Copy link", command: copyLink),
-        AddressEntry(kind: .action, title: "Downloads", command: downloads),
-    ]
 }
 
 /// Matching the field's text against the entries of every source. Pure, so the
@@ -792,7 +793,7 @@ enum AddressSearch {
 }
 
 /// One row of the address field's list: a page from the history, a bookmark
-/// or tab, a command, a phrase the engine suggests, or the one row the field
+/// or tab, a space, a phrase the engine suggests, or the one row the field
 /// always has — what the typed text itself would do.
 struct AddressSuggestion: Identifiable, Equatable {
     /// The page the row opens, or nil for a search phrase.
@@ -808,7 +809,7 @@ struct AddressSuggestion: Identifiable, Equatable {
     var symbol: String? = nil
     /// Where the row comes from; nil for a phrase and the typed row.
     var kind: AddressKind? = nil
-    /// What a command row does: an `AddressActions` name, or a space's index.
+    /// What a space row does: the space's index.
     var command: String? = nil
 
     var id: String {
@@ -822,13 +823,13 @@ struct AddressSuggestion: Identifiable, Equatable {
         AddressSuggestion(visit: visit, text: visit.title.isEmpty ? visit.host : visit.title, kind: kind)
     }
 
-    /// A bookmark, a tab, a command or a space, as the list prints it.
+    /// A bookmark, a tab or a space, as the list prints it.
     static func entry(_ entry: AddressEntry) -> AddressSuggestion {
         if let command = entry.command {
             return AddressSuggestion(
                 visit: nil,
                 text: entry.title,
-                symbol: entry.kind == .space ? "square.stack" : "bolt",
+                symbol: "square.stack",
                 kind: entry.kind,
                 command: command
             )
@@ -950,8 +951,10 @@ final class MiniBrowserModel {
     var suggestions: [String] = []
     /// Pages from the history for the same text, above the suggestions.
     var historySuggestions: [BrowserVisit] = []
-    /// Bookmarks, tabs, commands and spaces for the same text, above the history.
+    /// Bookmarks, tabs and spaces for the same text, above the history.
     var entrySuggestions: [AddressEntry] = []
+    /// The scope the field recognized, worn as a pill before the text.
+    private(set) var addressScope: AddressScope?
     /// What the panel draws, as one ordered array: the history matches first,
     /// then the engine's phrases the history does not already name. Worked out
     /// from both parts every time it is read, so an answer that arrives late
@@ -976,15 +979,14 @@ final class MiniBrowserModel {
     }
 
     /// What the sources offer the address field, in the order their rows list:
-    /// the open tabs, the Zen tabs, the bookmarks, then the commands and the
-    /// spaces that only a scope shows.
+    /// the open tabs, the Zen tabs, the bookmarks, then the spaces that only a
+    /// scope shows.
     private func addressEntries() -> [AddressEntry] {
         let spaces = host?.addressSpaces ?? []
         let marks = bookmarks.effectiveSources().map { bookmarks.tree(for: $0) }
         return (host?.openTabEntries(excluding: self) ?? [])
             + AddressSearch.zenTabEntries(spaces)
             + AddressSearch.bookmarkEntries(marks)
-            + AddressActions.all
             + AddressSearch.spaceEntries(spaces)
     }
 
@@ -2430,11 +2432,30 @@ final class MiniBrowserModel {
         recordVisit()
     }
 
+    /// A scope word followed by a space becomes a pill, and only the rest
+    /// stays in the field.
+    func recognizeAddressScope() {
+        guard addressScope == nil, let pill = AddressQuery.pill(addressText) else { return }
+        addressScope = pill.scope
+        addressText = pill.text
+    }
+
+    /// Backspace on an empty field takes the pill off, and the field searches
+    /// everything again.
+    func clearAddressScope() {
+        guard addressScope != nil else { return }
+        addressScope = nil
+        refreshSuggestions(isEditing: true)
+    }
+
     /// Asks for suggestions when [isEditing] and the text is a search query.
     /// A URL, blank text, a custom engine, or a closed field sends nothing.
     func refreshSuggestions(isEditing: Bool) {
         if !isEditing || suggestionsSuspended {
-            if !isEditing { suggestionsSuspended = false }
+            if !isEditing {
+                suggestionsSuspended = false
+                addressScope = nil
+            }
             cancelSuggestionRequest()
             return
         }
@@ -2442,7 +2463,8 @@ final class MiniBrowserModel {
         // flicker on every keystroke.
         cancelSuggestionRequest(keepingList: true)
         // Local, so it answers right away and also for a typed address.
-        let query = AddressQuery(addressText)
+        let query = addressScope.map { AddressQuery(scope: $0, text: addressText.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            ?? AddressQuery(addressText)
         let visits: [BrowserVisit]
         switch query.scope {
         case nil: visits = history.suggestions(for: addressText, excluding: currentURL)

@@ -22,7 +22,6 @@ class AddressSourcesTests {
             "@bookmarks" to AddressScope.BOOKMARKS, "*" to AddressScope.BOOKMARKS,
             "@tabs" to AddressScope.TABS, "%" to AddressScope.TABS,
             "@history" to AddressScope.HISTORY, "^" to AddressScope.HISTORY,
-            "@actions" to AddressScope.ACTIONS, ">" to AddressScope.ACTIONS,
             "@spaces" to AddressScope.SPACES, "`" to AddressScope.SPACES,
         )
         expected.forEach { (token, scope) ->
@@ -33,8 +32,17 @@ class AddressSourcesTests {
     }
 
     @Test
+    fun aScopeWordBecomesAPillOnlyOnceASpaceFollowsIt() {
+        assertNull(AddressQuery.pill("*"))
+        assertNull(AddressQuery.pill("@tabs"))
+        assertNull(AddressQuery.pill("100% sure"))
+        assertEquals(AddressQuery(AddressScope.BOOKMARKS, ""), AddressQuery.pill("* "))
+        assertEquals(AddressQuery(AddressScope.TABS, "zen"), AddressQuery.pill("%  zen".replace("  ", " ")))
+    }
+
+    @Test
     fun aScopeIsOnlyTheFirstWordOnItsOwn() {
-        listOf("100%", "*foo", "a > b", "docs @tabs", "@tabsfoo", "what is ^2").forEach {
+        listOf("100%", "*foo", "a > b", "> reload", "docs @tabs", "@tabsfoo", "what is ^2").forEach {
             assertNull(it, AddressQuery.parse(it).scope)
             assertEquals(it, it, AddressQuery.parse(it).text)
         }
@@ -48,7 +56,7 @@ class AddressSourcesTests {
             tab("Docs three", "https://docs.example/3"),
             zen("Docs zen", "https://docs.example/z"),
             mark("Docs mark", "https://docs.example/m"),
-            AddressEntry(AddressKind.ACTION, "Docs action", command = "reload"),
+            AddressEntry(AddressKind.SPACE, "Docs space", command = "0"),
         )
         val found = AddressSearch.match(entries, AddressQuery.parse("docs"))
         assertEquals(
