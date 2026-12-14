@@ -1036,6 +1036,15 @@ private struct TabsSettingsPage: View {
                     KeptPageLifetimeCard(lifetime: $model.keptPageLifetime, scheme: scheme)
 
                     SettingsToggleRow(
+                        title: "settings.save_closed_tabs",
+                        systemImage: "clock.arrow.circlepath",
+                        scheme: scheme,
+                        subtitle: "settings.save_closed_tabs.subtitle",
+                        isOn: $model.saveClosedTabs
+                    )
+                    .groupedCard(scheme)
+
+                    SettingsToggleRow(
                         title: "settings.dock_opens_history",
                         systemImage: "clock.arrow.circlepath",
                         scheme: scheme,
@@ -1044,6 +1053,17 @@ private struct TabsSettingsPage: View {
                     )
                     .groupedCard(scheme)
                 }
+            }
+
+            SettingsSection(title: "settings.pinning", scheme: scheme) {
+                SettingsToggleRow(
+                    title: "settings.keep_pinned_tabs",
+                    systemImage: "pin",
+                    scheme: scheme,
+                    subtitle: "settings.keep_pinned_tabs.subtitle",
+                    isOn: $model.keepPinnedTabs
+                )
+                .groupedCard(scheme)
             }
 
             SettingsSection(title: "settings.private_tabs", scheme: scheme) {

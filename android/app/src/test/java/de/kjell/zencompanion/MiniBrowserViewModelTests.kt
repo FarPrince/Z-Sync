@@ -1143,6 +1143,12 @@ private class FakeMiniBrowserRepository(
         )
     }
 
+    override suspend fun addFolder(
+        name: String,
+        pages: List<SpacesSyncService.FolderPage>,
+        spaceId: String,
+    ): String = "folder"
+
     override suspend fun deleteTab(id: String) = Unit
 
     override suspend fun renameTab(id: String, label: String) = Unit

@@ -31,6 +31,8 @@ class SettingsStorageTests {
         assertFalse(state.requestDesktopSite)
         assertTrue(state.linkPreviews)
         assertFalse(state.dockOpensHistory)
+        assertTrue(state.saveClosedTabs)
+        assertFalse(state.keepPinnedTabs)
         assertFalse(state.openSpaceLinksExternally)
     }
 
@@ -42,6 +44,8 @@ class SettingsStorageTests {
         repository.setRequestDesktopSite(true)
         repository.setLinkPreviews(false)
         repository.setDockOpensHistory(true)
+        repository.setSaveClosedTabs(false)
+        repository.setKeepPinnedTabs(true)
         repository.setOpenSpaceLinksExternally(true)
 
         val state = repository().load()
@@ -50,6 +54,8 @@ class SettingsStorageTests {
         assertTrue(state.requestDesktopSite)
         assertFalse(state.linkPreviews)
         assertTrue(state.dockOpensHistory)
+        assertFalse(state.saveClosedTabs)
+        assertTrue(state.keepPinnedTabs)
         assertTrue(state.openSpaceLinksExternally)
     }
 

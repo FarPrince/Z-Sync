@@ -860,6 +860,152 @@ object SpacesSyncService {
         return recordId
     }
 
+    /** One page of a group on its way into a Zen folder. */
+    data class FolderPage(val url: String, val title: String)
+
+    /**
+     * Saves a group of pages as one new Zen folder at the root of a space's
+     * pinned tabs: one `folder` record, one pinned `tab` record per page and
+     * the space's own record rewritten with the folder in its `children`. The
+     * tabs are always pinned, whatever the normal-tabs setting says: a folder
+     * holds only pinned tabs. Returns the folder's record id.
+     */
+    suspend fun addFolder(
+        context: Context,
+        name: String,
+        pages: List<FolderPage>,
+        spaceId: String,
+    ): String {
+        if (AccountStore.isDemo(context)) {
+            return addFolderLocally(name, pages, spaceId)
+        }
+        return AccountStore.withClient(context) { addFolder(client = it, name = name, pages = pages, spaceId = spaceId) }
+    }
+
+    /** Sample-data save: same cache rewrite as a live save, no Firefox Sync. */
+    private fun addFolderLocally(name: String, pages: List<FolderPage>, spaceId: String): String {
+        if (SnapshotCache.cachedSnapshotShared == null) {
+            SnapshotCache.cache(DemoCatalog.snapshot)
+        }
+        val folderId = ZenSpaces.newTabRecordId()
+        SnapshotCache.insertCachedFolder(
+            spaceId,
+            folder = cachedFolder(folderId, name, pages.map { ZenSpaces.newTabRecordId() to it }),
+            fetchedAtMillis = System.currentTimeMillis(),
+        )
+        AppEvents.emitSnapshotStale()
+        return folderId
+    }
+
+    suspend fun addFolder(
+        client: SyncClient,
+        name: String,
+        pages: List<FolderPage>,
+        spaceId: String,
+    ): String =
+        withContext(Dispatchers.IO) {
+            ensureWritable(client)
+            if (SyncSafety.safeSyncEnabled) {
+                addFolderSafe(client, name, pages, spaceId)
+            } else {
+                addFolderLegacy(client, name, pages, spaceId)
+            }
+        }
+
+    /** The cached shape of a new folder, so the spaces show it before the next read. */
+    private fun cachedFolder(
+        folderId: String,
+        name: String,
+        tabs: List<Pair<String, FolderPage>>,
+    ): ZenSpaces.ZenFolder =
+        ZenSpaces.ZenFolder(
+            id = folderId,
+            name = name,
+            icon = null,
+            tabs = tabs.map { (id, page) ->
+                ZenSpaces.ZenTab(
+                    id = id,
+                    url = page.url,
+                    title = page.title,
+                    iconURL = null,
+                    icon = null,
+                    hasStaticIcon = false,
+                )
+            },
+        )
+
+    /**
+     * The folder record, the pinned tab records inside it and the space with
+     * the folder added to its children, from one read. The space must come
+     * from that read (SPEC §7.5).
+     */
+    private fun folderBatch(
+        client: SyncClient,
+        records: List<JSONObject>,
+        folderId: String,
+        name: String,
+        tabs: List<Pair<String, FolderPage>>,
+        spaceId: String,
+    ): List<JSONObject> {
+        val target = resolveAddTarget(client, records, spaceId, folderId = null, kind = SaveKind.PINNED)
+        val folder = JSONObject()
+            .put("id", folderId)
+            .put("kind", "folder")
+            .put(
+                "data",
+                JSONObject()
+                    .put("folderId", folderId)
+                    .put("name", name)
+                    .put("icon", "")
+                    .put("workspaceUuid", spaceId)
+                    .put("parentFolderId", JSONObject.NULL)
+                    .put("children", jsonArray(tabs.map { it.first })),
+            )
+        val tabRecords = tabs.map { (id, page) ->
+            val record = tabCleartext(id, page.url, page.title, spaceId, target, folderId = null, kind = SaveKind.PINNED)
+            record.getJSONObject("data").put("folderId", folderId)
+            record
+        }
+        return listOf(folder) + tabRecords + target.parentWrite(folderId)
+    }
+
+    private fun addFolderSafe(client: SyncClient, name: String, pages: List<FolderPage>, spaceId: String): String {
+        val folderId = ZenSpaces.newTabRecordId()
+        // Fixed before the first try, so the retry is idempotent.
+        val tabs = pages.map { ZenSpaces.newTabRecordId() to it }
+        var lastFailure: PostOutcome = PostOutcome.Applied
+        for (attempt in 0 until 2) {
+            val read = client.getCollectionWithMetadata(collection)
+            val batch = folderBatch(client, read.records, folderId, name, tabs, spaceId)
+            when (val outcome = client.postRecords(collection, batch, read.lastModified)) {
+                is PostOutcome.Applied -> {
+                    cacheAddedFolder(spaceId, cachedFolder(folderId, name, tabs))
+                    return folderId
+                }
+                else -> lastFailure = outcome
+            }
+        }
+        throw SyncError.Conflict("add folder '$folderId': ${failureSummary(lastFailure)}")
+    }
+
+    private fun addFolderLegacy(client: SyncClient, name: String, pages: List<FolderPage>, spaceId: String): String {
+        val folderId = ZenSpaces.newTabRecordId()
+        val tabs = pages.map { ZenSpaces.newTabRecordId() to it }
+        val batch = folderBatch(client, client.getRecords(collection), folderId, name, tabs, spaceId)
+        // The space last: a failure in between leaves a folder nothing points
+        // to, never a space pointing to a folder that is not there.
+        for (record in batch) {
+            client.putRecord(collection = collection, id = record.getString("id"), obj = record)
+        }
+        cacheAddedFolder(spaceId, cachedFolder(folderId, name, tabs))
+        return folderId
+    }
+
+    private fun cacheAddedFolder(spaceId: String, folder: ZenSpaces.ZenFolder) {
+        SnapshotCache.insertCachedFolder(spaceId, folder, fetchedAtMillis = System.currentTimeMillis())
+        AppEvents.emitSnapshotStale()
+    }
+
     suspend fun deleteTab(context: Context, id: String) {
         if (AccountStore.isDemo(context)) {
             SnapshotCache.removeCachedTab(id, fetchedAtMillis = System.currentTimeMillis())

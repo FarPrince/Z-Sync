@@ -32,9 +32,9 @@ class ClosedPagesRecordingTests {
      * The archive's list for a test, on a file of its own so no test writes
      * the reader's own.
      */
-    private fun store(): OpenPagesStore {
+    private fun store(saves: Boolean = true): OpenPagesStore {
         val closedFile = File(folder.newFolder(), "closed-pages.json")
-        ClosedPages.start(closedFile)
+        ClosedPages.start(closedFile) { saves }
         return OpenPagesStore(
             folder.newFolder(),
             now = { clock },
@@ -45,6 +45,16 @@ class ClosedPagesRecordingTests {
     private fun sameDocument(left: String, right: String) = left == right
 
     // MARK: - What the reader closed
+
+    @Test
+    fun closingAPageWritesNothingWithSaveClosedTabsOff() {
+        val pages = store(saves = false)
+        val page = pages.open(a, "A")
+
+        pages.close(page.id)
+
+        assertTrue(ClosedPages.entries.value.isEmpty())
+    }
 
     @Test
     fun closingAPageFromTheMenuRemembersIt() {

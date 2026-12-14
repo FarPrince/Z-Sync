@@ -49,10 +49,27 @@ data class OpenPage(
      * Settings default: it starts at the reader's setting, as a new page does.
      */
     val desktop: Boolean? = null,
+    /**
+     * The group the page belongs to; null for a page on its own. A group is
+     * only the pages that share one, so every member carries its name and
+     * color, and one that has lost its last page is gone.
+     */
+    val group: PageGroup? = null,
 ) {
     val isKept: Boolean get() = keptAt != null
     val isPrivate: Boolean get() = privateProfile != null
 }
+
+/**
+ * A name and a color shared by the pages grouped under it. Like the pages, a
+ * group lives on this phone only, until the user saves it to Zen as a folder.
+ */
+data class PageGroup(
+    val id: String,
+    val name: String,
+    /** Which of the app's group colors, counted from 0; the UI wraps it. */
+    val colorIndex: Int,
+)
 
 /**
  * How long a page stays once the user has left it. A month by default. The
@@ -153,8 +170,89 @@ class OpenPagesStore(
      */
     fun recencyOrder(): List<OpenPage> {
         val active = _activeId.value
-        return _pages.value.filter { it.id != active }.sortedBy { it.lastUsedAt } +
-            _pages.value.filter { it.id == active }
+        return clustered(
+            _pages.value.filter { it.id != active }.sortedBy { it.lastUsedAt } +
+                _pages.value.filter { it.id == active },
+        )
+    }
+
+    /** The groups, in the order of their first page. */
+    fun groups(): List<PageGroup> = _pages.value.mapNotNull { it.group }.distinctBy { it.id }
+
+    /** The pages of one group, in the store's order. */
+    fun pagesIn(groupId: String): List<OpenPage> = _pages.value.filter { it.group?.id == groupId }
+
+    /**
+     * The pages of a group worth writing to Zen: a private page never leaves
+     * the phone, and only a web address is a tab there.
+     */
+    fun savablePagesIn(groupId: String): List<OpenPage> =
+        pagesIn(groupId).filter { !it.isPrivate && KeptPagesPolicy.isWebAddress(it.url) }
+
+    /**
+     * Starts a group with one page and returns it. The color is the first of
+     * the palette's [colorCount] no other group wears; once all are in use
+     * they repeat.
+     */
+    fun createGroup(pageId: String, name: String, colorCount: Int): PageGroup? {
+        if (page(pageId) == null) return null
+        val used = groups().map { it.colorIndex % colorCount }.toSet()
+        val color = (0 until colorCount).firstOrNull { it !in used } ?: (groups().size % colorCount)
+        val group = PageGroup(id = UUID.randomUUID().toString(), name = name, colorIndex = color)
+        setGroup(pageId, group)
+        return group
+    }
+
+    fun addToGroup(pageId: String, group: PageGroup) {
+        // The members' own copy is the current one: the caller may hold an old name.
+        setGroup(pageId, groups().firstOrNull { it.id == group.id } ?: group)
+    }
+
+    /** Takes a page out of its group; the group stays while it has other pages. */
+    fun removeFromGroup(pageId: String) = setGroup(pageId, null)
+
+    /** A new name for every page of the group. A blank name keeps the old one. */
+    fun renameGroup(groupId: String, name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        change { pages ->
+            pages.map { page ->
+                val group = page.group
+                if (group != null && group.id == groupId) page.copy(group = group.copy(name = trimmed)) else page
+            }
+        }
+    }
+
+    /** Puts a page right before or after another one, where the grid lists them. */
+    fun reorder(id: String, anchorId: String, after: Boolean) {
+        if (id == anchorId || page(id) == null || page(anchorId) == null) return
+        change { pages ->
+            val moving = pages.first { it.id == id }
+            val rest = pages.filter { it.id != id }
+            val at = rest.indexOfFirst { it.id == anchorId } + if (after) 1 else 0
+            rest.subList(0, at) + moving + rest.subList(at, rest.size)
+        }
+    }
+
+    /**
+     * Drops a page onto another: it joins the other's group, or the two start
+     * one when the other is on its own.
+     */
+    fun groupWith(pageId: String, targetId: String, name: String, colorCount: Int) {
+        if (pageId == targetId || page(pageId) == null) return
+        val target = page(targetId) ?: return
+        val group = target.group ?: createGroup(targetId, name, colorCount) ?: return
+        addToGroup(pageId, group)
+    }
+
+    /** Dissolves the group: its pages stay open, on their own. */
+    fun ungroup(groupId: String) {
+        change { pages -> pages.map { if (it.group?.id == groupId) it.copy(group = null) else it } }
+    }
+
+    private fun setGroup(pageId: String, group: PageGroup?) {
+        if (page(pageId) == null) return
+        change { pages -> pages.map { if (it.id == pageId) it.copy(group = group) else it } }
     }
 
     /**
@@ -454,13 +552,14 @@ class OpenPagesStore(
 
     /**
      * Pages past the chosen lifetime close by themselves. The page on
-     * screen is in use, so it is never one of them.
+     * screen is in use, so it is never one of them, and neither is a tab of a
+     * space: it is pinned there, so it stays in the tab view.
      */
     fun closeExpired(lifetime: KeptPageLifetime) {
         val span = lifetime.millis ?: return
         val deadline = now() - span
         _pages.value
-            .filter { it.isKept && it.id != _activeId.value && it.lastUsedAt <= deadline }
+            .filter { it.isKept && !it.openedFromSpace && it.id != _activeId.value && it.lastUsedAt <= deadline }
             .forEach { closeByItself(it.id) }
     }
 
@@ -548,9 +647,33 @@ class OpenPagesStore(
                 // Same for the page's own desktop choice: absent means the
                 // reader's Settings default starts it.
                 page.desktop?.let { item.put("desktop", it) }
+                page.group?.let {
+                    item.put(
+                        "group",
+                        JSONObject().put("id", it.id).put("name", it.name).put("color", it.colorIndex),
+                    )
+                }
                 array.put(item)
             }
             return array.toString()
+        }
+
+        /**
+         * The deck with each group's pages side by side, where the group's most
+         * recently used page is: further right is more recent, as for any page.
+         */
+        internal fun clustered(ordered: List<OpenPage>): List<OpenPage> {
+            val lastIndex = HashMap<String, Int>()
+            ordered.forEachIndexed { index, page -> page.group?.let { lastIndex[it.id] = index } }
+            val result = ArrayList<OpenPage>(ordered.size)
+            ordered.forEachIndexed { index, page ->
+                val group = page.group
+                when {
+                    group == null -> result += page
+                    lastIndex[group.id] == index -> result += ordered.filter { it.group?.id == group.id }
+                }
+            }
+            return result
         }
 
         /** What a restart brings back: pages that stay, and only with an address to open. */
@@ -588,6 +711,11 @@ class OpenPagesStore(
                         item.optBoolean("desktop")
                     } else {
                         null
+                    },
+                    // Written before pages could be grouped: on its own.
+                    group = item.optJSONObject("group")?.let {
+                        val id = it.optString("id")
+                        if (id.isEmpty()) null else PageGroup(id, it.optString("name"), it.optInt("color"))
                     },
                 )
             }
