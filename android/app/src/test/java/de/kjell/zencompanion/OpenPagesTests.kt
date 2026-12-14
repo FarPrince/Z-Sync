@@ -441,6 +441,18 @@ class OpenPagesTests {
     }
 
     @Test
+    fun aSpaceTabNeverExpires() {
+        val pages = store()
+        val page = pages.open(a, openedFromSpace = true)
+        pages.endSession { exit.copy(browsedAway = true) }
+
+        clock += 365 * KeptPageLifetime.DAY.millis!!
+        pages.closeExpired(KeptPageLifetime.DAY)
+
+        assertEquals(listOf(page.id), pages.pages.value.map { it.id })
+    }
+
+    @Test
     fun pagesStayWhenNoLifetimeIsChosen() {
         val pages = store()
         val page = pages.open(a)
