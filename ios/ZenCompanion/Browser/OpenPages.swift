@@ -20,6 +20,15 @@ protocol MiniBrowserPageHost: AnyObject {
     func pageWasPinned(_ model: MiniBrowserModel, url: URL)
     /// Returns true when the page was out of sight and simply went to sleep.
     func pageProcessDidTerminate(_ model: MiniBrowserModel) -> Bool
+    /// The spaces the address field can list and switch to.
+    var addressSpaces: [ZenSpace] { get }
+    /// The pages open on this phone for the address field, without `model`'s own.
+    func openTabEntries(excluding model: MiniBrowserModel) -> [AddressEntry]
+}
+
+extension MiniBrowserPageHost {
+    var addressSpaces: [ZenSpace] { [] }
+    func openTabEntries(excluding model: MiniBrowserModel) -> [AddressEntry] { [] }
 }
 
 /// One page open on this phone. Pages stay open like in any browser, and on
@@ -1063,6 +1072,19 @@ final class OpenPagesStore: MiniBrowserPageHost {
             release(page)
         } else {
             discardWithoutRecord(page.id)
+        }
+    }
+
+    /// The spaces the address field lists, kept by the browser screen.
+    @ObservationIgnored var addressSpaces: [ZenSpace] = []
+
+    /// A private page belongs to its own profile and stays out of a normal
+    /// page's list.
+    func openTabEntries(excluding model: MiniBrowserModel) -> [AddressEntry] {
+        pages.compactMap { page in
+            guard page.model !== model, !page.model.isPrivate, let url = page.model.pageURL else { return nil }
+            let title = page.model.pageTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            return AddressEntry(kind: .openTab, title: title.isEmpty ? (url.host ?? url.absoluteString) : title, url: url.absoluteString)
         }
     }
 

@@ -170,6 +170,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.kjell.zencompanion.R
+import de.kjell.zencompanion.data.AddressKind
 import de.kjell.zencompanion.data.BrowserVisit
 import de.kjell.zencompanion.data.SitePermissionStore
 import de.kjell.zencompanion.data.SitePermissions
@@ -365,6 +366,8 @@ internal fun MiniBrowserBar(
     pinAvailable: Boolean = false,
     onPickSuggestion: (String) -> Unit,
     onPickVisit: (BrowserVisit) -> Unit,
+    /** A command or space row of the list, picked. */
+    onPickCommand: (AddressSuggestion) -> Unit,
     onBack: () -> Unit,
     onForward: () -> Unit,
     onReload: () -> Unit,
@@ -672,6 +675,7 @@ internal fun MiniBrowserBar(
                 rows = state.suggestionRows,
                 motionMs = suggestionMs,
                 onSelectVisit = onPickVisit,
+                onSelectCommand = onPickCommand,
                 onSelect = onPickSuggestion,
                 onComplete = { text ->
                     onAddressTextChange(TextFieldValue(text, TextRange(text.length)))
@@ -2302,6 +2306,7 @@ private fun SuggestionPanel(
     rows: List<AddressSuggestion>,
     motionMs: Int,
     onSelectVisit: (BrowserVisit) -> Unit,
+    onSelectCommand: (AddressSuggestion) -> Unit,
     onSelect: (String) -> Unit,
     onComplete: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -2327,6 +2332,7 @@ private fun SuggestionPanel(
                         row = row,
                         last = index == 0,
                         onSelectVisit = onSelectVisit,
+                        onSelectCommand = onSelectCommand,
                         onSelect = onSelect,
                         onComplete = onComplete,
                     )
@@ -2356,6 +2362,7 @@ private fun SuggestionRow(
     row: AddressSuggestion,
     @Suppress("UNUSED_PARAMETER") last: Boolean,
     onSelectVisit: (BrowserVisit) -> Unit,
+    onSelectCommand: (AddressSuggestion) -> Unit,
     onSelect: (String) -> Unit,
     onComplete: (String) -> Unit,
 ) {
@@ -2363,7 +2370,16 @@ private fun SuggestionRow(
     ZenListItem(
         headline = row.text,
         singleLine = true,
-        onClick = { if (visit != null) onSelectVisit(visit) else onSelect(row.text) },
+        // Says where the row comes from; a search phrase and a plain history
+        // page are what the list always held, so they stay as they were.
+        supportingText = row.kind?.takeIf { it != AddressKind.HISTORY }?.label,
+        onClick = {
+            when {
+                row.command != null -> onSelectCommand(row)
+                visit != null -> onSelectVisit(visit)
+                else -> onSelect(row.text)
+            }
+        },
         leadingContent = {
             if (visit != null) {
                 Favicon(urlString = visit.url, size = 22.dp)
@@ -2371,15 +2387,20 @@ private fun SuggestionRow(
                 Icon(imageVector = Icons.Outlined.Search, contentDescription = null)
             }
         },
-        trailingContent = {
-            IconButton(
-                onClick = { onComplete(visit?.displayAddress ?: row.text) },
-                shapes = IconButtonDefaults.shapes(),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.ArrowOutward,
-                    contentDescription = stringResource(R.string.browser_complete_suggestion),
-                )
+        // A command has no address to put into the field.
+        trailingContent = if (row.command != null) {
+            null
+        } else {
+            {
+                IconButton(
+                    onClick = { onComplete(visit?.displayAddress ?: row.text) },
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ArrowOutward,
+                        contentDescription = stringResource(R.string.browser_complete_suggestion),
+                    )
+                }
             }
         },
     )

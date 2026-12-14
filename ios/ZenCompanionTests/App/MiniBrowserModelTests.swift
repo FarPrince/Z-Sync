@@ -1763,3 +1763,101 @@ private final class FakeWebView: WKWebView {
         return nil
     }
 }
+
+// MARK: - Address sources and scopes
+
+final class AddressSourcesTests: XCTestCase {
+    private typealias Entry = ZenCompanion.AddressEntry
+    private typealias Query = ZenCompanion.AddressQuery
+    private typealias Search = ZenCompanion.AddressSearch
+
+    private func tab(_ title: String, _ url: String) -> Entry { Entry(kind: .openTab, title: title, url: url) }
+    private func zen(_ title: String, _ url: String) -> Entry { Entry(kind: .zenTab, title: title, url: url) }
+    private func mark(_ title: String, _ url: String) -> Entry { Entry(kind: .bookmark, title: title, url: url) }
+
+    func testEveryScopeAnswersToItsWordAndItsSymbol() {
+        let expected: [(String, ZenCompanion.AddressScope)] = [
+            ("@bookmarks", .bookmarks), ("*", .bookmarks),
+            ("@tabs", .tabs), ("%", .tabs),
+            ("@history", .history), ("^", .history),
+            ("@actions", .actions), (">", .actions),
+            ("@spaces", .spaces), ("`", .spaces),
+        ]
+        for (token, scope) in expected {
+            XCTAssertEqual(Query("\(token) docs").scope, scope, token)
+            XCTAssertEqual(Query("\(token) docs").text, "docs", token)
+            XCTAssertEqual(Query(token).scope, scope, token)
+            XCTAssertEqual(Query(token).text, "", token)
+        }
+        XCTAssertEqual(Query("@TABS zen").scope, .tabs)
+    }
+
+    func testAScopeIsOnlyTheFirstWordOnItsOwn() {
+        for text in ["100%", "*foo", "a > b", "docs @tabs", "@tabsfoo", "what is ^2"] {
+            XCTAssertNil(Query(text).scope, text)
+            XCTAssertEqual(Query(text).text, text)
+        }
+    }
+
+    func testWithoutAScopeTabsAndBookmarksJoinInTwoPerSource() {
+        let entries = [
+            tab("Docs one", "https://docs.example/1"),
+            tab("Docs two", "https://docs.example/2"),
+            tab("Docs three", "https://docs.example/3"),
+            zen("Docs zen", "https://docs.example/z"),
+            mark("Docs mark", "https://docs.example/m"),
+            Entry(kind: .action, title: "Docs action", command: "reload"),
+        ]
+        let found = Search.match(entries, query: Query("docs"))
+        XCTAssertEqual(found.map(\.title), ["Docs one", "Docs two", "Docs zen", "Docs mark"])
+    }
+
+    func testWithoutAScopeOneLetterAndNoMatchFindNothing() {
+        let entries = [tab("Docs", "https://docs.example/")]
+        XCTAssertTrue(Search.match(entries, query: Query("d")).isEmpty)
+        XCTAssertTrue(Search.match(entries, query: Query("zzz")).isEmpty)
+    }
+
+    func testAPageTheFirstSourceNamedIsNotListedAgain() {
+        let entries = [tab("Docs", "https://docs.example/"), mark("Docs bookmark", "https://docs.example/")]
+        XCTAssertEqual(Search.match(entries, query: Query("docs")).map(\.kind), [.openTab])
+    }
+
+    func testThePageThatIsOpenIsLeftOut() {
+        let entries = [tab("Docs", "https://docs.example/#top"), mark("Docs b", "https://docs.example/b")]
+        let found = Search.match(entries, query: Query("docs"), current: URL(string: "https://docs.example/"))
+        XCTAssertEqual(found.map(\.title), ["Docs b"])
+    }
+
+    func testAScopeListsOnlyItsKindsAndAllOfThemForEmptyText() {
+        let entries = [
+            tab("One", "https://a.example/"),
+            zen("Two", "https://b.example/"),
+            mark("Three", "https://c.example/"),
+        ]
+        XCTAssertEqual(Search.match(entries, query: Query("%")).map(\.title), ["One", "Two"])
+        XCTAssertEqual(Search.match(entries, query: Query("@bookmarks")).map(\.title), ["Three"])
+        XCTAssertEqual(Search.match(entries, query: Query("% tw")).map(\.title), ["Two"])
+    }
+
+    func testAScopeShowsMoreThanTwoRows() {
+        let entries = (1...12).map { mark("Page \($0)", "https://e.example/\($0)") }
+        XCTAssertEqual(Search.match(entries, query: Query("*")).count, Search.scopedLimit)
+    }
+
+    func testBookmarksAreFoundInsideFolders() {
+        let tree = [
+            ZenCompanion.BookmarkNode(
+                id: "toolbar", kind: .folder, title: "Toolbar",
+                children: [
+                    ZenCompanion.BookmarkNode(id: "f", kind: .folder, title: "Work", children: [
+                        ZenCompanion.BookmarkNode(id: "b", kind: .bookmark, title: "Docs", url: "https://docs.example/"),
+                    ]),
+                    ZenCompanion.BookmarkNode(id: "s", kind: .separator, title: ""),
+                ],
+                isRoot: true
+            ),
+        ]
+        XCTAssertEqual(Search.bookmarkEntries([tree]).map(\.title), ["Docs"])
+    }
+}

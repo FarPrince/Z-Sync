@@ -206,6 +206,8 @@ struct MiniBrowserChrome<NavBar: View>: View {
     var onPickAddress: (String) -> Void = { _ in }
     /// A page from the history, picked from the list.
     var onPickVisit: (BrowserVisit) -> Void
+    /// A command or a space, picked from the list.
+    var onPickCommand: (AddressSuggestion) -> Void = { _ in }
     /// Opens the overview of the open pages.
     var onOpenPages: () -> Void
     /// The overview is up. The dock stays in place and its outer controls turn
@@ -677,7 +679,9 @@ struct MiniBrowserChrome<NavBar: View>: View {
     /// as in most browsers.
     private func suggestionRow(_ row: AddressSuggestion, last: Bool) -> some View {
         Button {
-            if let submit = row.submit {
+            if row.command != nil {
+                onPickCommand(row)
+            } else if let submit = row.submit {
                 onPickAddress(submit)
             } else if let visit = row.visit {
                 onPickVisit(visit)
@@ -690,17 +694,20 @@ struct MiniBrowserChrome<NavBar: View>: View {
         .buttonStyle(SuggestionPressStyle())
         // On top of the row, so its own tap wins.
         .overlay(alignment: .trailing) {
-            Button {
-                model.addressText = row.visit?.displayAddress ?? row.text
-            } label: {
-                Image(systemName: "arrow.up.right")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(ink.opacity(0.5))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
+            // A command has no address to put into the field.
+            if row.command == nil {
+                Button {
+                    model.addressText = row.visit?.displayAddress ?? row.text
+                } label: {
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(ink.opacity(0.5))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(SuggestionPressStyle())
+                .accessibilityLabel(Text("browser.complete_suggestion"))
             }
-            .buttonStyle(SuggestionPressStyle())
-            .accessibilityLabel(Text("browser.complete_suggestion"))
         }
         .overlay(alignment: .bottom) {
             if !last { AddressSuggestionDivider() }
