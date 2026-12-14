@@ -989,7 +989,8 @@ final class OpenPagesStore: MiniBrowserPageHost {
             isKept: page.isKept,
             url: page.url,
             failed: model.pageError != nil,
-            pinnedHere: PageTitle.sameDocument(model.pinnedURL, page.url),
+            pinnedHere: !KeepPinnedTabsSetting.enabled(in: preferences)
+                && PageTitle.sameDocument(model.pinnedURL, page.url),
             openedFromSpace: page.openedFromSpace,
             browsedAway: model.webView?.canGoBack ?? model.sleptWithBackHistory
         )
@@ -1066,6 +1067,8 @@ final class OpenPagesStore: MiniBrowserPageHost {
 
     func pageWasPinned(_ model: MiniBrowserModel, url: URL) {
         guard let page = pages.first(where: { $0.model === model }), page.isKept else { return }
+        // With "Keep tabs after pinning" on, the page stays its own.
+        guard !KeepPinnedTabsSetting.enabled(in: preferences) else { return }
         // Still pinned? A page that moved on stays what it was.
         guard PageTitle.sameDocument(url, page.url) else { return }
         if page.id == activeID {

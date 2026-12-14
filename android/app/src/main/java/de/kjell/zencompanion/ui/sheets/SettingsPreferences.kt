@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
@@ -335,6 +336,7 @@ internal fun SettingsTabsBody(
     onSetKeptPageLifetime: (KeptPageLifetime) -> Unit,
     onSetSaveClosedTabs: (Boolean) -> Unit,
     onSetDockOpensHistory: (Boolean) -> Unit,
+    onSetKeepPinnedTabs: (Boolean) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -376,6 +378,20 @@ internal fun SettingsTabsBody(
                     icon = Icons.Outlined.History,
                     checked = preferences.dockOpensHistory,
                     onCheckedChange = onSetDockOpensHistory,
+                )
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsSectionLabel(stringResource(R.string.settings_pinning_section))
+
+            ZenListGroup {
+                ZenSwitchListItem(
+                    headline = stringResource(R.string.settings_keep_pinned_tabs),
+                    supportingText = stringResource(R.string.settings_keep_pinned_tabs_subtitle),
+                    icon = Icons.Outlined.PushPin,
+                    checked = preferences.keepPinnedTabs,
+                    onCheckedChange = onSetKeepPinnedTabs,
                 )
             }
         }

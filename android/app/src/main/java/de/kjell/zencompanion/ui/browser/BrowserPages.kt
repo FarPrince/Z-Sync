@@ -503,11 +503,17 @@ class BrowserPages(
         // The desktop choice stays with the page the same way.
         viewModel.onPageDesktopChange = { next -> store.updateDesktop(id, next) }
         if (page.desktop == null) store.updateDesktop(id, desktop)
-        viewModel.onPinStarted = { url -> store.markPinned(id, url) }
+        // With "Keep tabs after pinning" on, a pinned page is still its own
+        // page: it is neither marked nor given up.
+        viewModel.onPinStarted = { url ->
+            if (!BrowserSettings.getKeepPinnedTabs(context)) store.markPinned(id, url)
+        }
         viewModel.onPinFailed = { store.unmarkPinned(id) }
         viewModel.onPinned = { url ->
-            store.pinned(id, url, PageTitle::sameDocument)
-            sessions[id]?.let(::holdReleasedShot)
+            if (!BrowserSettings.getKeepPinnedTabs(context)) {
+                store.pinned(id, url, PageTitle::sameDocument)
+                sessions[id]?.let(::holdReleasedShot)
+            }
         }
         val session = PageSession(
             id,

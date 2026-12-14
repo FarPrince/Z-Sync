@@ -5301,6 +5301,36 @@
         }
       }
     },
+    "settings.pinning": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin to space"
+          }
+        }
+      }
+    },
+    "settings.keep_pinned_tabs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep tabs after pinning"
+          }
+        }
+      }
+    },
+    "settings.keep_pinned_tabs.subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A tab you pin to a space stays in the tab view."
+          }
+        }
+      }
+    },
     "settings.link_previews": {
       "localizations": {
         "en": {

@@ -147,6 +147,7 @@ fun SettingsSheet(
     onSetKeptPageLifetime: (KeptPageLifetime) -> Unit,
     onSetSaveClosedTabs: (Boolean) -> Unit,
     onSetDockOpensHistory: (Boolean) -> Unit,
+    onSetKeepPinnedTabs: (Boolean) -> Unit,
     onSetForceDark: (Boolean) -> Unit,
     onSetForceDarkSchedule: (ForceDarkSchedule) -> Unit,
     onSetControlsMode: (BrowserControlsMode) -> Unit,
@@ -279,6 +280,7 @@ fun SettingsSheet(
                         onSetKeptPageLifetime = onSetKeptPageLifetime,
                         onSetSaveClosedTabs = onSetSaveClosedTabs,
                         onSetDockOpensHistory = onSetDockOpensHistory,
+                        onSetKeepPinnedTabs = onSetKeepPinnedTabs,
                     )
                 }
                 return@ZenSheet

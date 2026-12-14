@@ -63,6 +63,8 @@ enum PreferenceKeys {
     static let requestDesktopSite = "request_desktop_site"
     /// A long press on a link previews the page.
     static let linkPreviews = "link_previews"
+    /// A page stays in the tab view after it is pinned to a space.
+    static let keepPinnedTabs = "keep_pinned_tabs"
     /// A closed tab is written down in the archive to be reopened.
     static let saveClosedTabs = "save_closed_tabs"
     /// The overview's dock button opens the history instead of the archive.

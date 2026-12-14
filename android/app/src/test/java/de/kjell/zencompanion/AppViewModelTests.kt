@@ -1227,6 +1227,10 @@ private class FakePreferencesRepository : PreferencesRepository {
         state = state.copy(requestDesktopSite = enabled)
     }
 
+    override fun setKeepPinnedTabs(enabled: Boolean) {
+        state = state.copy(keepPinnedTabs = enabled)
+    }
+
     override fun setSaveClosedTabs(enabled: Boolean) {
         state = state.copy(saveClosedTabs = enabled)
     }

@@ -158,6 +158,7 @@ object BrowserSettings {
     const val KEY_UNLOCK_PRIVATE_TABS_MANUALLY = "unlock_private_tabs_manually"
     const val KEY_KEPT_PAGE_LIFETIME = "kept_page_lifetime"
     const val KEY_SAVE_CLOSED_TABS = "save_closed_tabs"
+    const val KEY_KEEP_PINNED_TABS = "keep_pinned_tabs"
     const val KEY_FORCE_DARK = "force_dark"
     const val KEY_FORCE_DARK_SCHEDULE = "force_dark_schedule"
     const val KEY_ASK_BEFORE_APPS = "ask_before_opening_apps"
@@ -553,6 +554,18 @@ object BrowserSettings {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_KEPT_PAGE_LIFETIME, lifetime.storageValue)
+            .apply()
+    }
+
+    /** Whether a page stays in the tab view once pinned to a space; off when never chosen. */
+    fun getKeepPinnedTabs(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_KEEP_PINNED_TABS, false)
+
+    fun setKeepPinnedTabs(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_KEEP_PINNED_TABS, enabled)
             .apply()
     }
 

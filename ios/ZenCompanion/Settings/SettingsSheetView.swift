@@ -1040,6 +1040,17 @@ private struct TabsSettingsPage: View {
                 }
             }
 
+            SettingsSection(title: "settings.pinning", scheme: scheme) {
+                SettingsToggleRow(
+                    title: "settings.keep_pinned_tabs",
+                    systemImage: "pin",
+                    scheme: scheme,
+                    subtitle: "settings.keep_pinned_tabs.subtitle",
+                    isOn: $model.keepPinnedTabs
+                )
+                .groupedCard(scheme)
+            }
+
             SettingsSection(title: "settings.private_tabs", scheme: scheme) {
                 PrivateTabLockRows(scheme: scheme)
                     .groupedCard(scheme)
