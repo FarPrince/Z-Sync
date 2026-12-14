@@ -1489,7 +1489,7 @@ struct OpenPagesOverview: View {
             do {
                 try await AppServices.pinWriter.addFolder(name: group.name, pages: items, to: space.id)
                 AppServices.haptics.pinSucceeded()
-                for page in saved { close(page) }
+                if !KeepPinnedTabsSetting.enabled(in: AppServices.preferences) { for page in saved { close(page) } }
             } catch {
                 pinError = error.zenUserMessage
             }

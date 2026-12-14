@@ -349,6 +349,18 @@ object BrowserSettings {
             .apply()
     }
 
+    /** Whether a page stays in the tab view once pinned to a space; off when never chosen. */
+    fun getKeepPinnedTabs(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_KEEP_PINNED_TABS, false)
+
+    fun setKeepPinnedTabs(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_KEEP_PINNED_TABS, enabled)
+            .apply()
+    }
+
     /** How shared/mini-browser tabs are saved; pinned when never chosen. */
     fun getSaveKind(context: Context): SaveKind =
         SaveKind.fromStorage(
