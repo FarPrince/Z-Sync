@@ -199,6 +199,7 @@ import de.kjell.zencompanion.ui.browser.PageSession
 import de.kjell.zencompanion.ui.browser.downloadPercent
 import de.kjell.zencompanion.ui.browser.downloadReferrer
 import de.kjell.zencompanion.ui.browser.downloadSummary
+import de.kjell.zencompanion.data.BrowserSettings
 import de.kjell.zencompanion.data.ClosedPages
 import de.kjell.zencompanion.ui.browser.translation.PageTranslationMessage
 import de.kjell.zencompanion.ui.browser.translation.PageTranslationState
@@ -1176,7 +1177,8 @@ fun MiniBrowserScreen(
                                         )
                                     }
                                     Haptics.perform(context, Haptics.Kind.CONFIRM)
-                                    pages.close(page.id)
+                                    // With "Keep tabs after pinning" on, the page stays in the tab view.
+                                    if (!BrowserSettings.getKeepPinnedTabs(context)) pages.close(page.id)
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
