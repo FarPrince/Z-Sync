@@ -203,7 +203,6 @@ class OpenPagesStore(
         return group
     }
 
-    /** Puts a page into a group, out of the one it was in. */
     fun addToGroup(pageId: String, group: PageGroup) {
         // The members' own copy is the current one: the caller may hold an old name.
         setGroup(pageId, groups().firstOrNull { it.id == group.id } ?: group)
@@ -625,7 +624,6 @@ class OpenPagesStore(
                 // Same for the page's own desktop choice: absent means the
                 // reader's Settings default starts it.
                 page.desktop?.let { item.put("desktop", it) }
-                // Absent for a page on its own.
                 page.group?.let {
                     item.put(
                         "group",

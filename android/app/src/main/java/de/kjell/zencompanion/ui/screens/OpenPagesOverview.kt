@@ -1731,10 +1731,8 @@ private fun GroupChip(group: PageGroup, modifier: Modifier = Modifier) {
 /** How much of a card's name row a group's name may take. */
 private val GroupChipMaxWidth = 80.dp
 
-/** The rows the menu adds for groups, top to bottom. */
 private enum class GroupRow { ADD, REMOVE, RENAME, SAVE, UNGROUP }
 
-/** Which list of the menu is showing. */
 private enum class MenuList { MAIN, PIN, ADD_TO_GROUP, SAVE_GROUP }
 
 @Composable

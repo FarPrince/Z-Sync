@@ -390,7 +390,6 @@ final class OpenPagesStore: MiniBrowserPageHost {
         return group
     }
 
-    /// Puts a page into a group, out of the one it was in.
     func add(_ pageID: String, to group: PageGroup) {
         guard let page = page(pageID) else { return }
         // The members' own copy is the current one: the caller may hold an old name.
