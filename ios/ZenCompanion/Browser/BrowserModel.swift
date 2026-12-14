@@ -684,11 +684,18 @@ final class BrowserModel {
 
     func deleteTab(id: String) async {
         guard isSignedIn else { return }
+        // Optimistic: the row leaves the on-screen snapshot right away, so the
+        // list can animate it out instead of waiting for the write and the
+        // follow-up reload. A failed write puts it back with a reload.
+        withAnimation(TabRowMotion.close) {
+            snapshot = SpacesSyncEdits.remove(id: id, from: snapshot)
+        }
         do {
             try await repository.deleteTab(id: id)
         } catch {
             Self.log.error("delete failed: \(String(describing: error), privacy: .public)")
             showDeleteError(error.zenUserMessage)
+            await reload()
         }
     }
 

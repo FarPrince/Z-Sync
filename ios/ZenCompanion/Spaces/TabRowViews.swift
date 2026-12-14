@@ -1,5 +1,16 @@
 import SwiftUI
 
+/// How a row leaves the list when its tab is closed: it slides off to the
+/// right and fades, as a grid card does when it is swiped away, and the rows
+/// below close the gap with the same spring as the open pages' cards.
+enum TabRowMotion {
+    static let close = Animation.spring(duration: 0.34, bounce: 0)
+    static let transition = AnyTransition.asymmetric(
+        insertion: .identity,
+        removal: .opacity.combined(with: .move(edge: .trailing))
+    )
+}
+
 // MARK: - One tab row
 
 struct TabRow: View {
@@ -70,6 +81,7 @@ struct TabRow: View {
         }
         .accessibilityLabel(Text(tab.displayTitle))
         .accessibilityHint(Text(tab.url))
+        .transition(TabRowMotion.transition)
     }
 
     @ViewBuilder
@@ -269,6 +281,7 @@ struct SplitRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(accessibilitySummary))
+        .transition(TabRowMotion.transition)
     }
 
     private var accessibilitySummary: String {
