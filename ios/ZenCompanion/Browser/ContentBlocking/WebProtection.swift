@@ -24,7 +24,6 @@ enum WebProtection: String, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
-    /// Every protection starts on.
     static let defaults = Set(allCases)
 
     /// The stored choice; nothing stored means every protection is on.
