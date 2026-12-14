@@ -15,12 +15,14 @@ import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import de.kjell.zencompanion.R
@@ -31,6 +33,7 @@ import de.kjell.zencompanion.data.ClosedPageReason
 import de.kjell.zencompanion.data.ClosedPages
 import de.kjell.zencompanion.data.KeptPageLifetime
 import de.kjell.zencompanion.data.searchVisits
+import de.kjell.zencompanion.sync.HistorySyncService
 import de.kjell.zencompanion.ui.components.Favicon
 import de.kjell.zencompanion.ui.sheets.SettingsKeptLifetimeRow
 import de.kjell.zencompanion.ui.theme.LocalZenColors
@@ -102,7 +105,10 @@ internal fun BrowserHistoryContent(
     modifier: Modifier = Modifier,
 ) {
     val zen = LocalZenColors.current
+    val context = LocalContext.current
     val visits by BrowserHistory.visits.collectAsState()
+    // Opening the list brings in the desktop's latest pages, when Sync history is on.
+    LaunchedEffect(Unit) { HistorySyncService.requestSync(context) }
     var query by remember { mutableStateOf("") }
     val found = remember(visits, query) { searchVisits(visits, query) }
     val days = remember(found) {
@@ -152,7 +158,10 @@ internal fun BrowserHistoryContent(
                     itemsIndexed(group, key = { _, visit -> visit.url }) { index, visit ->
                         ZenSwipeToDelete(
                             deleteLabel = deleteLabel,
-                            onDelete = { BrowserHistory.remove(visit) },
+                            onDelete = {
+                                BrowserHistory.remove(visit)
+                                HistorySyncService.forget(context, visit.guid)
+                            },
                             modifier = Modifier.zenLazySegment(index, group.size),
                         ) {
                             VisitItem(

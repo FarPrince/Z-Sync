@@ -57,6 +57,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import de.kjell.zencompanion.review.PlayInAppReview
+import de.kjell.zencompanion.sync.HistorySyncService
 import de.kjell.zencompanion.sync.ZenSpaces
 import de.kjell.zencompanion.ui.AppViewModel
 import de.kjell.zencompanion.ui.browser.BrowserDefaults
@@ -459,6 +460,7 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
                 Lifecycle.Event.ON_START -> {
                     viewModel.reload()
                     viewModel.appCameToForeground()
+                    HistorySyncService.requestSync(context)
                     pages.closeExpired()
                 }
                 // Start and every return to the foreground: collect tabs other
@@ -911,6 +913,7 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
             onSetLaunchDestination = { viewModel.setLaunchDestination(it) },
             onSetSpacesFullScreen = { viewModel.setSpacesFullScreen(it) },
             onSetPeekSpaceTabs = { viewModel.setPeekSpaceTabs(it) },
+            onSetSyncHistory = { viewModel.setSyncHistory(it) },
             onSetKeptPageLifetime = { viewModel.setKeptPageLifetime(it) },
             onSetForceDark = { viewModel.setForceDark(it) },
             onSetForceDarkSchedule = { viewModel.setForceDarkSchedule(it) },

@@ -30,6 +30,8 @@ struct BrowserHistoryView: View {
             .navigationBarTitleDisplayMode(.inline)
             // Always, not automatic: inside the sheet the drawer otherwise
             // stayed hidden in portrait, leaving no way to search the history.
+            // Opening the list brings in the desktop's latest pages, when Sync history is on.
+            .task { await HistorySyncService.shared.requestSync() }
             .searchable(
                 text: $query,
                 placement: .navigationBarDrawer(displayMode: .always),
@@ -88,6 +90,7 @@ struct BrowserHistoryView: View {
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button(role: .destructive) {
                 store.remove(visit)
+                HistorySyncService.shared.forget(guid: visit.guid)
             } label: {
                 Label("history.delete", systemImage: "trash")
             }

@@ -1,0 +1,585 @@
+{
+  "contract": 1,
+  "id": "wire-history-upload-plan",
+  "purpose": "Which local pages are written to the history collection after a sync watermark, under which record id, and how their visit joins the visits a record already has.",
+  "cases": [
+    {
+      "id": "new-page",
+      "input": {
+        "watermarkMs": 1700000000000,
+        "newIds": [
+          "N1aaaaaaaaaa",
+          "N2aaaaaaaaaa",
+          "N3aaaaaaaaaa"
+        ],
+        "local": [
+          {
+            "url": "https://example.org/x",
+            "title": "X",
+            "lastVisitedMs": 1700000005000
+          }
+        ],
+        "remote": []
+      },
+      "expect": {
+        "records": [
+          {
+            "id": "N1aaaaaaaaaa",
+            "histUri": "https://example.org/x",
+            "title": "X",
+            "visits": [
+              {
+                "date": 1700000005000000,
+                "type": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "ids-in-order",
+      "input": {
+        "watermarkMs": 1700000000000,
+        "newIds": [
+          "N1aaaaaaaaaa",
+          "N2aaaaaaaaaa",
+          "N3aaaaaaaaaa"
+        ],
+        "local": [
+          {
+            "url": "https://example.org/1",
+            "title": "One",
+            "lastVisitedMs": 1700000009000
+          },
+          {
+            "url": "https://example.org/2",
+            "title": "Two",
+            "lastVisitedMs": 1700000008000
+          }
+        ],
+        "remote": []
+      },
+      "expect": {
+        "records": [
+          {
+            "id": "N1aaaaaaaaaa",
+            "histUri": "https://example.org/1",
+            "title": "One",
+            "visits": [
+              {
+                "date": 1700000009000000,
+                "type": 1
+              }
+            ]
+          },
+          {
+            "id": "N2aaaaaaaaaa",
+            "histUri": "https://example.org/2",
+            "title": "Two",
+            "visits": [
+              {
+                "date": 1700000008000000,
+                "type": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "already-uploaded",
+      "input": {
+        "watermarkMs": 1700000000000,
+        "newIds": [
+          "N1aaaaaaaaaa",
+          "N2aaaaaaaaaa",
+          "N3aaaaaaaaaa"
+        ],
+        "local": [
+          {
+            "url": "https://example.org/old",
+            "title": "Old",
+            "lastVisitedMs": 1700000000000
+          },
+          {
+            "url": "https://example.org/older",
+            "title": "Older",
+            "lastVisitedMs": 1699999999999
+          }
+        ],
+        "remote": []
+      },
+      "expect": {
+        "records": []
+      }
+    },
+    {
+      "id": "known-guid",
+      "input": {
+        "watermarkMs": 1700000000000,
+        "newIds": [
+          "N1aaaaaaaaaa",
+          "N2aaaaaaaaaa",
+          "N3aaaaaaaaaa"
+        ],
+        "local": [
+          {
+            "url": "https://example.org/g",
+            "title": "G",
+            "lastVisitedMs": 1700000001000,
+            "guid": "G1aaaaaaaaaa"
+          }
+        ],
+        "remote": []
+      },
+      "expect": {
+        "records": [
+          {
+            "id": "G1aaaaaaaaaa",
+            "histUri": "https://example.org/g",
+            "title": "G",
+            "visits": [
+              {
+                "date": 1700000001000000,
+                "type": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "matches-remote-by-address",
+      "input": {
+        "watermarkMs": 1700000000000,
+        "newIds": [
+          "N1aaaaaaaaaa",
+          "N2aaaaaaaaaa",
+          "N3aaaaaaaaaa"
+        ],
+        "local": [
+          {
+            "url": "https://example.org/r",
+            "title": "New title",
+            "lastVisitedMs": 1700000002000
+          }
+        ],
+        "remote": [
+          {
+            "id": "R1aaaaaaaaaa",
+            "histUri": "https://example.org/r",
+            "title": "Old title",
+            "visits": [
+              {
+                "date": 1699999995000000,
+                "type": 1
+              }
+            ],
+            "extra": true
+          }
+        ]
+      },
+      "expect": {
+        "records": [
+          {
+            "id": "R1aaaaaaaaaa",
+            "histUri": "https://example.org/r",
+            "title": "New title",
+            "visits": [
+              {
+                "date": 1700000002000000,
+                "type": 1
+              },
+              {
+                "date": 1699999995000000,
+                "type": 1
+              }
+            ],
+            "extra": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "keeps-remote-title",
+      "input": {
+        "watermarkMs": 1700000000000,
+        "newIds": [
+          "N1aaaaaaaaaa",
+          "N2aaaaaaaaaa",
+          "N3aaaaaaaaaa"
+        ],
+        "local": [
+          {
+            "url": "https://example.org/t",
+            "title": "",
+            "lastVisitedMs": 1700000002000
+          }
+        ],
+        "remote": [
+          {
+            "id": "R2aaaaaaaaaa",
+            "histUri": "https://example.org/t",
+            "title": "Remote title",
+            "visits": [
+              {
+                "date": 1699999999000000,
+                "type": 1
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "records": [
+          {
+            "id": "R2aaaaaaaaaa",
+            "histUri": "https://example.org/t",
+            "title": "Remote title",
+            "visits": [
+              {
+                "date": 1700000002000000,
+                "type": 1
+              },
+              {
+                "date": 1699999999000000,
+                "type": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "same-visit-not-doubled",
+      "input": {
+        "watermarkMs": 1700000000000,
+        "newIds": [
+          "N1aaaaaaaaaa",
+          "N2aaaaaaaaaa",
+          "N3aaaaaaaaaa"
+        ],
+        "local": [
+          {
+            "url": "https://example.org/d",
+            "title": "D",
+            "lastVisitedMs": 1700000003000
+          }
+        ],
+        "remote": [
+          {
+            "id": "R3aaaaaaaaaa",
+            "histUri": "https://example.org/d",
+            "title": "D",
+            "visits": [
+              {
+                "date": 1700000003000000,
+                "type": 1
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "records": [
+          {
+            "id": "R3aaaaaaaaaa",
+            "histUri": "https://example.org/d",
+            "title": "D",
+            "visits": [
+              {
+                "date": 1700000003000000,
+                "type": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "visits-capped-at-20",
+      "input": {
+        "watermarkMs": 1700000000000,
+        "newIds": [
+          "N1aaaaaaaaaa",
+          "N2aaaaaaaaaa",
+          "N3aaaaaaaaaa"
+        ],
+        "local": [
+          {
+            "url": "https://example.org/c",
+            "title": "C",
+            "lastVisitedMs": 1700000004000
+          }
+        ],
+        "remote": [
+          {
+            "id": "R4aaaaaaaaaa",
+            "histUri": "https://example.org/c",
+            "title": "C",
+            "visits": [
+              {
+                "date": 1699999999000000,
+                "type": 1
+              },
+              {
+                "date": 1699999998000000,
+                "type": 1
+              },
+              {
+                "date": 1699999997000000,
+                "type": 1
+              },
+              {
+                "date": 1699999996000000,
+                "type": 1
+              },
+              {
+                "date": 1699999995000000,
+                "type": 1
+              },
+              {
+                "date": 1699999994000000,
+                "type": 1
+              },
+              {
+                "date": 1699999993000000,
+                "type": 1
+              },
+              {
+                "date": 1699999992000000,
+                "type": 1
+              },
+              {
+                "date": 1699999991000000,
+                "type": 1
+              },
+              {
+                "date": 1699999990000000,
+                "type": 1
+              },
+              {
+                "date": 1699999989000000,
+                "type": 1
+              },
+              {
+                "date": 1699999988000000,
+                "type": 1
+              },
+              {
+                "date": 1699999987000000,
+                "type": 1
+              },
+              {
+                "date": 1699999986000000,
+                "type": 1
+              },
+              {
+                "date": 1699999985000000,
+                "type": 1
+              },
+              {
+                "date": 1699999984000000,
+                "type": 1
+              },
+              {
+                "date": 1699999983000000,
+                "type": 1
+              },
+              {
+                "date": 1699999982000000,
+                "type": 1
+              },
+              {
+                "date": 1699999981000000,
+                "type": 1
+              },
+              {
+                "date": 1699999980000000,
+                "type": 1
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "records": [
+          {
+            "id": "R4aaaaaaaaaa",
+            "histUri": "https://example.org/c",
+            "title": "C",
+            "visits": [
+              {
+                "date": 1700000004000000,
+                "type": 1
+              },
+              {
+                "date": 1699999999000000,
+                "type": 1
+              },
+              {
+                "date": 1699999998000000,
+                "type": 1
+              },
+              {
+                "date": 1699999997000000,
+                "type": 1
+              },
+              {
+                "date": 1699999996000000,
+                "type": 1
+              },
+              {
+                "date": 1699999995000000,
+                "type": 1
+              },
+              {
+                "date": 1699999994000000,
+                "type": 1
+              },
+              {
+                "date": 1699999993000000,
+                "type": 1
+              },
+              {
+                "date": 1699999992000000,
+                "type": 1
+              },
+              {
+                "date": 1699999991000000,
+                "type": 1
+              },
+              {
+                "date": 1699999990000000,
+                "type": 1
+              },
+              {
+                "date": 1699999989000000,
+                "type": 1
+              },
+              {
+                "date": 1699999988000000,
+                "type": 1
+              },
+              {
+                "date": 1699999987000000,
+                "type": 1
+              },
+              {
+                "date": 1699999986000000,
+                "type": 1
+              },
+              {
+                "date": 1699999985000000,
+                "type": 1
+              },
+              {
+                "date": 1699999984000000,
+                "type": 1
+              },
+              {
+                "date": 1699999983000000,
+                "type": 1
+              },
+              {
+                "date": 1699999982000000,
+                "type": 1
+              },
+              {
+                "date": 1699999981000000,
+                "type": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "remote-tombstone-is-not-a-match",
+      "input": {
+        "watermarkMs": 1700000000000,
+        "newIds": [
+          "N1aaaaaaaaaa",
+          "N2aaaaaaaaaa",
+          "N3aaaaaaaaaa"
+        ],
+        "local": [
+          {
+            "url": "https://example.org/z",
+            "title": "Z",
+            "lastVisitedMs": 1700000006000
+          }
+        ],
+        "remote": [
+          {
+            "id": "R5aaaaaaaaaa",
+            "deleted": true
+          }
+        ]
+      },
+      "expect": {
+        "records": [
+          {
+            "id": "N1aaaaaaaaaa",
+            "histUri": "https://example.org/z",
+            "title": "Z",
+            "visits": [
+              {
+                "date": 1700000006000000,
+                "type": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "guid-wins-over-remote-address",
+      "input": {
+        "watermarkMs": 1700000000000,
+        "newIds": [
+          "N1aaaaaaaaaa",
+          "N2aaaaaaaaaa",
+          "N3aaaaaaaaaa"
+        ],
+        "local": [
+          {
+            "url": "https://example.org/w",
+            "title": "W",
+            "lastVisitedMs": 1700000007000,
+            "guid": "G2aaaaaaaaaa"
+          }
+        ],
+        "remote": [
+          {
+            "id": "R6aaaaaaaaaa",
+            "histUri": "https://example.org/w",
+            "title": "W",
+            "visits": [
+              {
+                "date": 1699999999000000,
+                "type": 1
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "records": [
+          {
+            "id": "G2aaaaaaaaaa",
+            "histUri": "https://example.org/w",
+            "title": "W",
+            "visits": [
+              {
+                "date": 1700000007000000,
+                "type": 1
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

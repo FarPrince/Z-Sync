@@ -296,6 +296,16 @@ struct SettingsSheet: View {
 
                         SettingsHairline(scheme: scheme)
 
+                        SettingsToggleRow(
+                            title: "settings.sync_history",
+                            systemImage: "clock.arrow.circlepath",
+                            scheme: scheme,
+                            subtitle: "settings.sync_history.subtitle",
+                            isOn: $model.syncHistory
+                        )
+
+                        SettingsHairline(scheme: scheme)
+
                         NavigationLink {
                             EssentialsSettingsPage(
                                 snapshot: snapshot,
