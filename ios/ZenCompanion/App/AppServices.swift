@@ -19,7 +19,6 @@ enum PreferenceKeys {
     static let openSpaceLinksExternally = "open_space_links_externally"
     /// A tab tapped inside a space floats as a preview card over the spaces.
     static let peekSpaceTabs = "peek_space_tabs"
-    /// The pages opened in the browser are shared with Zen's history.
     static let syncHistory = "sync_history"
     /// The newest page (ms, as text) the last history sync had already written.
     static let historyUploadedThrough = "history_uploaded_through"
