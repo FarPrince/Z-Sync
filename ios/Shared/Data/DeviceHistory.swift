@@ -85,7 +85,6 @@ enum ZenHistory {
     /// The newest records one sync reads; the collection is too large to page through.
     static let readLimit = 500
 
-    /// The most records one POST carries.
     static let maxRecordsPerPost = 100
 
     /// Firefox's own cap on the visits one record keeps.
