@@ -210,6 +210,7 @@ import de.kjell.zencompanion.ui.browser.translation.showTranslationFailure
 import de.kjell.zencompanion.ui.browser.translation.siteRuleAction
 import de.kjell.zencompanion.ui.browser.translation.translationLanguageName
 import de.kjell.zencompanion.data.BlockCategory
+import de.kjell.zencompanion.data.BrowserSettings
 import de.kjell.zencompanion.data.BookmarkDestination
 import de.kjell.zencompanion.data.BookmarksSaving
 import de.kjell.zencompanion.data.BookmarksSource
@@ -1205,7 +1206,7 @@ fun MiniBrowserScreen(
                                     }
                                     Haptics.perform(context, Haptics.Kind.CONFIRM)
                                     // They belong to the space now, as a pinned page does.
-                                    saved.forEach { pages.close(it.id) }
+                                    if (!BrowserSettings.getKeepPinnedTabs(context)) saved.forEach { pages.close(it.id) }
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
