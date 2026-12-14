@@ -2070,7 +2070,13 @@ private extension MiniBrowserView {
             error: error,
             host: model.failedURL.map(BrowserInput.displayText(for:)) ?? "",
             onRetry: { model.retryFailedLoad() },
-            onVisitAnyway: { model.proceedToUntrustedSite() }
+            onVisitAnyway: {
+                if error == .httpsUnavailable {
+                    model.continueOverHTTP()
+                } else {
+                    model.proceedToUntrustedSite()
+                }
+            }
         )
     }
 
