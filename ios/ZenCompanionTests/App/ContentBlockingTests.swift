@@ -469,15 +469,15 @@ final class FilterListUpdatesTests: XCTestCase {
     }
 
     func testTheListTableNamesEachListOnce() {
-        XCTAssertEqual(FilterList.all.map(\.id), ["easylist", "easyprivacy", "peterlowe", "hagezi-light"])
+        XCTAssertEqual(FilterList.all.map(\.id), ["easylist", "easyprivacy", "peterlowe", "hagezi-light", "adguard-cname-ads"])
         XCTAssertEqual(Set(FilterList.all.map(\.id)).count, FilterList.all.count)
-        XCTAssertEqual(FilterList.all.map(\.category), [.ads, .trackers, .ads, .ads])
+        XCTAssertEqual(FilterList.all.map(\.category), [.ads, .trackers, .ads, .ads, .ads])
         for list in FilterList.all {
             XCTAssertTrue(list.url.absoluteString.hasPrefix("https://"))
             XCTAssertEqual(list.fileName, "\(list.id).txt")
         }
-        // The two new lists are fetched at runtime only, never shipped.
-        XCTAssertEqual(FilterList.all.filter(\.isRuntimeOnly).map(\.id), ["peterlowe", "hagezi-light"])
+        // The three other lists are fetched at runtime only, never shipped.
+        XCTAssertEqual(FilterList.all.filter(\.isRuntimeOnly).map(\.id), ["peterlowe", "hagezi-light", "adguard-cname-ads"])
         XCTAssertEqual(FilterList.all.filter { !$0.isRuntimeOnly }.map(\.id), ["easylist", "easyprivacy"])
         XCTAssertEqual(FilterList.easylist.assetName, "easylist")
         XCTAssertNil(FilterList.peterLowe.assetName)

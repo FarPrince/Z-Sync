@@ -76,21 +76,21 @@ class FilterListUpdatesTests {
     @Test
     fun theListTableNamesEachListOnce() {
         assertEquals(
-            listOf("easylist", "easyprivacy", "peterlowe", "hagezi-light"),
+            listOf("easylist", "easyprivacy", "peterlowe", "hagezi-light", "adguard-cname-ads"),
             FilterList.all.map { it.id },
         )
         assertEquals(FilterList.all.size, FilterList.all.map { it.id }.toSet().size)
         assertEquals(
-            listOf(BlockCategory.ADS, BlockCategory.TRACKERS, BlockCategory.ADS, BlockCategory.ADS),
+            listOf(BlockCategory.ADS, BlockCategory.TRACKERS, BlockCategory.ADS, BlockCategory.ADS, BlockCategory.ADS),
             FilterList.all.map { it.category },
         )
         FilterList.all.forEach { list ->
             assertTrue(list.url.startsWith("https://"))
             assertEquals("${list.id}.txt", list.fileName)
         }
-        // The two new lists are fetched at runtime only, never shipped.
+        // The three other lists are fetched at runtime only, never shipped.
         assertEquals(listOf("easylist", "easyprivacy"), FilterList.all.filterNot { it.isRuntimeOnly }.map { it.id })
-        assertEquals(listOf("peterlowe", "hagezi-light"), FilterList.all.filter { it.isRuntimeOnly }.map { it.id })
+        assertEquals(listOf("peterlowe", "hagezi-light", "adguard-cname-ads"), FilterList.all.filter { it.isRuntimeOnly }.map { it.id })
         assertEquals("easylist.txt", FilterList.byId.getValue("easylist").assetName)
         assertNull(FilterList.byId.getValue("peterlowe").assetName)
     }
@@ -99,7 +99,7 @@ class FilterListUpdatesTests {
     @Test
     fun severalListsShareOneCategory() {
         val ads = FilterList.all.filter { it.category == BlockCategory.ADS }.map { it.id }
-        assertEquals(listOf("easylist", "peterlowe", "hagezi-light"), ads)
+        assertEquals(listOf("easylist", "peterlowe", "hagezi-light", "adguard-cname-ads"), ads)
         assertEquals(FilterList.all.size, FilterList.byId.size)
     }
 }
