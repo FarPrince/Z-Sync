@@ -671,6 +671,7 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
                 onDismiss = {},
                 onOpenSettings = { showSettings = true },
                 zenArchive = zenArchive,
+                dockOpensHistory = preferences.dockOpensHistory,
                 keptPageLifetime = preferences.keptPageLifetime,
                 onSetKeptPageLifetime = { viewModel.setKeptPageLifetime(it) },
                 modifier = Modifier
@@ -912,6 +913,7 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
             onSetSpacesFullScreen = { viewModel.setSpacesFullScreen(it) },
             onSetPeekSpaceTabs = { viewModel.setPeekSpaceTabs(it) },
             onSetKeptPageLifetime = { viewModel.setKeptPageLifetime(it) },
+            onSetDockOpensHistory = { viewModel.setDockOpensHistory(it) },
             onSetForceDark = { viewModel.setForceDark(it) },
             onSetForceDarkSchedule = { viewModel.setForceDarkSchedule(it) },
             onSetControlsMode = { viewModel.setControlsMode(it) },

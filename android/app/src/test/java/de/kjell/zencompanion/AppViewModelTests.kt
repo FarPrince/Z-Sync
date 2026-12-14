@@ -1221,6 +1221,10 @@ private class FakePreferencesRepository : PreferencesRepository {
         state = state.copy(linkPreviews = enabled)
     }
 
+    override fun setDockOpensHistory(enabled: Boolean) {
+        state = state.copy(dockOpensHistory = enabled)
+    }
+
     override fun syncSetupHintDismissed(): Boolean = syncSetupDismissedFlag
 
     override fun setSyncSetupHintDismissed(dismissed: Boolean) {

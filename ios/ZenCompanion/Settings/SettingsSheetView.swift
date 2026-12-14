@@ -1007,7 +1007,18 @@ private struct TabsSettingsPage: View {
             }
 
             SettingsSection(title: "settings.archive", scheme: scheme) {
-                KeptPageLifetimeCard(lifetime: $model.keptPageLifetime, scheme: scheme)
+                VStack(spacing: 12) {
+                    KeptPageLifetimeCard(lifetime: $model.keptPageLifetime, scheme: scheme)
+
+                    SettingsToggleRow(
+                        title: "settings.dock_opens_history",
+                        systemImage: "clock.arrow.circlepath",
+                        scheme: scheme,
+                        subtitle: "settings.dock_opens_history.subtitle",
+                        isOn: $model.dockOpensHistory
+                    )
+                    .groupedCard(scheme)
+                }
             }
 
             SettingsSection(title: "settings.private_tabs", scheme: scheme) {

@@ -294,6 +294,12 @@ final class SettingsModel {
         didSet { preferences.setBool(linkPreviews, PreferenceKeys.linkPreviews, scope: .standard) }
     }
 
+    /// The overview's dock button opens the history instead of the archive.
+    /// Off by default.
+    var dockOpensHistory: Bool {
+        didSet { preferences.setBool(dockOpensHistory, PreferenceKeys.dockOpensHistory, scope: .standard) }
+    }
+
     /// The language pages are translated into. The empty string is the phone's
     /// own language, which is what a new install starts with.
     var translationTargetLanguage: String {
@@ -352,6 +358,7 @@ final class SettingsModel {
         self.pageZoom = Self.loadPageZoom(preferences)
         self.requestDesktopSite = preferences.bool(PreferenceKeys.requestDesktopSite, scope: .standard)
         self.linkPreviews = LinkPreviewsSetting.enabled(in: preferences)
+        self.dockOpensHistory = preferences.bool(PreferenceKeys.dockOpensHistory, scope: .standard)
         self.translationTargetLanguage =
             preferences.string(PreferenceKeys.translationTargetLanguage, scope: .standard) ?? ""
         self.translatePagesAutomatically =

@@ -18,8 +18,27 @@ struct BrowserArchiveSheet: View {
     var onOpenClosed: (ClosedPage) -> Void
     var onOpenURL: (URL, ZenSpace) -> Void
 
-    @State private var showsHistory = false
+    @State private var showsHistory: Bool
     @Environment(\.dismiss) private var dismiss
+
+    /// `startsOnHistory` opens on the history, the closed tabs one Back away.
+    init(
+        allSpaces: [ZenSpace],
+        scheme: ColorScheme,
+        canSave: Bool = true,
+        startsOnHistory: Bool = false,
+        onOpen: @escaping (BrowserVisit) -> Void,
+        onOpenClosed: @escaping (ClosedPage) -> Void,
+        onOpenURL: @escaping (URL, ZenSpace) -> Void
+    ) {
+        self.allSpaces = allSpaces
+        self.scheme = scheme
+        self.canSave = canSave
+        self.onOpen = onOpen
+        self.onOpenClosed = onOpenClosed
+        self.onOpenURL = onOpenURL
+        _showsHistory = State(initialValue: startsOnHistory)
+    }
 
     var body: some View {
         NavigationStack {
