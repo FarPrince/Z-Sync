@@ -2629,6 +2629,22 @@ private fun BrowserPageScreen(
                 ) {
                     DownloadCapsule(tasks = downloadTasks)
                 }
+
+                // The same grip as on the overview's right edge: the spaces
+                // are one swipe from an open page too. Not while the page is
+                // locked, moving, covered or being searched from.
+                val spaces = LocalSpacesDrawer.current
+                if (spaces != null && pageVisible && !locked && !state.isAddressFocused &&
+                    !state.menuExpanded && !state.findVisible && state.readerArticle == null &&
+                    pageSwipe.value == 0f
+                ) {
+                    DrawerGrip(
+                        drawer = spaces,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .zIndex(1f),
+                    )
+                }
             }
 
                 // The bar's ground: solid, so the page ends above it, with a

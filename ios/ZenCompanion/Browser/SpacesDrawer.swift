@@ -5,8 +5,9 @@ import UIKit
 // Opening the spaces slides the browser to the left as a card, darker the
 // further it goes, until a strip of it stays at the leading edge.
 //
-// The spaces open only from the open pages' overview: from the grip on its
-// right edge, or by swiping on past its last card. They close with a tap or
+// The spaces open from the open pages' overview and from an open page: from
+// the grip on its right edge, or by swiping on past the overview's last card.
+// They close with a tap or
 // a drag on the strip of browser that stays, or by swiping right on the
 // first space.
 
@@ -410,8 +411,9 @@ private struct DrawerReturnStrip: View {
     }
 }
 
-/// The grip on the right edge of the open pages' overview. Tap it, or drag
-/// it to the left: the overview follows the finger as a card.
+/// The grip on the right edge of the open pages' overview and of an open
+/// page. Tap it, or drag it to the left: the browser follows the finger as
+/// a card.
 struct DrawerGrip: View {
     let drawer: SpacesDrawer
     @GestureState private var dragging = false
