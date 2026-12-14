@@ -820,7 +820,10 @@ struct OpenPagesOverview: View {
         if dropTargetKey == key {
             RoundedRectangle(cornerRadius: Self.gridCorner, style: .continuous)
                 .fill(Color.accentColor.opacity(0.18))
-                .strokeBorder(Color.accentColor, lineWidth: 3)
+                .overlay {
+                    RoundedRectangle(cornerRadius: Self.gridCorner, style: .continuous)
+                        .strokeBorder(Color.accentColor, lineWidth: 3)
+                }
                 .allowsHitTesting(false)
         }
     }
