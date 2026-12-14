@@ -151,6 +151,7 @@ enum BrowserNavigationPolicy {
             (["twitch.tv"], KnownApp(name: "Twitch", scheme: "twitch")),
             (["netflix.com"], KnownApp(name: "Netflix", scheme: "nflx")),
             (["soundcloud.com"], KnownApp(name: "SoundCloud", scheme: "soundcloud")),
+            (["wikipedia.org"], KnownApp(name: "Wikipedia", scheme: "wikipedia")),
             (["github.com"], KnownApp(name: "GitHub", scheme: "github")),
             (["zoom.us"], KnownApp(name: "Zoom", scheme: "zoomus")),
             (["music.apple.com"], KnownApp(name: "Music", scheme: "music")),

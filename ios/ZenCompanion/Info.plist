@@ -76,6 +76,7 @@
 		<string>googleslides</string>
 		<string>googledrive</string>
 		<string>googlegmail</string>
+		<string>wikipedia</string>
 	</array>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>

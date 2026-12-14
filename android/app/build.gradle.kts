@@ -26,6 +26,9 @@ android {
         targetSdk = 36
         versionCode = 16
         versionName = "2.0"
+        // The side-by-side CI build passes its own monotonic code (see
+        // .github/workflows/upstream-sync.yml); otherwise the line above.
+        providers.gradleProperty("zsyncVersionCode").orNull?.toIntOrNull()?.let { versionCode = it }
         vectorDrawables { useSupportLibrary = true }
         // Whether browser passkeys start on; only the test build turns it on.
         buildConfigField("boolean", "BROWSER_PASSKEYS_DEFAULT", "false")
@@ -53,6 +56,16 @@ android {
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
+        }
+        // Side-by-side build (also what .github/workflows/upstream-sync.yml
+        // publishes): the release build under its own application id, so it
+        // installs next to the Play version. Launcher name and shortcut targets
+        // are overridden in src/sideBySide.
+        create("sideBySide") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".z"
+            versionNameSuffix = "-z"
+            matchingFallbacks += "release"
         }
         // Side-by-side test build: release optimizations (R8, resource
         // shrinking) under its own application id and label, signed with the
@@ -111,7 +124,7 @@ val allowUnsignedRelease =
 
 gradle.taskGraph.whenReady {
     val unsignedRelease = allTasks.filter {
-        it.name == "assembleRelease" || it.name == "bundleRelease"
+        it.name == "assembleRelease" || it.name == "bundleRelease" || it.name == "assembleSideBySide"
     }
     if (unsignedRelease.isNotEmpty() && !hasReleaseSigning && !allowUnsignedRelease) {
         throw GradleException(
