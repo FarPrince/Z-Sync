@@ -8,6 +8,7 @@ import de.kjell.zencompanion.data.ContentBlocking
 import de.kjell.zencompanion.data.ContentBlockingSettings
 import de.kjell.zencompanion.data.CookieBannerMode
 import de.kjell.zencompanion.data.ProtectionRules
+import de.kjell.zencompanion.data.ProtectionScript
 import de.kjell.zencompanion.data.WebProtection
 import de.kjell.zencompanion.data.blockingSiteKey
 import java.io.IOException
