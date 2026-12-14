@@ -2,6 +2,7 @@ package de.kjell.zencompanion.data
 
 import android.content.Context
 import android.net.Uri
+import de.kjell.zencompanion.sync.ZenHistory
 import de.kjell.zencompanion.util.moveOver
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -27,6 +28,8 @@ data class BrowserVisit(
     val title: String,
     val lastVisited: Long,
     val visits: Int,
+    /** The id of this page's record in Zen's history, once it has been read or written there. */
+    val guid: String? = null,
 ) {
     val host: String
         get() = hostOf(url)
@@ -80,6 +83,7 @@ internal fun withVisit(
         title = title.ifEmpty { earlier?.title.orEmpty() },
         lastVisited = now,
         visits = (earlier?.visits ?: 0) + 1,
+        guid = earlier?.guid,
     )
     return (listOf(visit) + visits.filter { it.url != address }).take(limit)
 }
@@ -108,6 +112,7 @@ internal fun cleanedHistory(visits: List<BrowserVisit>): List<BrowserVisit>? {
             title = newer.title.ifEmpty { older.title },
             lastVisited = newer.lastVisited,
             visits = kept.visits + visit.visits,
+            guid = kept.guid ?: visit.guid,
         )
     }
     return if (cleaned == visits) null else cleaned
@@ -117,6 +122,40 @@ internal fun cleanedHistory(visits: List<BrowserVisit>): List<BrowserVisit>? {
 internal fun withVisitTitle(visits: List<BrowserVisit>, address: String, title: String): List<BrowserVisit> {
     if (title.isEmpty() || visits.none { it.url == address && it.title != title }) return visits
     return visits.map { if (it.url == address) it.copy(title = title) else it }
+}
+
+/**
+ * [visits] with the desktop's history folded in (SPEC §7.7, a list the apps
+ * keep for themselves): a page the desktop knows is updated, one it does not
+ * know is added, and a page whose record the desktop deleted goes. Counts take
+ * the larger of the two, so reading the same record twice never adds a visit.
+ * Newest first, the oldest over the limit gone.
+ */
+internal fun withSyncedHistory(
+    visits: List<BrowserVisit>,
+    entries: List<ZenHistory.Entry>,
+    deleted: Set<String>,
+    limit: Int = MAX_HISTORY_ENTRIES,
+): List<BrowserVisit> {
+    val byAddress = LinkedHashMap<String, BrowserVisit>()
+    visits.filterNot { it.guid != null && it.guid in deleted }.forEach { byAddress[it.url] = it }
+    entries.forEach { entry ->
+        val last = entry.lastVisitedMs ?: return@forEach
+        val address = historyAddress(entry.url) ?: return@forEach
+        val local = byAddress[address]
+        byAddress[address] = if (local == null) {
+            BrowserVisit(address, entry.title, last, maxOf(entry.visitCount, 1), entry.id)
+        } else {
+            val remoteIsNewer = last > local.lastVisited
+            local.copy(
+                title = if (remoteIsNewer && entry.title.isNotEmpty()) entry.title else local.title.ifEmpty { entry.title },
+                lastVisited = maxOf(local.lastVisited, last),
+                visits = maxOf(local.visits, entry.visitCount),
+                guid = local.guid ?: entry.id,
+            )
+        }
+    }
+    return byAddress.values.sortedByDescending { it.lastVisited }.take(limit)
 }
 
 private fun words(text: String) = text.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -176,9 +215,10 @@ internal fun visitSuggestions(
 }
 
 /**
- * The pages opened in the browser, on this phone only: it never enters Zen's
- * data and stays out of device backups. It is the phone's, not the account's,
- * so signing out keeps it; entries go one at a time, from the history list.
+ * The pages opened in the browser, on this phone: it stays out of device
+ * backups and enters Zen's data only while "Sync history" is on (see
+ * `HistorySyncService`). It is the phone's, not the account's, so signing out
+ * keeps it; entries go one at a time, from the history list.
  *
  * iOS port: `BrowserHistoryStore` in `Browser/BrowserHistory.swift`.
  */
@@ -226,6 +266,28 @@ object BrowserHistory {
 
     fun updateTitle(address: String, title: String) {
         _visits.update { withVisitTitle(it, address, title) }
+        scheduleSave()
+    }
+
+    /** The desktop's history, read by a sync, folded into the list. */
+    fun mergeSynced(entries: List<ZenHistory.Entry>, deleted: Set<String>) {
+        synchronized(loadLock) {
+            if (cleared) return
+            _visits.update { withSyncedHistory(it, entries, deleted) }
+        }
+        scheduleSave()
+    }
+
+    /** The record ids a sync wrote pages under, by address, so the next sync names the same records. */
+    fun assignGuids(guids: Map<String, String>) {
+        if (guids.isEmpty()) return
+        _visits.update { visits -> visits.map { visit -> guids[visit.url]?.let { visit.copy(guid = it) } ?: visit } }
+        scheduleSave()
+    }
+
+    /** The ids belong to an account that is gone; a later account gets new ones. */
+    fun forgetGuids() {
+        _visits.update { visits -> visits.map { if (it.guid == null) it else it.copy(guid = null) } }
         scheduleSave()
     }
 
@@ -296,7 +358,8 @@ object BrowserHistory {
                     .put("url", visit.url)
                     .put("title", visit.title)
                     .put("lastVisited", visit.lastVisited)
-                    .put("visits", visit.visits),
+                    .put("visits", visit.visits)
+                    .apply { visit.guid?.let { put("guid", it) } },
             )
         }
     }.toString()
@@ -310,6 +373,7 @@ object BrowserHistory {
                 title = item.optString("title"),
                 lastVisited = item.getLong("lastVisited"),
                 visits = item.optInt("visits", 1),
+                guid = item.optString("guid").takeIf { it.isNotEmpty() },
             )
         }
     }

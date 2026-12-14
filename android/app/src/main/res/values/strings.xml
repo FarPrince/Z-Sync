@@ -185,6 +185,8 @@
     <string name="settings_kept_lifetime_short_three_days">3 days</string>
     <string name="settings_kept_lifetime_short_week">1 week</string>
     <string name="settings_kept_lifetime_short_month">1 month</string>
+    <string name="settings_sync_history">Sync history</string>
+    <string name="settings_sync_history_subtitle">Share the pages you open here with your Zen history and see the pages you open in Zen. Pages already on this phone stay private.</string>
     <string name="settings_peek_space_tabs">Preview tabs from spaces</string>
     <string name="settings_peek_space_tabs_subtitle">Tabs you open from a space float above it. Open them as a page only when you need them.</string>
     <string name="settings_open_space_links_externally">Open space links in default browser</string>

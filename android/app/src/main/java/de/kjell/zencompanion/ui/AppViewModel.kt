@@ -30,6 +30,7 @@ import de.kjell.zencompanion.data.SpacesSyncCacheOps
 import de.kjell.zencompanion.favicon.FaviconLoader
 import de.kjell.zencompanion.sync.FxAClient
 import de.kjell.zencompanion.sync.FxACrypto
+import de.kjell.zencompanion.sync.HistorySyncService
 import de.kjell.zencompanion.sync.BookmarksSyncService
 import de.kjell.zencompanion.sync.SendTabProvider
 import de.kjell.zencompanion.sync.SendTabProviders
@@ -221,6 +222,8 @@ data class PreferencesState(
     val spacesFullScreen: Boolean = false,
     /** A tab tapped in a space floats over the spaces as a preview card. */
     val peekSpaceTabs: Boolean = false,
+    /** The pages opened here are shared with Zen's history. */
+    val syncHistory: Boolean = false,
     /** How long an open page stays once it was last used. */
     val keptPageLifetime: KeptPageLifetime = KeptPageLifetime.MONTH,
     /** Darken pages through Dark Reader. */
@@ -255,6 +258,7 @@ interface PreferencesRepository {
     fun setLaunchDestination(destination: LaunchDestination)
     fun setSpacesFullScreen(enabled: Boolean)
     fun setPeekSpaceTabs(enabled: Boolean)
+    fun setSyncHistory(enabled: Boolean) {}
     fun setKeptPageLifetime(lifetime: KeptPageLifetime)
     fun setForceDark(enabled: Boolean)
     fun setForceDarkSchedule(schedule: ForceDarkSchedule)
@@ -287,6 +291,7 @@ internal class AndroidPreferencesRepository(private val context: Context) : Pref
         launchDestination = BrowserSettings.getLaunchDestination(context),
         spacesFullScreen = BrowserSettings.getSpacesFullScreen(context),
         peekSpaceTabs = BrowserSettings.getPeekSpaceTabs(context),
+        syncHistory = BrowserSettings.getSyncHistory(context),
         keptPageLifetime = BrowserSettings.getKeptPageLifetime(context),
         forceDark = BrowserSettings.getForceDark(context),
         forceDarkSchedule = BrowserSettings.getForceDarkSchedule(context),
@@ -324,6 +329,9 @@ internal class AndroidPreferencesRepository(private val context: Context) : Pref
 
     override fun setPeekSpaceTabs(enabled: Boolean) =
         BrowserSettings.setPeekSpaceTabs(context, enabled)
+
+    override fun setSyncHistory(enabled: Boolean) =
+        BrowserSettings.setSyncHistory(context, enabled)
 
     override fun setKeptPageLifetime(lifetime: KeptPageLifetime) =
         BrowserSettings.setKeptPageLifetime(context, lifetime)
@@ -626,6 +634,9 @@ class AppViewModel(
         // The Zen bookmark tree is this account's data too: a fetch that is
         // still running is invalidated, and the next account starts empty.
         runCatching { BookmarksSyncService.clearCache(appContext) }
+        // The history stays on the phone, but its record ids belong to the account
+        // that left, and pages opened while signed out are not shared with the next.
+        HistorySyncService.accountEnded(appContext)
         FaviconLoader.clear()
         // Only the account goes. The mini-browser belongs to this phone, so its
         // open pages, history, website data and site permissions all stay, and
@@ -1071,6 +1082,13 @@ class AppViewModel(
     fun setPeekSpaceTabs(enabled: Boolean) {
         preferencesRepository.setPeekSpaceTabs(enabled)
         _preferences.value = _preferences.value.copy(peekSpaceTabs = enabled)
+    }
+
+    fun setSyncHistory(enabled: Boolean) {
+        preferencesRepository.setSyncHistory(enabled)
+        _preferences.value = _preferences.value.copy(syncHistory = enabled)
+        // Switched on, the desktop's history comes in at once.
+        if (enabled) HistorySyncService.requestSync(appContext, force = true)
     }
 
     fun setKeptPageLifetime(lifetime: KeptPageLifetime) {

@@ -150,6 +150,9 @@ object BrowserSettings {
     /** Where the earlier "open into search" switch left its answer; read, never written. */
     private const val KEY_LEGACY_OPEN_INTO_SEARCH = "open_into_search"
     const val KEY_PEEK_SPACE_TABS = "peek_space_tabs"
+    const val KEY_SYNC_HISTORY = "sync_history"
+    /** The newest page (ms) the last history sync had already written; later pages are still to go. */
+    const val KEY_HISTORY_UPLOADED_THROUGH = "history_uploaded_through"
     const val KEY_LOCK_PRIVATE_TABS = "lock_private_tabs"
     const val KEY_UNLOCK_PRIVATE_TABS_MANUALLY = "unlock_private_tabs_manually"
     const val KEY_KEPT_PAGE_LIFETIME = "kept_page_lifetime"
@@ -452,6 +455,35 @@ object BrowserSettings {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_PEEK_SPACE_TABS, enabled)
+            .apply()
+    }
+
+    /** Whether the pages opened here are shared with Zen's history. Off until chosen. */
+    fun getSyncHistory(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_SYNC_HISTORY, false)
+
+    /**
+     * Turning it on shares the pages opened from now on, never the history
+     * already on the phone: the watermark starts at [now].
+     */
+    fun setSyncHistory(context: Context, enabled: Boolean, now: Long = System.currentTimeMillis()) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val wasEnabled = prefs.getBoolean(KEY_SYNC_HISTORY, false)
+        prefs.edit().apply {
+            putBoolean(KEY_SYNC_HISTORY, enabled)
+            if (enabled && !wasEnabled) putLong(KEY_HISTORY_UPLOADED_THROUGH, now)
+        }.apply()
+    }
+
+    fun getHistoryUploadedThrough(context: Context): Long =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getLong(KEY_HISTORY_UPLOADED_THROUGH, 0L)
+
+    fun setHistoryUploadedThrough(context: Context, millis: Long) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putLong(KEY_HISTORY_UPLOADED_THROUGH, millis)
             .apply()
     }
 
