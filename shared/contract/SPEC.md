@@ -1221,11 +1221,6 @@ fixtures, but fixtures do not pin them and future work SHOULD remove them:
 
 ## 11. Changelog
 
-- **2026-12-14 — Creating a folder (§7.5.1).** A client may save a group of pages
-  as a new folder in a space: one `folder` record, its pinned `tab` records and the
-  space's `children` rewritten, in one batch. Contract-Version stays 1: no field,
-  type or existing behavior changes. No new fixture; both apps cover the batch in
-  their conflict-safe sync tests.
 - **2026-12-14 — History collection.** Added §7.7: the Firefox Sync `history`
   collection — record decoding (tombstones, web addresses only, visit dates in
   microseconds), the version-1-gated writes behind the opt-in "Sync history" option and
@@ -1233,6 +1228,12 @@ fixtures, but fixtures do not pin them and future work SHOULD remove them:
   Added fixtures `wire-history-decode-table` and `wire-history-upload-plan`.
   Contract-Version stays 1: a new collection only, no change to the existing wire
   formats.
+
+- **2026-12-14 — Creating a folder (§7.5.1).** A client may save a group of pages
+  as a new folder in a space: one `folder` record, its pinned `tab` records and the
+  space's `children` rewritten, in one batch. Contract-Version stays 1: no field,
+  type or existing behavior changes. No new fixture; both apps cover the batch in
+  their conflict-safe sync tests.
 
 - **2026-12-08 — A synthetic `unfiled` root is never a destination; "alone" is the
   target record.** §7.6 tree rule 3 now requires the display-only `unfiled` root to

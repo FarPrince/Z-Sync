@@ -257,14 +257,6 @@ final class BrowserHistoryTests: XCTestCase {
         XCTAssertTrue(makeStore(file: file).visits.isEmpty)
     }
 
-    func testRemovingSinceAPointKeepsOnlyOlderPages() {
-        let store = makeStore()
-        let now = Date()
-        store.record(url("https://old.example"), title: "Old", at: now.addingTimeInterval(-3_600))
-        store.record(url("https://edge.example"), title: "Edge", at: now.addingTimeInterval(-600))
-        store.record(url("https://new.example"), title: "New", at: now)
-        store.removeSince(now.addingTimeInterval(-600))
-        XCTAssertEqual(store.visits.map(\.title), ["Old"])
     // MARK: - Sync history
 
     private func entry(_ id: String, _ address: String, _ milliseconds: Int64?, count: Int = 1, title: String = "") -> ZenHistory.Entry {
@@ -353,5 +345,15 @@ final class BrowserHistoryTests: XCTestCase {
         HistorySyncSettings.setOn(false, preferences, now: date(25))
         HistorySyncSettings.setOn(true, preferences, now: date(30))
         XCTAssertEqual(HistorySyncSettings.uploadedThrough(preferences), 30_000)
+    }
+
+    func testRemovingSinceAPointKeepsOnlyOlderPages() {
+        let store = makeStore()
+        let now = Date()
+        store.record(url("https://old.example"), title: "Old", at: now.addingTimeInterval(-3_600))
+        store.record(url("https://edge.example"), title: "Edge", at: now.addingTimeInterval(-600))
+        store.record(url("https://new.example"), title: "New", at: now)
+        store.removeSince(now.addingTimeInterval(-600))
+        XCTAssertEqual(store.visits.map(\.title), ["Old"])
     }
 }

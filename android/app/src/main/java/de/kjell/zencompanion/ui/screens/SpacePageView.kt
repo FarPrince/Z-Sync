@@ -100,7 +100,7 @@ internal fun SpacePageView(
                             TabRow(
                                 tab = item.tab,
                                 deletable = true,
-                                modifier = Modifier.animateItem().padding(horizontal = 20.dp),
+                                modifier = Modifier.padding(horizontal = 20.dp),
                                 currentFolderId = null,
                                 spaceName = moveSpaceName,
                                 moveFolders = moveFolders,
@@ -122,7 +122,7 @@ internal fun SpacePageView(
                                 spaceName = moveSpaceName,
                                 moveFolders = moveFolders,
                                 onOpenUrl = onOpenUrl,
-                                modifier = Modifier.animateItem().padding(horizontal = 20.dp),
+                                modifier = Modifier.padding(horizontal = 20.dp),
                             )
                         }
                     }
@@ -131,7 +131,7 @@ internal fun SpacePageView(
                         item(key = item.id) {
                             SplitRow(
                                 split = item.split,
-                                modifier = Modifier.animateItem().padding(horizontal = 20.dp),
+                                modifier = Modifier.padding(horizontal = 20.dp),
                                 onDelete = { onDeleteTab(item.id) },
                                 onOpenUrl = onOpenUrl,
                             )
@@ -162,7 +162,7 @@ internal fun SpacePageView(
                                 TabRow(
                                     tab = item.tab,
                                     deletable = true,
-                                    modifier = Modifier.animateItem().padding(horizontal = 20.dp),
+                                    modifier = Modifier.padding(horizontal = 20.dp),
                                     isNormalTab = true,
                                     onDelete = { onDeleteTab(item.id) },
                                     onRename = { label -> onRenameTab(item.tab.id, label) },
@@ -176,7 +176,7 @@ internal fun SpacePageView(
                             item(key = item.id) {
                                 SplitRow(
                                     split = item.split,
-                                    modifier = Modifier.animateItem().padding(horizontal = 20.dp),
+                                    modifier = Modifier.padding(horizontal = 20.dp),
                                     onDelete = { onDeleteTab(item.id) },
                                     onOpenUrl = onOpenUrl,
                                 )
@@ -193,7 +193,7 @@ internal fun SpacePageView(
                                     spaceName = moveSpaceName,
                                     moveFolders = moveFolders,
                                     onOpenUrl = onOpenUrl,
-                                    modifier = Modifier.animateItem().padding(horizontal = 20.dp),
+                                    modifier = Modifier.padding(horizontal = 20.dp),
                                 )
                             }
                         }

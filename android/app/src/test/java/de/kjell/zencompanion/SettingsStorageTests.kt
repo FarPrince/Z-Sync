@@ -31,8 +31,8 @@ class SettingsStorageTests {
         assertEquals(100, state.pageZoom)
         assertFalse(state.requestDesktopSite)
         assertTrue(state.linkPreviews)
-        assertTrue(state.saveClosedTabs)
         assertFalse(state.dockOpensHistory)
+        assertTrue(state.saveClosedTabs)
         assertFalse(state.keepPinnedTabs)
         assertFalse(state.openSpaceLinksExternally)
     }
@@ -44,8 +44,8 @@ class SettingsStorageTests {
         repository.setPageZoom(150)
         repository.setRequestDesktopSite(true)
         repository.setLinkPreviews(false)
-        repository.setSaveClosedTabs(false)
         repository.setDockOpensHistory(true)
+        repository.setSaveClosedTabs(false)
         repository.setKeepPinnedTabs(true)
         repository.setOpenSpaceLinksExternally(true)
 
@@ -54,8 +54,8 @@ class SettingsStorageTests {
         assertEquals(150, state.pageZoom)
         assertTrue(state.requestDesktopSite)
         assertFalse(state.linkPreviews)
-        assertFalse(state.saveClosedTabs)
         assertTrue(state.dockOpensHistory)
+        assertFalse(state.saveClosedTabs)
         assertTrue(state.keepPinnedTabs)
         assertTrue(state.openSpaceLinksExternally)
     }

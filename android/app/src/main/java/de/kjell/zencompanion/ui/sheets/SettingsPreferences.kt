@@ -351,8 +351,8 @@ internal fun SettingsTabsBody(
     preferences: PreferencesState,
     onSetTabLayout: (TabLayout) -> Unit,
     onSetKeptPageLifetime: (KeptPageLifetime) -> Unit,
-    onSetSaveClosedTabs: (Boolean) -> Unit,
     onSetDockOpensHistory: (Boolean) -> Unit,
+    onSetSaveClosedTabs: (Boolean) -> Unit,
     onSetKeepPinnedTabs: (Boolean) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -383,18 +383,18 @@ internal fun SettingsTabsBody(
                     onSetKeptPageLifetime = onSetKeptPageLifetime,
                 )
                 ZenSwitchListItem(
-                    headline = stringResource(R.string.settings_save_closed_tabs),
-                    supportingText = stringResource(R.string.settings_save_closed_tabs_subtitle),
-                    icon = Icons.Outlined.History,
-                    checked = preferences.saveClosedTabs,
-                    onCheckedChange = onSetSaveClosedTabs,
-                )
-                ZenSwitchListItem(
                     headline = stringResource(R.string.settings_dock_opens_history),
                     supportingText = stringResource(R.string.settings_dock_opens_history_subtitle),
                     icon = Icons.Outlined.History,
                     checked = preferences.dockOpensHistory,
                     onCheckedChange = onSetDockOpensHistory,
+                )
+                ZenSwitchListItem(
+                    headline = stringResource(R.string.settings_save_closed_tabs),
+                    supportingText = stringResource(R.string.settings_save_closed_tabs_subtitle),
+                    icon = Icons.Outlined.History,
+                    checked = preferences.saveClosedTabs,
+                    onCheckedChange = onSetSaveClosedTabs,
                 )
             }
         }

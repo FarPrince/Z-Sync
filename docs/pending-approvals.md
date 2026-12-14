@@ -18,16 +18,19 @@ once a platform works.
    `ios/ZenCompanion/ZenCompanion.entitlements` **and** to the
    `entitlements.properties` block in `ios/project.yml`, re-issue the
    provisioning profile, build and install on the iPhone.
-2. Check in the mini-browser: a login field shows the saved login for that site
+2. Switch Passkeys on in Settings, then check in the mini-browser: a login field shows the saved login for that site
    in the QuickType bar, and a passkey sign-in (e.g. Google account,
    webauthn.io) works.
 3. If passkeys still fail, also ask Apple for
    `com.apple.developer.web-browser.public-key-credential` (some browser
    developers report needing it on top).
 
-No Swift change is needed: WebKit turns both on by itself once the entitlement
-is signed in. Without it, the keyboard only shows a bare "Passwords" key and
-WebAuthn in a WKWebView is refused. Do not add the entitlement before it is
+Passkeys are an opt-in Settings toggle on iOS too ("Passkeys (experimental)",
+`PasskeysSetting`, off by default). Off, a script hides WebAuthn from pages so
+they fall back to passwords. To make passkeys the default once the entitlement
+works, change the default in `PasskeysSetting.enabled`. Otherwise WebKit turns
+both on by itself once the entitlement is signed in. Without it, the keyboard
+only shows a bare "Passwords" key and WebAuthn in a WKWebView is refused. Do not add the entitlement before it is
 granted: automatic signing fails and the app no longer builds for a device.
 
 ## Android — when Google approves the app

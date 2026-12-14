@@ -225,9 +225,7 @@ data class PreferencesState(
     val syncHistory: Boolean = false,
     /** How long an open page stays once it was last used. */
     val keptPageLifetime: KeptPageLifetime = KeptPageLifetime.MONTH,
-    /** A closed tab is written down in the archive to be reopened. */
     val saveClosedTabs: Boolean = true,
-    /** A page stays in the tab view after it is pinned to a space. */
     val keepPinnedTabs: Boolean = false,
     /** Darken pages through Dark Reader. */
     val forceDark: Boolean = false,
@@ -243,7 +241,6 @@ data class PreferencesState(
     val requestDesktopSite: Boolean = false,
     /** Long-pressing a link shows a preview of the page. */
     val linkPreviews: Boolean = true,
-    /** The overview's dock button opens the history instead of the archive. */
     val dockOpensHistory: Boolean = false,
 )
 
@@ -903,16 +900,6 @@ class AppViewModel(
     }
 
     fun deleteTab(id: String) {
-        // Optimistic: the row leaves the on-screen snapshot right away, so the
-        // list can animate it out instead of waiting for the write and the
-        // follow-up reload. A failed write puts it back with a reload.
-        _browser.value = _browser.value.copy(
-            snapshot = SpacesSyncCacheOps.removeTab(
-                _browser.value.snapshot,
-                id,
-                System.currentTimeMillis(),
-            ),
-        )
         viewModelScope.launch {
             try {
                 browserRepository.deleteTab(id)
@@ -921,7 +908,6 @@ class AppViewModel(
             } catch (e: Exception) {
                 android.util.Log.e("SpacesSync", "delete failed: $e")
                 showDeleteError(FriendlyError.messageRes(e))
-                reload()
             }
         }
     }

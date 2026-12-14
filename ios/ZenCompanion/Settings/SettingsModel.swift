@@ -332,10 +332,13 @@ final class SettingsModel {
         didSet { preferences.setBool(linkPreviews, PreferenceKeys.linkPreviews, scope: .standard) }
     }
 
-    /// The overview's dock button opens the history instead of the archive.
-    /// Off by default.
     var dockOpensHistory: Bool {
         didSet { preferences.setBool(dockOpensHistory, PreferenceKeys.dockOpensHistory, scope: .standard) }
+    }
+
+    /// Pages may offer passkeys. Off by default; applies to pages opened afterwards.
+    var browserPasskeys: Bool {
+        didSet { preferences.setBool(browserPasskeys, PreferenceKeys.browserPasskeys, scope: .standard) }
     }
 
     /// The language pages are translated into. The empty string is the phone's
@@ -401,9 +404,10 @@ final class SettingsModel {
         self.pageZoom = Self.loadPageZoom(preferences)
         self.requestDesktopSite = preferences.bool(PreferenceKeys.requestDesktopSite, scope: .standard)
         self.linkPreviews = LinkPreviewsSetting.enabled(in: preferences)
-        self.saveClosedTabs = SaveClosedTabsSetting.enabled(in: preferences)
         self.dockOpensHistory = preferences.bool(PreferenceKeys.dockOpensHistory, scope: .standard)
+        self.saveClosedTabs = SaveClosedTabsSetting.enabled(in: preferences)
         self.keepPinnedTabs = KeepPinnedTabsSetting.enabled(in: preferences)
+        self.browserPasskeys = PasskeysSetting.enabled(in: preferences)
         self.translationTargetLanguage =
             preferences.string(PreferenceKeys.translationTargetLanguage, scope: .standard) ?? ""
         self.translatePagesAutomatically =

@@ -17,6 +17,10 @@ struct SpacesBrowserView: View {
     var incomingLink: URL? = nil
     /// The link was taken: it opens once, like a tab tapped here.
     var onConsumeIncomingLink: () -> Void = {}
+    /// A widget button or quick action waiting to open, like `incomingLink`.
+    var launcherAction: LauncherAction? = nil
+    /// The action was taken: it opens once.
+    var onConsumeLauncherAction: () -> Void = {}
     /// Starts the existing Mozilla sign-in flow from the signed-out card.
     var onPresentSignIn: () -> Void = {}
     /// The sign-in help sheet under the card.
@@ -116,6 +120,8 @@ struct SpacesBrowserView: View {
         sessionNotice: String? = nil,
         incomingLink: URL? = nil,
         onConsumeIncomingLink: @escaping () -> Void = {},
+        launcherAction: LauncherAction? = nil,
+        onConsumeLauncherAction: @escaping () -> Void = {},
         onPresentSignIn: @escaping () -> Void = {},
         onPresentSignInHelp: @escaping () -> Void = {},
         onDemoTap: @escaping () -> Void = {},
@@ -127,6 +133,8 @@ struct SpacesBrowserView: View {
         self.sessionNotice = sessionNotice
         self.incomingLink = incomingLink
         self.onConsumeIncomingLink = onConsumeIncomingLink
+        self.launcherAction = launcherAction
+        self.onConsumeLauncherAction = onConsumeLauncherAction
         self.onPresentSignIn = onPresentSignIn
         self.onPresentSignInHelp = onPresentSignInHelp
         self.onDemoTap = onDemoTap
@@ -632,6 +640,9 @@ struct SpacesBrowserView: View {
         .task(id: incomingLink) {
             takeIncomingLink()
         }
+        .task(id: launcherAction) {
+            takeLauncherAction()
+        }
         // A source switched on or off, or the account changed: the pager's
         // bookmarks pages follow.
         .onReceive(NotificationCenter.default.publisher(for: .bookmarksDidChange)) { _ in
@@ -688,8 +699,9 @@ struct SpacesBrowserView: View {
             guard !covered else { return }
             // What waited behind the onboarding. A link is the page this
             // launch is for; otherwise the launch opens what was just chosen.
-            let hadLink = incomingLink != nil
+            let hadLink = incomingLink != nil || launcherAction != nil
             takeIncomingLink()
+            takeLauncherAction()
             if takeLaunchAfterOnboarding(), !hadLink, activeSheet == nil {
                 // Saved spaces opened the drawer underneath; with another
                 // choice it must not stay over the open pages.
@@ -858,6 +870,30 @@ struct SpacesBrowserView: View {
         guard !isCovered, let url = incomingLink else { return }
         onConsumeIncomingLink()
         presentBrowser(url: url, title: nil)
+    }
+
+    /// Opens what a widget button or quick action asked for, exactly once.
+    private func takeLauncherAction() {
+        guard !isCovered, let action = launcherAction else { return }
+        onConsumeLauncherAction()
+        switch action {
+        case .newTab:
+            openNewTab()
+        case .newPrivateTab:
+            openPages.endPeek()
+            resetPeekChrome()
+            activeSheet = nil
+            prepareOpenPages()
+            // Made private before it first shows, so it opens without Face ID
+            // and loads nothing into the shared website data.
+            openPages.open(url: nil).model.setPrivate(true)
+            drawer.showRequestedPage()
+        case .spaces:
+            // The spaces need an account.
+            guard isSignedIn else { return }
+            activeSheet = nil
+            drawer.open()
+        }
     }
 
     /// Opens a page in the browser and brings the browser back over the

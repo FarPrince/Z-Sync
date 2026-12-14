@@ -45,6 +45,14 @@ final class BrowserPreferencesTests: XCTestCase {
         XCTAssertFalse(LinkPreviewsSetting.enabled(in: preferences))
     }
 
+    func testPasskeysAreOffUntilStoredOn() {
+        let preferences = FakePreferences()
+        XCTAssertFalse(PasskeysSetting.enabled(in: preferences))
+
+        preferences.setBool(true, PreferenceKeys.browserPasskeys, scope: .standard)
+        XCTAssertTrue(PasskeysSetting.enabled(in: preferences))
+    }
+
     func testANewPageStartsWithTheReaderSettings() {
         let preferences = FakePreferences()
         preferences.setString("175", PreferenceKeys.pageZoom, scope: .standard)

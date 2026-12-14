@@ -67,7 +67,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -162,6 +164,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.coerceIn
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -368,7 +371,6 @@ internal fun MiniBrowserBar(
     pinAvailable: Boolean = false,
     onPickSuggestion: (String) -> Unit,
     onPickVisit: (BrowserVisit) -> Unit,
-    /** A space row of the list, picked. */
     onPickSpace: (AddressSuggestion) -> Unit,
     /** Backspace on an empty field: the scope pill goes. */
     onClearAddressScope: () -> Unit = {},
@@ -2436,6 +2438,28 @@ private fun ComposerBar(
     // the bar must close the editor the way Cancel does instead of staying an
     // editor without a keyboard.
     var hadFocus by remember { mutableStateOf(false) }
+    // The state-based field scrolls while a selection is dragged against its
+    // edge (mouse, trackpad or handle); the value-based one stops at the
+    // visible text. The screen still owns a `TextFieldValue`, so the two are
+    // kept equal here, each side writing only what differs to avoid a loop.
+    val fieldState = rememberTextFieldState(addressText.text, addressText.selection)
+    val latestText by rememberUpdatedState(addressText)
+    val latestOnChange by rememberUpdatedState(onAddressTextChange)
+    LaunchedEffect(addressText) {
+        if (fieldState.text.toString() != addressText.text) {
+            fieldState.setTextAndPlaceCursorAtEnd(addressText.text)
+        }
+        if (fieldState.selection != addressText.selection) {
+            fieldState.edit { selection = addressText.selection.coerceIn(0, length) }
+        }
+    }
+    LaunchedEffect(fieldState) {
+        snapshotFlow { fieldState.text.toString() to fieldState.selection }.collect { (text, selection) ->
+            if (text != latestText.text || selection != latestText.selection) {
+                latestOnChange(TextFieldValue(text, selection))
+            }
+        }
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2466,9 +2490,8 @@ private fun ComposerBar(
             Spacer(Modifier.width(8.dp))
         }
         BasicTextField(
-            value = addressText,
-            onValueChange = onAddressTextChange,
-            singleLine = true,
+            state = fieldState,
+            lineLimits = TextFieldLineLimits.SingleLine,
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = zen.ink),
             cursorBrush = SolidColor(zen.ink),
             keyboardOptions = KeyboardOptions(
@@ -2476,7 +2499,7 @@ private fun ComposerBar(
                 keyboardType = KeyboardType.Uri,
                 autoCorrectEnabled = false,
             ),
-            keyboardActions = KeyboardActions(onGo = { onSubmitAddress(addressText.text) }),
+            onKeyboardAction = { onSubmitAddress(fieldState.text.toString()) },
             modifier = Modifier
                 .weight(1f)
                 .focusRequester(focusRequester)
@@ -2509,7 +2532,7 @@ private fun ComposerBar(
                         onAddressFocusedChange(false)
                     }
                 },
-            decorationBox = { innerTextField ->
+            decorator = { innerTextField ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (addressText.text.isEmpty()) {
                         Text(

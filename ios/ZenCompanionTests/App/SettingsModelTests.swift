@@ -175,18 +175,6 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertFalse(makeModel(prefs).linkPreviews)
     }
 
-    func testSaveClosedTabsIsOnByDefaultAndPersistsOff() {
-        let on = FakePreferences()
-        XCTAssertTrue(makeModel(on).saveClosedTabs)
-
-        let prefs = FakePreferences()
-        let model = makeModel(prefs)
-        model.saveClosedTabs = false
-
-        XCTAssertFalse(prefs.bool(PreferenceKeys.saveClosedTabs, scope: .standard))
-        XCTAssertFalse(makeModel(prefs).saveClosedTabs)
-    }
-
     func testDockOpensHistoryIsOffByDefaultAndPersistsOn() {
         let off = FakePreferences()
         XCTAssertFalse(makeModel(off).dockOpensHistory)
@@ -199,6 +187,18 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertTrue(makeModel(prefs).dockOpensHistory)
     }
 
+    func testSaveClosedTabsIsOnByDefaultAndPersistsOff() {
+        let on = FakePreferences()
+        XCTAssertTrue(makeModel(on).saveClosedTabs)
+
+        let prefs = FakePreferences()
+        let model = makeModel(prefs)
+        model.saveClosedTabs = false
+
+        XCTAssertFalse(prefs.bool(PreferenceKeys.saveClosedTabs, scope: .standard))
+        XCTAssertFalse(makeModel(prefs).saveClosedTabs)
+    }
+
     func testKeepPinnedTabsIsOffByDefaultAndPersistsOn() {
         XCTAssertFalse(makeModel(FakePreferences()).keepPinnedTabs)
 
@@ -208,6 +208,18 @@ final class SettingsModelTests: XCTestCase {
 
         XCTAssertTrue(prefs.bool(PreferenceKeys.keepPinnedTabs, scope: .standard))
         XCTAssertTrue(makeModel(prefs).keepPinnedTabs)
+    }
+
+    func testPasskeysAreOffByDefaultAndPersistOn() {
+        let off = FakePreferences()
+        XCTAssertFalse(makeModel(off).browserPasskeys)
+
+        let prefs = FakePreferences()
+        let model = makeModel(prefs)
+        model.browserPasskeys = true
+
+        XCTAssertTrue(prefs.bool(PreferenceKeys.browserPasskeys, scope: .standard))
+        XCTAssertTrue(makeModel(prefs).browserPasskeys)
     }
 
     // MARK: - Open space links

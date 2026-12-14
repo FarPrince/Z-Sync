@@ -950,7 +950,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ doesn’t support HTTPS"
+            "value": "%@ doesn\u2019t support HTTPS"
           }
         }
       }
@@ -1005,7 +1005,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ doesn’t offer a secure connection, so someone could read or change what you send."
+            "value": "%@ doesn\u2019t offer a secure connection, so someone could read or change what you send."
           }
         }
       }
@@ -5347,6 +5347,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Long-press a link to preview the page."
+          }
+        }
+      }
+    },
+    "settings.passkeys": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passkeys (experimental)"
+          }
+        }
+      }
+    },
+    "settings.passkeys.subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs Apple's approval for browsers and a password manager that supports passkeys. Applies to pages opened afterwards."
           }
         }
       }

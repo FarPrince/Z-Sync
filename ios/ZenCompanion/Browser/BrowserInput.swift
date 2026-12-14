@@ -101,9 +101,70 @@ enum BrowserInput {
         return target
     }
 
+    /// The launcher action a `tara://new-tab` style link names, or nil when it
+    /// is not one. Only the host is read: a path, a query or another scheme
+    /// is not this link, so nothing opens.
+    static func launcherAction(_ url: URL) -> LauncherAction? {
+        guard let scheme = url.scheme?.lowercased(), ownLinkSchemes.contains(scheme),
+              url.path.isEmpty || url.path == "/",
+              url.query == nil,
+              let host = url.host?.lowercased()
+        else { return nil }
+        return LauncherAction(rawValue: host)
+    }
+
     /// Address-bar display text for a loaded URL (host, or the full string for
     /// schemeless/local URLs).
     static func displayText(for url: URL) -> String {
         url.host ?? url.absoluteString
+    }
+}
+
+/// What a Home Screen widget button or quick action asks the app to open. The
+/// widget sends it as `tara://<raw value>` and a quick action as its
+/// `shortcutType`, so both share one way in. Any app can send these links;
+/// each only opens a tab or the spaces, so nothing is read besides the name.
+enum LauncherAction: String, CaseIterable {
+    /// A new tab with the address field focused.
+    case newTab = "new-tab"
+    case newPrivateTab = "new-private-tab"
+    /// The spaces, when signed in.
+    case spaces = "spaces"
+
+    /// The `type` of the matching quick action in `Info.plist`.
+    var shortcutType: String { "de.kjell.zencompanion.action." + rawValue }
+
+    init?(shortcutType: String) {
+        guard let action = Self.allCases.first(where: { $0.shortcutType == shortcutType }) else { return nil }
+        self = action
+    }
+}
+
+extension Notification.Name {
+    /// A Home Screen quick action arrived; `LauncherActionInbox` holds it.
+    static let zenCompanionLauncherAction = Notification.Name("zenCompanionLauncherAction")
+}
+
+/// Where a quick action waits for the home screen. A cold start delivers it
+/// before any screen exists, so the home takes it from here once it is up and
+/// whenever the notification says another arrived.
+@MainActor
+final class LauncherActionInbox {
+    static let shared = LauncherActionInbox()
+
+    private var pending: LauncherAction?
+
+    /// Returns whether the item was one of ours.
+    @discardableResult
+    func receive(shortcutType: String) -> Bool {
+        guard let action = LauncherAction(shortcutType: shortcutType) else { return false }
+        pending = action
+        NotificationCenter.default.post(name: .zenCompanionLauncherAction, object: nil)
+        return true
+    }
+
+    func take() -> LauncherAction? {
+        defer { pending = nil }
+        return pending
     }
 }
