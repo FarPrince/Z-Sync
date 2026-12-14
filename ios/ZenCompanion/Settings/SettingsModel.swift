@@ -294,6 +294,11 @@ final class SettingsModel {
         didSet { preferences.setBool(linkPreviews, PreferenceKeys.linkPreviews, scope: .standard) }
     }
 
+    /// Pages may offer passkeys. Off by default; applies to pages opened afterwards.
+    var browserPasskeys: Bool {
+        didSet { preferences.setBool(browserPasskeys, PreferenceKeys.browserPasskeys, scope: .standard) }
+    }
+
     /// The language pages are translated into. The empty string is the phone's
     /// own language, which is what a new install starts with.
     var translationTargetLanguage: String {
@@ -352,6 +357,7 @@ final class SettingsModel {
         self.pageZoom = Self.loadPageZoom(preferences)
         self.requestDesktopSite = preferences.bool(PreferenceKeys.requestDesktopSite, scope: .standard)
         self.linkPreviews = LinkPreviewsSetting.enabled(in: preferences)
+        self.browserPasskeys = PasskeysSetting.enabled(in: preferences)
         self.translationTargetLanguage =
             preferences.string(PreferenceKeys.translationTargetLanguage, scope: .standard) ?? ""
         self.translatePagesAutomatically =

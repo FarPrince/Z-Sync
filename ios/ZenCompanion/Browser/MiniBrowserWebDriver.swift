@@ -192,6 +192,7 @@ final class MiniBrowserWebDriver: NSObject, WKNavigationDelegate, WKUIDelegate {
             name: BrowserGeolocation.handlerName
         )
         BrowserGeolocation.addScript(to: configuration.userContentController)
+        BrowserPasskeys.addScript(to: configuration.userContentController, enabled: model.passkeysEnabled)
         // Page translation reports back from its own world. The script itself
         // is injected on demand, when the reader asks for a translation.
         configuration.userContentController.add(
