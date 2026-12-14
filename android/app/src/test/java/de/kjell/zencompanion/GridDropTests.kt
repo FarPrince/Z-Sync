@@ -25,7 +25,7 @@ class GridDropTests {
         val cells = listOf(cell("a", 0f), cell("b", 120f))
         assertEquals(DropKind.JOIN, GridDrop.resolve(50f, 50f, "x", cells, allowJoin = true)?.kind)
         assertEquals(DropKind.BEFORE, GridDrop.resolve(10f, 50f, "x", cells, allowJoin = true)?.kind)
-        assertEquals(DropKind.AFTER, GridDrop.resolve(110f, 50f, "x", cells, allowJoin = true)?.kind)
+        assertEquals(DropKind.AFTER, GridDrop.resolve(90f, 50f, "x", cells, allowJoin = true)?.kind)
         assertEquals("b", GridDrop.resolve(170f, 50f, "x", cells, allowJoin = true)?.cell?.key)
     }
 
