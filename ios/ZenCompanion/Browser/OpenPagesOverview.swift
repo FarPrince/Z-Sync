@@ -1519,8 +1519,8 @@ struct OpenPagesOverview: View {
         return min(CGFloat(max(0, count - 2)), max(0, target))
     }
 
-    /// Once the page belongs to a space it leaves the list; a failed write
-    /// leaves it where it was.
+    /// Once the page belongs to a space it leaves the list, unless "Keep tabs
+    /// after pinning" is on; a failed write leaves it where it was.
     private func pin(_ page: OpenPage, url: URL, to destination: PinDestination) {
         let kind = saveKind
         Task { @MainActor in
@@ -1534,7 +1534,8 @@ struct OpenPagesOverview: View {
                     kind: kind
                 )
                 AppServices.haptics.pinSucceeded()
-                close(page)
+                // With "Keep tabs after pinning" on, the page stays in the tab view.
+                if !KeepPinnedTabsSetting.enabled(in: AppServices.preferences) { close(page) }
             } catch {
                 pinError = error.zenUserMessage
             }
