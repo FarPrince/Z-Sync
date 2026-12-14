@@ -920,6 +920,7 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
             onSetRequestDesktopSite = { viewModel.setRequestDesktopSite(it) },
             onSetLinkPreviews = { viewModel.setLinkPreviews(it) },
             onSetSaveClosedTabs = { viewModel.setSaveClosedTabs(it) },
+            onSetKeepPinnedTabs = { viewModel.setKeepPinnedTabs(it) },
             onClearWebsiteData = { de.kjell.zencompanion.ui.browser.clearBrowserWebsiteData(context) },
             onSignOut = {
                 showSettings = false

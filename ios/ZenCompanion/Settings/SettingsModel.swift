@@ -294,6 +294,11 @@ final class SettingsModel {
         didSet { preferences.setBool(saveClosedTabs, PreferenceKeys.saveClosedTabs, scope: .standard) }
     }
 
+    /// A page stays in the tab view after it is pinned to a space. Off by default.
+    var keepPinnedTabs: Bool {
+        didSet { preferences.setBool(keepPinnedTabs, PreferenceKeys.keepPinnedTabs, scope: .standard) }
+    }
+
     /// A long press on a link previews the page. On by default.
     var linkPreviews: Bool {
         didSet { preferences.setBool(linkPreviews, PreferenceKeys.linkPreviews, scope: .standard) }
@@ -358,6 +363,7 @@ final class SettingsModel {
         self.requestDesktopSite = preferences.bool(PreferenceKeys.requestDesktopSite, scope: .standard)
         self.linkPreviews = LinkPreviewsSetting.enabled(in: preferences)
         self.saveClosedTabs = SaveClosedTabsSetting.enabled(in: preferences)
+        self.keepPinnedTabs = KeepPinnedTabsSetting.enabled(in: preferences)
         self.translationTargetLanguage =
             preferences.string(PreferenceKeys.translationTargetLanguage, scope: .standard) ?? ""
         self.translatePagesAutomatically =

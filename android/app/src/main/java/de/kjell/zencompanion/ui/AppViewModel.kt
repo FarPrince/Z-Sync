@@ -211,6 +211,8 @@ data class PreferencesState(
     val keptPageLifetime: KeptPageLifetime = KeptPageLifetime.MONTH,
     /** A closed tab is written down in the archive to be reopened. */
     val saveClosedTabs: Boolean = true,
+    /** A page stays in the tab view after it is pinned to a space. */
+    val keepPinnedTabs: Boolean = false,
     /** Darken pages through Dark Reader. */
     val forceDark: Boolean = false,
     /** When force dark applies: always, or only while the device is dark. */
@@ -244,6 +246,7 @@ interface PreferencesRepository {
     fun setPeekSpaceTabs(enabled: Boolean)
     fun setKeptPageLifetime(lifetime: KeptPageLifetime)
     fun setSaveClosedTabs(enabled: Boolean)
+    fun setKeepPinnedTabs(enabled: Boolean)
     fun setForceDark(enabled: Boolean)
     fun setForceDarkSchedule(schedule: ForceDarkSchedule)
     fun setControlsMode(mode: BrowserControlsMode)
@@ -276,6 +279,7 @@ internal class AndroidPreferencesRepository(private val context: Context) : Pref
         peekSpaceTabs = BrowserSettings.getPeekSpaceTabs(context),
         keptPageLifetime = BrowserSettings.getKeptPageLifetime(context),
         saveClosedTabs = BrowserSettings.getSaveClosedTabs(context),
+        keepPinnedTabs = BrowserSettings.getKeepPinnedTabs(context),
         forceDark = BrowserSettings.getForceDark(context),
         forceDarkSchedule = BrowserSettings.getForceDarkSchedule(context),
         controlsMode = BrowserSettings.getControlsMode(context),
@@ -315,6 +319,9 @@ internal class AndroidPreferencesRepository(private val context: Context) : Pref
 
     override fun setSaveClosedTabs(enabled: Boolean) =
         BrowserSettings.setSaveClosedTabs(context, enabled)
+
+    override fun setKeepPinnedTabs(enabled: Boolean) =
+        BrowserSettings.setKeepPinnedTabs(context, enabled)
 
     override fun setForceDark(enabled: Boolean) = BrowserSettings.setForceDark(context, enabled)
 
@@ -1082,6 +1089,11 @@ class AppViewModel(
     fun setRequestDesktopSite(enabled: Boolean) {
         preferencesRepository.setRequestDesktopSite(enabled)
         _preferences.value = _preferences.value.copy(requestDesktopSite = enabled)
+    }
+
+    fun setKeepPinnedTabs(enabled: Boolean) {
+        preferencesRepository.setKeepPinnedTabs(enabled)
+        _preferences.value = _preferences.value.copy(keepPinnedTabs = enabled)
     }
 
     fun setSaveClosedTabs(enabled: Boolean) {

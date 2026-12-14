@@ -164,6 +164,16 @@ enum SaveClosedTabsSetting {
     }
 }
 
+/// The reader's "Keep tabs after pinning" setting. Off when nothing is stored:
+/// a page pinned to a space goes into the space. The one reader of the
+/// default: the settings sheet and the open pages both start from here.
+@MainActor
+enum KeepPinnedTabsSetting {
+    static func enabled(in preferences: PreferencesStoring) -> Bool {
+        preferences.bool(PreferenceKeys.keepPinnedTabs, scope: .standard)
+    }
+}
+
 /// Page zoom of a loaded page.
 ///
 /// A browser's page zoom reflows the page: the layout narrows, text wraps

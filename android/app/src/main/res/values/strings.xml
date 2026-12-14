@@ -167,6 +167,9 @@
     <string name="settings_archive_inactive">Archive inactive tabs</string>
     <string name="settings_save_closed_tabs">Save closed tabs</string>
     <string name="settings_save_closed_tabs_subtitle">Keep closed tabs in the archive to reopen them.</string>
+    <string name="settings_pinning_section">Pin to space</string>
+    <string name="settings_keep_pinned_tabs">Keep tabs after pinning</string>
+    <string name="settings_keep_pinned_tabs_subtitle">A tab you pin to a space stays in the tab view.</string>
     <string name="settings_kept_lifetime_never">Never</string>
     <string name="settings_kept_lifetime_twelve_hours">After 12 hours</string>
     <string name="settings_kept_lifetime_twenty_four_hours">After 24 hours</string>
