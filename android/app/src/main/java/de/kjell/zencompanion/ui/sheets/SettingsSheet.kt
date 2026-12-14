@@ -145,6 +145,7 @@ fun SettingsSheet(
     onSetPeekSpaceTabs: (Boolean) -> Unit,
     onSetSyncHistory: (Boolean) -> Unit,
     onSetKeptPageLifetime: (KeptPageLifetime) -> Unit,
+    onSetSaveClosedTabs: (Boolean) -> Unit,
     onSetForceDark: (Boolean) -> Unit,
     onSetForceDarkSchedule: (ForceDarkSchedule) -> Unit,
     onSetControlsMode: (BrowserControlsMode) -> Unit,
@@ -275,6 +276,7 @@ fun SettingsSheet(
                         preferences = preferences,
                         onSetTabLayout = onSetTabLayout,
                         onSetKeptPageLifetime = onSetKeptPageLifetime,
+                        onSetSaveClosedTabs = onSetSaveClosedTabs,
                     )
                 }
                 return@ZenSheet
