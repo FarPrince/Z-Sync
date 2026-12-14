@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.ViewAgenda
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material3.AlertDialog
@@ -347,6 +348,7 @@ internal fun SettingsTabsBody(
     preferences: PreferencesState,
     onSetTabLayout: (TabLayout) -> Unit,
     onSetKeptPageLifetime: (KeptPageLifetime) -> Unit,
+    onSetDockOpensHistory: (Boolean) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -374,6 +376,13 @@ internal fun SettingsTabsBody(
                 SettingsKeptLifetimeRow(
                     lifetime = preferences.keptPageLifetime,
                     onSetKeptPageLifetime = onSetKeptPageLifetime,
+                )
+                ZenSwitchListItem(
+                    headline = stringResource(R.string.settings_dock_opens_history),
+                    supportingText = stringResource(R.string.settings_dock_opens_history_subtitle),
+                    icon = Icons.Outlined.History,
+                    checked = preferences.dockOpensHistory,
+                    onCheckedChange = onSetDockOpensHistory,
                 )
             }
         }

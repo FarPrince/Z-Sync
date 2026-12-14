@@ -75,6 +75,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Laptop
 import androidx.compose.material.icons.outlined.ArrowOutward
 import androidx.compose.material.icons.outlined.Cancel
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Add
@@ -2028,6 +2029,8 @@ private fun LeaveBrowserButton(ink: Color, side: Dp = DockSide, iconSize: Dp = 2
 internal fun OverviewDock(
     onNewPage: () -> Unit,
     onOpenHistory: () -> Unit,
+    /** The button opens the history, so it wears the history glyph. */
+    opensHistory: Boolean = false,
     onPlusLongPress: () -> Unit,
     onLeave: () -> Unit,
     /** The spaces lie behind the browser: the way out goes to them. */
@@ -2044,6 +2047,7 @@ internal fun OverviewDock(
     val zen = LocalZenColors.current
     val navigationInset = dockNavigationInset()
     val p = morph.coerceIn(0f, 1f)
+    val dockIcon = if (opensHistory) Icons.Outlined.History else Icons.Outlined.Inventory2
     // The page's buttons are its see-through pane over the bar's ground, and
     // that ground lies under this dock while it stands in: the fill turns
     // into the same pane as the shapes morph, so nothing switches when the
@@ -2095,8 +2099,8 @@ internal fun OverviewDock(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         DockButton(
-            icon = Icons.Outlined.Inventory2,
-            description = stringResource(R.string.archive_title),
+            icon = dockIcon,
+            description = stringResource(if (opensHistory) R.string.archive_history else R.string.archive_title),
             tint = zen.ink,
             width = side,
             height = side,
@@ -2106,7 +2110,7 @@ internal fun OverviewDock(
                 Box(contentAlignment = Alignment.Center) {
                     if (p < 1f) {
                         Icon(
-                            Icons.Outlined.Inventory2,
+                            dockIcon,
                             contentDescription = null,
                             tint = color,
                             modifier = Modifier.size(glyph).graphicsLayer { alpha = 1f - p },

@@ -175,6 +175,18 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertFalse(makeModel(prefs).linkPreviews)
     }
 
+    func testDockOpensHistoryIsOffByDefaultAndPersistsOn() {
+        let off = FakePreferences()
+        XCTAssertFalse(makeModel(off).dockOpensHistory)
+
+        let prefs = FakePreferences()
+        let model = makeModel(prefs)
+        model.dockOpensHistory = true
+
+        XCTAssertTrue(prefs.bool(PreferenceKeys.dockOpensHistory, scope: .standard))
+        XCTAssertTrue(makeModel(prefs).dockOpensHistory)
+    }
+
     // MARK: - Open space links
 
     func testOpenSpaceLinksAreOffByDefaultAndPersistToBothStores() {

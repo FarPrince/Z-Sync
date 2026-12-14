@@ -162,6 +162,7 @@ object BrowserSettings {
     const val KEY_PAGE_ZOOM = "page_zoom"
     const val KEY_REQUEST_DESKTOP_SITE = "request_desktop_site"
     const val KEY_LINK_PREVIEWS = "link_previews"
+    const val KEY_DOCK_OPENS_HISTORY = "dock_opens_history"
 
     /** Where the earlier minimal-mode switch left its answer; read, never written. */
     private const val KEY_LEGACY_MINIMAL_MODE = "browser_minimal_mode"
@@ -276,6 +277,18 @@ object BrowserSettings {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_LINK_PREVIEWS, enabled)
+            .apply()
+    }
+
+    /** Whether the overview's dock button opens the history; off opens the archive. */
+    fun getDockOpensHistory(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_DOCK_OPENS_HISTORY, false)
+
+    fun setDockOpensHistory(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_DOCK_OPENS_HISTORY, enabled)
             .apply()
     }
 
