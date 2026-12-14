@@ -186,6 +186,28 @@ final class BrowserInputTests: XCTestCase {
 
     /// An own link is ignored silently unless it is exactly
     /// `tara://open?url=<http(s) address with a host>` (or `zsync://`).
+    func testLauncherActionLinksNameOnlyTheThreeActions() {
+        XCTAssertEqual(BrowserInput.launcherAction(URL(string: "tara://new-tab")!), .newTab)
+        XCTAssertEqual(BrowserInput.launcherAction(URL(string: "zsync://new-private-tab")!), .newPrivateTab)
+        XCTAssertEqual(BrowserInput.launcherAction(URL(string: "tara://spaces/")!), .spaces)
+
+        for other in [
+            "tara://open?url=https://example.com", "tara://new-tab?x=1", "tara://new-tab/extra",
+            "tara://unknown", "https://new-tab", "javascript:alert(1)",
+        ] {
+            XCTAssertNil(BrowserInput.launcherAction(URL(string: other)!), other)
+        }
+        // An action link is not a page: nothing opens as a web address.
+        XCTAssertNil(BrowserInput.incomingWebAddress(URL(string: "tara://new-tab")!))
+    }
+
+    func testLauncherActionsRoundTripThroughQuickActionTypes() {
+        for action in LauncherAction.allCases {
+            XCTAssertEqual(LauncherAction(shortcutType: action.shortcutType), action)
+        }
+        XCTAssertNil(LauncherAction(shortcutType: "de.kjell.zencompanion.action.other"))
+    }
+
     func testOwnOpenLinkAcceptsNothingElse() {
         for raw in [
             "zsync://other?url=https%3A%2F%2Fexample.com",

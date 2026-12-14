@@ -53,6 +53,18 @@ targets:
             CFBundleURLSchemes:
               - http
               - https
+        # Home Screen quick actions (long-press the app icon); LauncherAction
+        # in BrowserInput.swift reads the type.
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: de.kjell.zencompanion.action.new-tab
+            UIApplicationShortcutItemTitle: New Tab
+            UIApplicationShortcutItemIconSymbolName: magnifyingglass
+          - UIApplicationShortcutItemType: de.kjell.zencompanion.action.new-private-tab
+            UIApplicationShortcutItemTitle: New Private Tab
+            UIApplicationShortcutItemIconSymbolName: eyeglasses
+          - UIApplicationShortcutItemType: de.kjell.zencompanion.action.spaces
+            UIApplicationShortcutItemTitle: Spaces
+            UIApplicationShortcutItemIconSymbolName: rectangle.stack
         UILaunchScreen: {}
         # Asked with canOpenURL only while "Ask before opening apps" is on, to
         # offer a known app for a link (BrowserNavigationPolicy.knownApps).
@@ -139,6 +151,8 @@ targets:
     dependencies:
       - target: ShareExtension
         embed: true
+      - target: SearchWidget
+        embed: true
   ShareExtension:
     type: app-extension
     platform: iOS
@@ -186,6 +200,33 @@ targets:
         MARKETING_VERSION: "2.0"
         CURRENT_PROJECT_VERSION: "4"
         SKIP_INSTALL: true
+  # The Home Screen search widget. A plain WidgetKit extension: it opens the
+  # app through tara:// links and shares no data with it.
+  SearchWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: SearchWidget
+    info:
+      path: SearchWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Tara
+        CFBundleName: Z-Sync
+        CFBundlePackageType: XPC!
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        ITSAppUsesNonExemptEncryption: false
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.kjell.zencompanion.widget
+        INFOPLIST_FILE: SearchWidget/Info.plist
+        GENERATE_INFOPLIST_FILE: false
+        MARKETING_VERSION: "2.0"
+        CURRENT_PROJECT_VERSION: "4"
+        SKIP_INSTALL: true
+        SWIFT_VERSION: "5.0"
   ZenCompanionTests:
     type: bundle.unit-test
     platform: iOS

@@ -92,6 +92,8 @@ struct HomeView: View {
             sessionNotice: model.sessionNotice,
             incomingLink: model.pendingOpenURL,
             onConsumeIncomingLink: { model.consumePendingOpenURL() },
+            launcherAction: model.pendingLauncherAction,
+            onConsumeLauncherAction: { model.consumePendingLauncherAction() },
             onPresentSignIn: { model.presentSignIn() },
             onPresentSignInHelp: { model.presentSignInHelp() },
             onDemoTap: { model.registerDemoTap() },
@@ -128,6 +130,14 @@ struct HomeView: View {
         // in the in-app browser at once, signed in or out.
         .onOpenURL { url in
             model.openLinkFromAnotherApp(url)
+        }
+        // A Home Screen quick action: one that started the app waits in the
+        // inbox, one that arrives later comes with the notification.
+        .onAppear {
+            if let action = LauncherActionInbox.shared.take() { model.openLauncherAction(action) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .zenCompanionLauncherAction)) { _ in
+            if let action = LauncherActionInbox.shared.take() { model.openLauncherAction(action) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .zenCompanionSignedOut)) { _ in
             model.signedOut()
