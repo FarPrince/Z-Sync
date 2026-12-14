@@ -756,6 +756,8 @@ final class OpenPagesStore: MiniBrowserPageHost {
     /// never written down, and only a web address is worth reopening.
     private func recordClosed(_ page: OpenPage, reason: ClosedPageReason?) {
         guard let reason, !page.model.isPrivate, let url = page.url else { return }
+        // With "Save closed tabs" off, nothing is written down.
+        guard SaveClosedTabsSetting.enabled(in: preferences) else { return }
         closedPages.record(
             url: url,
             title: PageTitle.usable(page.model.pageTitle, url: url),

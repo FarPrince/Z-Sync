@@ -152,6 +152,7 @@ object BrowserSettings {
     const val KEY_LOCK_PRIVATE_TABS = "lock_private_tabs"
     const val KEY_UNLOCK_PRIVATE_TABS_MANUALLY = "unlock_private_tabs_manually"
     const val KEY_KEPT_PAGE_LIFETIME = "kept_page_lifetime"
+    const val KEY_SAVE_CLOSED_TABS = "save_closed_tabs"
     const val KEY_FORCE_DARK = "force_dark"
     const val KEY_FORCE_DARK_SCHEDULE = "force_dark_schedule"
     const val KEY_ASK_BEFORE_APPS = "ask_before_opening_apps"
@@ -459,6 +460,18 @@ object BrowserSettings {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_KEPT_PAGE_LIFETIME, lifetime.storageValue)
+            .apply()
+    }
+
+    /** Whether a closed tab goes to the archive; on when never chosen. */
+    fun getSaveClosedTabs(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_SAVE_CLOSED_TABS, true)
+
+    fun setSaveClosedTabs(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_SAVE_CLOSED_TABS, enabled)
             .apply()
     }
 
