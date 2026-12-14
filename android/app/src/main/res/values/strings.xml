@@ -147,6 +147,7 @@
     <string name="settings_tabs">Tabs</string>
     <string name="settings_archive_section">Archive</string>
     <string name="settings_search_engine">Search Engine</string>
+    <string name="settings_search_shortcuts_section">Search shortcuts</string>
     <string name="settings_search_engine_add_action">Add custom search engine</string>
     <string name="settings_search_engine_add_title">Add Search Engine</string>
     <string name="settings_search_engine_add">Add</string>

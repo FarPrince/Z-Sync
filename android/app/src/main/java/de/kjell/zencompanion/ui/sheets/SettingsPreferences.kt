@@ -89,6 +89,7 @@ import de.kjell.zencompanion.R
 import de.kjell.zencompanion.ui.components.appShortName
 import de.kjell.zencompanion.data.BrowserSettings
 import de.kjell.zencompanion.data.BookmarksSource
+import de.kjell.zencompanion.data.AddressScope
 import de.kjell.zencompanion.data.BrowserControlsMode
 import de.kjell.zencompanion.data.EssentialsColumns
 import de.kjell.zencompanion.data.ForceDarkSchedule
@@ -261,7 +262,7 @@ internal fun SettingsTranslationBody() {
 
 /**
  * The Search sub-screen: every engine in one list (custom ones with a delete
- * button) and adding a new one.
+ * button), adding a new one, and the address field's shortcuts.
  */
 @Composable
 internal fun SettingsSearchBody(
@@ -273,58 +274,74 @@ internal fun SettingsSearchBody(
     val customIds = preferences.customSearchEngines.map { it.id }.toSet()
     val engines = SearchEngines.builtIn + preferences.customSearchEngines
 
-    // No heading: the page's own title already says "Search Engine".
-    ZenListGroup {
-        engines.forEach { engine ->
-            val isSelected = engine.id == preferences.searchEngine.id
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        // No heading: the page's own title already says "Search Engine".
+        ZenListGroup {
+            engines.forEach { engine ->
+                val isSelected = engine.id == preferences.searchEngine.id
+                ZenListItem(
+                    headline = engine.displayName,
+                    onClick = { onSetSearchEngine(engine) },
+                    modifier = Modifier.semantics { selected = isSelected },
+                    leadingContent = {
+                        Box(modifier = Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    },
+                    trailingContent = if (engine.id in customIds) {
+                        {
+                            IconButton(
+                                onClick = { onDeleteSearchEngine(engine.id) },
+                                shapes = IconButtonDefaults.shapes(),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Delete,
+                                    contentDescription = stringResource(R.string.settings_search_engine_delete),
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                )
+            }
+
             ZenListItem(
-                headline = engine.displayName,
-                onClick = { onSetSearchEngine(engine) },
-                modifier = Modifier.semantics { selected = isSelected },
+                headline = stringResource(R.string.settings_search_engine_add_action),
+                onClick = onOpenAddSearchEngine,
                 leadingContent = {
-                    Box(modifier = Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Outlined.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                },
-                trailingContent = if (engine.id in customIds) {
-                    {
-                        IconButton(
-                            onClick = { onDeleteSearchEngine(engine.id) },
-                            shapes = IconButtonDefaults.shapes(),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Delete,
-                                contentDescription = stringResource(R.string.settings_search_engine_delete),
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                } else {
-                    null
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
                 },
             )
         }
 
-        ZenListItem(
-            headline = stringResource(R.string.settings_search_engine_add_action),
-            onClick = onOpenAddSearchEngine,
-            leadingContent = {
-                Icon(
-                    imageVector = Icons.Outlined.Add,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp),
-                )
-            },
-        )
+        // The words that narrow the address field to one source, for reference.
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsSectionLabel(stringResource(R.string.settings_search_shortcuts_section))
+            ZenListGroup {
+                AddressScope.entries.forEach { scope ->
+                    ZenListItem(
+                        headline = scope.label,
+                        supportingText = "${scope.word} or ${scope.symbol}",
+                    )
+                }
+            }
+        }
+
     }
 }
 

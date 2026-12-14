@@ -722,27 +722,52 @@ private struct SearchSettingsPage: View {
 
     var body: some View {
         SettingsSubpage(title: "settings.search_engine", scheme: scheme) {
-            VStack(spacing: 0) {
-                ForEach(model.availableSearchEngines) { engine in
-                    engineRow(engine)
-                    SettingsHairline(scheme: scheme)
-                }
-
-                NavigationLink {
-                    AddSearchEngineView(model: model, scheme: scheme)
-                } label: {
-                    SettingsRow(
-                        title: "settings.search_engine.add",
-                        systemImage: "plus",
-                        scheme: scheme,
-                        color: Palette.accent(scheme)
-                    ) {
-                        EmptyView()
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(spacing: 0) {
+                    ForEach(model.availableSearchEngines) { engine in
+                        engineRow(engine)
+                        SettingsHairline(scheme: scheme)
                     }
+
+                    NavigationLink {
+                        AddSearchEngineView(model: model, scheme: scheme)
+                    } label: {
+                        SettingsRow(
+                            title: "settings.search_engine.add",
+                            systemImage: "plus",
+                            scheme: scheme,
+                            color: Palette.accent(scheme)
+                        ) {
+                            EmptyView()
+                        }
+                    }
+                    .buttonStyle(PressedButtonStyle())
                 }
-                .buttonStyle(PressedButtonStyle())
+                .groupedCard(scheme)
+
+                // The words that narrow the address field to one source, for reference.
+                SettingsSection(title: "Search shortcuts", scheme: scheme) {
+                    VStack(spacing: 0) {
+                        ForEach(Array(AddressScope.allCases.enumerated()), id: \.offset) { index, scope in
+                            HStack(spacing: 12) {
+                                Text(verbatim: scope.label)
+                                    .zenFont(16, weight: .medium, design: .rounded)
+                                    .foregroundStyle(Palette.ink(scheme))
+                                Spacer(minLength: 8)
+                                Text(verbatim: "\(scope.word) or \(scope.symbol)")
+                                    .zenFont(14, design: .rounded)
+                                    .foregroundStyle(Palette.ink(scheme).opacity(0.55))
+                            }
+                            .padding(.vertical, ListRowMetrics.verticalInset)
+                            .frame(minHeight: ListRowMetrics.minHeight)
+                            .padding(.horizontal, ListRowMetrics.horizontalInset)
+                            .accessibilityElement(children: .combine)
+                            if index < AddressScope.allCases.count - 1 { SettingsHairline(scheme: scheme) }
+                        }
+                    }
+                    .groupedCard(scheme)
+                }
             }
-            .groupedCard(scheme)
         }
     }
 
