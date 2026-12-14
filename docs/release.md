@@ -202,3 +202,13 @@ be built, researched or re-implemented before then.
   from the main checkout before building for a device.
 - Waiting is not a step: the upload script blocks until the build is assigned,
   so there is no need to poll App Store Connect afterwards.
+
+## Fork: automatic upstream sync
+
+A fork can run `.github/workflows/upstream-sync.yml`: daily it merges
+`Kjell6/Tara-Browser` main into the fork's main and, if the merge is clean and
+`testDebugUnitTest` passes, pushes it and publishes a signed `sideBySide` APK
+(`de.kjell.zencompanion.z`, launcher name "Tara") as a GitHub Release. Locally:
+`cd android && ./gradlew assembleSideBySide`. Needs the `ANDROID_KEYSTORE_BASE64`,
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` secrets,
+from a keystore of its own, not the Play upload key. This is not a store release.
