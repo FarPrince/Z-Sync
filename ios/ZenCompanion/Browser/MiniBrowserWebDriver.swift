@@ -655,7 +655,7 @@ final class MiniBrowserWebDriver: NSObject, WKNavigationDelegate, WKUIDelegate {
                     url.absoluteString,
                     linkTracking: settings.protects(.linkTracking, host: url.host),
                     amp: settings.protects(.amp, host: url.host)
-                ).flatMap(URL.init(string:))
+                ).flatMap { URL(string: $0) }
             }
             if let cleaned {
                 decisionHandler(.cancel, preferences)
