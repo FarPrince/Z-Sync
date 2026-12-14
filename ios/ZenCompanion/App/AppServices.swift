@@ -68,6 +68,8 @@ enum PreferenceKeys {
     static let keepPinnedTabs = "keep_pinned_tabs"
     /// A closed tab goes to the archive.
     static let saveClosedTabs = "save_closed_tabs"
+    /// Pages may offer passkeys.
+    static let browserPasskeys = "browser_passkeys"
     /// The language pages are translated into; empty is the phone's own.
     static let translationTargetLanguage = "translation_target_language"
     /// Pages are translated as they load, without a tap.

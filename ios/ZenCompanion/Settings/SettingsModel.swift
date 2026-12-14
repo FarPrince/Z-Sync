@@ -336,6 +336,11 @@ final class SettingsModel {
         didSet { preferences.setBool(dockOpensHistory, PreferenceKeys.dockOpensHistory, scope: .standard) }
     }
 
+    /// Pages may offer passkeys. Off by default; applies to pages opened afterwards.
+    var browserPasskeys: Bool {
+        didSet { preferences.setBool(browserPasskeys, PreferenceKeys.browserPasskeys, scope: .standard) }
+    }
+
     /// The language pages are translated into. The empty string is the phone's
     /// own language, which is what a new install starts with.
     var translationTargetLanguage: String {
@@ -402,6 +407,7 @@ final class SettingsModel {
         self.dockOpensHistory = preferences.bool(PreferenceKeys.dockOpensHistory, scope: .standard)
         self.saveClosedTabs = SaveClosedTabsSetting.enabled(in: preferences)
         self.keepPinnedTabs = KeepPinnedTabsSetting.enabled(in: preferences)
+        self.browserPasskeys = PasskeysSetting.enabled(in: preferences)
         self.translationTargetLanguage =
             preferences.string(PreferenceKeys.translationTargetLanguage, scope: .standard) ?? ""
         self.translatePagesAutomatically =

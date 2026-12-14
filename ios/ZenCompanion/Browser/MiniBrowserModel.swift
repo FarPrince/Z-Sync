@@ -174,6 +174,59 @@ enum KeepPinnedTabsSetting {
     }
 }
 
+/// The reader's "Passkeys (experimental)" setting. Off when nothing is stored,
+/// like on Android: until Apple grants the app the browser entitlement, a
+/// page that offers a passkey only fails, which reads as "broken, try again".
+/// The one reader of the default: the settings sheet and the browser both
+/// start from here.
+@MainActor
+enum PasskeysSetting {
+    static func enabled(in preferences: PreferencesStoring) -> Bool {
+        preferences.bool(PreferenceKeys.browserPasskeys, scope: .standard)
+    }
+}
+
+/// Hides WebAuthn from pages while passkeys are off, so a site falls back to
+/// its password form instead of offering a passkey it cannot finish.
+enum BrowserPasskeys {
+    /// Added with the page's other scripts. Read when the page's web view is
+    /// set up and again when its scripts are re-applied, so a change reaches
+    /// pages opened afterwards.
+    static func addScript(to controller: WKUserContentController, enabled: Bool) {
+        guard !enabled else { return }
+        controller.addUserScript(WKUserScript(
+            source: script,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false,
+            in: .page
+        ))
+    }
+
+    static let script = #"""
+    (function () {
+      try {
+        delete window.PublicKeyCredential;
+        if (navigator.credentials) {
+          var create = navigator.credentials.create;
+          var get = navigator.credentials.get;
+          navigator.credentials.create = function (options) {
+            if (options && options.publicKey) {
+              return Promise.reject(new DOMException('Passkeys are off.', 'NotAllowedError'));
+            }
+            return create.apply(this, arguments);
+          };
+          navigator.credentials.get = function (options) {
+            if (options && options.publicKey) {
+              return Promise.reject(new DOMException('Passkeys are off.', 'NotAllowedError'));
+            }
+            return get.apply(this, arguments);
+          };
+        }
+      } catch (e) {}
+    })();
+    """#
+}
+
 /// Page zoom of a loaded page.
 ///
 /// A browser's page zoom reflows the page: the layout narrows, text wraps
@@ -2364,6 +2417,7 @@ final class MiniBrowserModel {
     /// previews the page only while it is on. Read each time, so a change in
     /// Settings reaches a page that is already open.
     var linkPreviewsEnabled: Bool { LinkPreviewsSetting.enabled(in: preferences) }
+    var passkeysEnabled: Bool { PasskeysSetting.enabled(in: preferences) }
 
     /// Puts the current zoom into the loaded document. A page keeps its zoom
     /// for its lifetime; the settings only start a new page. A woken page gets
@@ -2757,6 +2811,7 @@ final class MiniBrowserModel {
         blocker.apply(configuration, to: controller)
         // `apply` clears every user script, these included.
         BrowserGeolocation.addScript(to: controller)
+        BrowserPasskeys.addScript(to: controller, enabled: passkeysEnabled)
         BrowserPageShow.addScript(to: controller)
         BackgroundPlayback.addScript(to: controller)
         controller.addUserScript(WKUserScript(

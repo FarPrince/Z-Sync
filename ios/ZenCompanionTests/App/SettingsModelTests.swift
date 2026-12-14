@@ -210,6 +210,18 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertTrue(makeModel(prefs).keepPinnedTabs)
     }
 
+    func testPasskeysAreOffByDefaultAndPersistOn() {
+        let off = FakePreferences()
+        XCTAssertFalse(makeModel(off).browserPasskeys)
+
+        let prefs = FakePreferences()
+        let model = makeModel(prefs)
+        model.browserPasskeys = true
+
+        XCTAssertTrue(prefs.bool(PreferenceKeys.browserPasskeys, scope: .standard))
+        XCTAssertTrue(makeModel(prefs).browserPasskeys)
+    }
+
     // MARK: - Open space links
 
     func testOpenSpaceLinksAreOffByDefaultAndPersistToBothStores() {

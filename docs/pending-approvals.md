@@ -18,30 +18,36 @@ once a platform works.
    `ios/ZenCompanion/ZenCompanion.entitlements` **and** to the
    `entitlements.properties` block in `ios/project.yml`, re-issue the
    provisioning profile, build and install on the iPhone.
-2. Check in the mini-browser: a login field shows the saved login for that site
+2. Switch Passkeys on in Settings, then check in the mini-browser: a login field shows the saved login for that site
    in the QuickType bar, and a passkey sign-in (e.g. Google account,
    webauthn.io) works.
 3. If passkeys still fail, also ask Apple for
    `com.apple.developer.web-browser.public-key-credential` (some browser
    developers report needing it on top).
 
-No Swift change is needed: WebKit turns both on by itself once the entitlement
-is signed in. Without it, the keyboard only shows a bare "Passwords" key and
-WebAuthn in a WKWebView is refused. Do not add the entitlement before it is
+Passkeys are an opt-in Settings toggle on iOS too ("Passkeys (experimental)",
+`PasskeysSetting`, off by default). Off, a script hides WebAuthn from pages so
+they fall back to passwords. To make passkeys the default once the entitlement
+works, change the default in `PasskeysSetting.enabled`. Otherwise WebKit turns
+both on by itself once the entitlement is signed in. Without it, the keyboard
+only shows a bare "Passwords" key and WebAuthn in a WKWebView is refused. Do not add the entitlement before it is
 granted: automatic signing fails and the app no longer builds for a device.
 
 ## Android — when Google approves the app
 
-1. In `android/app/src/main/java/de/kjell/zencompanion/ui/screens/MiniBrowserWebView.kt`
-   set `BrowserPasskeysEnabled` to `true`. That is the whole change: the
-   browser-mode WebAuthn call (`WEB_AUTHENTICATION_SUPPORT_FOR_BROWSER`) and the
+1. Passkeys are an opt-in Settings toggle ("Passkeys (experimental)", `BrowserSettings.getBrowserPasskeys`,
+   off by default) so password managers that already trust the app, such as
+   Bitwarden, work today. To make them default for everyone, change the default in
+   `BrowserSettings.getBrowserPasskeys` to `true`. The browser-mode WebAuthn call
+   (`WEB_AUTHENTICATION_SUPPORT_FOR_BROWSER`) and the
    `CREDENTIAL_MANAGER_SET_ORIGIN` permission in the manifest are already in place.
 2. Check on Android 14+ with a current WebView: webauthn.io → Register, then
    Authenticate, using Google Password Manager.
 3. Update the status table above.
 
-It stays off until then on purpose: with it on but no approval, sites offer
-passkeys and every attempt fails, which reads as "broken, try again".
+It is off by default until then on purpose: with it on but no approval from
+Google, sites offer passkeys and every attempt fails for Google Password Manager
+users, which reads as "broken, try again".
 Password suggestions are not affected; they already work through Android's
 autofill.
 

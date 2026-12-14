@@ -5351,6 +5351,26 @@
         }
       }
     },
+    "settings.passkeys": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passkeys (experimental)"
+          }
+        }
+      }
+    },
+    "settings.passkeys.subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs Apple's approval for browsers and a password manager that supports passkeys. Applies to pages opened afterwards."
+          }
+        }
+      }
+    },
     "settings.open_space_links": {
       "localizations": {
         "en": {

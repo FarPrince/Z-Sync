@@ -1281,6 +1281,16 @@ private struct GlobalSiteSettingsPage: View {
                         subtitle: "settings.link_previews.subtitle",
                         isOn: $model.linkPreviews
                     )
+
+                    SettingsHairline(scheme: scheme)
+
+                    SettingsToggleRow(
+                        title: "settings.passkeys",
+                        systemImage: "person.badge.key",
+                        scheme: scheme,
+                        subtitle: "settings.passkeys.subtitle",
+                        isOn: $model.browserPasskeys
+                    )
                 }
                 .groupedCard(scheme)
             }
