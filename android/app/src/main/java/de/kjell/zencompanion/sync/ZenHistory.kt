@@ -17,7 +17,6 @@ object ZenHistory {
     /** The newest records one sync reads; the collection is too large to page through. */
     const val READ_LIMIT = 500
 
-    /** The most records one POST carries. */
     const val MAX_RECORDS_PER_POST = 100
 
     /** Firefox's own cap on the visits one record keeps. */

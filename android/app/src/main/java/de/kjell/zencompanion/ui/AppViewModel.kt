@@ -210,7 +210,6 @@ data class PreferencesState(
     val spacesFullScreen: Boolean = false,
     /** A tab tapped in a space floats over the spaces as a preview card. */
     val peekSpaceTabs: Boolean = false,
-    /** The pages opened here are shared with Zen's history. */
     val syncHistory: Boolean = false,
     /** How long an open page stays once it was last used. */
     val keptPageLifetime: KeptPageLifetime = KeptPageLifetime.MONTH,
