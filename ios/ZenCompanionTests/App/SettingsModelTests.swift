@@ -175,18 +175,6 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertFalse(makeModel(prefs).linkPreviews)
     }
 
-    func testSaveClosedTabsIsOnByDefaultAndPersistsOff() {
-        let on = FakePreferences()
-        XCTAssertTrue(makeModel(on).saveClosedTabs)
-
-        let prefs = FakePreferences()
-        let model = makeModel(prefs)
-        model.saveClosedTabs = false
-
-        XCTAssertFalse(prefs.bool(PreferenceKeys.saveClosedTabs, scope: .standard))
-        XCTAssertFalse(makeModel(prefs).saveClosedTabs)
-    }
-
     // MARK: - Open space links
 
     func testOpenSpaceLinksAreOffByDefaultAndPersistToBothStores() {

@@ -151,19 +151,6 @@ enum LinkPreviewsSetting {
     }
 }
 
-/// The reader's "Save closed tabs" setting. On when nothing is stored, so both
-/// a fresh install and an upgrade keep the archive of closed tabs. The one
-/// reader of the default: the settings sheet and the open pages both start
-/// from here.
-@MainActor
-enum SaveClosedTabsSetting {
-    static func enabled(in preferences: PreferencesStoring) -> Bool {
-        preferences.hasObject(PreferenceKeys.saveClosedTabs, scope: .standard)
-            ? preferences.bool(PreferenceKeys.saveClosedTabs, scope: .standard)
-            : true
-    }
-}
-
 /// Page zoom of a loaded page.
 ///
 /// A browser's page zoom reflows the page: the layout narrows, text wraps

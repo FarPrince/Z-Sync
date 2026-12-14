@@ -209,8 +209,6 @@ data class PreferencesState(
     val peekSpaceTabs: Boolean = false,
     /** How long an open page stays once it was last used. */
     val keptPageLifetime: KeptPageLifetime = KeptPageLifetime.MONTH,
-    /** A closed tab is written down in the archive to be reopened. */
-    val saveClosedTabs: Boolean = true,
     /** Darken pages through Dark Reader. */
     val forceDark: Boolean = false,
     /** When force dark applies: always, or only while the device is dark. */
@@ -243,7 +241,6 @@ interface PreferencesRepository {
     fun setSpacesFullScreen(enabled: Boolean)
     fun setPeekSpaceTabs(enabled: Boolean)
     fun setKeptPageLifetime(lifetime: KeptPageLifetime)
-    fun setSaveClosedTabs(enabled: Boolean)
     fun setForceDark(enabled: Boolean)
     fun setForceDarkSchedule(schedule: ForceDarkSchedule)
     fun setControlsMode(mode: BrowserControlsMode)
@@ -275,7 +272,6 @@ internal class AndroidPreferencesRepository(private val context: Context) : Pref
         spacesFullScreen = BrowserSettings.getSpacesFullScreen(context),
         peekSpaceTabs = BrowserSettings.getPeekSpaceTabs(context),
         keptPageLifetime = BrowserSettings.getKeptPageLifetime(context),
-        saveClosedTabs = BrowserSettings.getSaveClosedTabs(context),
         forceDark = BrowserSettings.getForceDark(context),
         forceDarkSchedule = BrowserSettings.getForceDarkSchedule(context),
         controlsMode = BrowserSettings.getControlsMode(context),
@@ -312,9 +308,6 @@ internal class AndroidPreferencesRepository(private val context: Context) : Pref
 
     override fun setKeptPageLifetime(lifetime: KeptPageLifetime) =
         BrowserSettings.setKeptPageLifetime(context, lifetime)
-
-    override fun setSaveClosedTabs(enabled: Boolean) =
-        BrowserSettings.setSaveClosedTabs(context, enabled)
 
     override fun setForceDark(enabled: Boolean) = BrowserSettings.setForceDark(context, enabled)
 
@@ -1082,11 +1075,6 @@ class AppViewModel(
     fun setRequestDesktopSite(enabled: Boolean) {
         preferencesRepository.setRequestDesktopSite(enabled)
         _preferences.value = _preferences.value.copy(requestDesktopSite = enabled)
-    }
-
-    fun setSaveClosedTabs(enabled: Boolean) {
-        preferencesRepository.setSaveClosedTabs(enabled)
-        _preferences.value = _preferences.value.copy(saveClosedTabs = enabled)
     }
 
     fun setLinkPreviews(enabled: Boolean) {

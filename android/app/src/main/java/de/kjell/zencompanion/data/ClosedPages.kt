@@ -115,17 +115,10 @@ object ClosedPages {
     /** Newest first. */
     val entries: StateFlow<List<ClosedPage>> = _entries.asStateFlow()
 
-    /** Asked at every close: whether the reader keeps closed tabs. */
-    @Volatile private var savesClosedTabs: () -> Boolean = { true }
-
-    fun start(context: Context) {
-        val app = context.applicationContext
-        start(File(context.filesDir, FILE)) { BrowserSettings.getSaveClosedTabs(app) }
-    }
+    fun start(context: Context) = start(File(context.filesDir, FILE))
 
     /** Loads the list from [stored], pruned as it is read. */
-    internal fun start(stored: File, savesClosedTabs: () -> Boolean = { true }) {
-        this.savesClosedTabs = savesClosedTabs
+    internal fun start(stored: File) {
         pendingSave?.cancel()
         pendingSave = null
         hasPendingSave = false
@@ -141,11 +134,9 @@ object ClosedPages {
 
     /**
      * Remembers a page the reader closed. Only a web page is kept, and the
-     * address loses its login, exactly as history does it. With the setting
-     * off, nothing is written down.
+     * address loses its login, exactly as history does it.
      */
     fun record(url: String?, title: String?, reason: ClosedPageReason, at: Long = System.currentTimeMillis()) {
-        if (!savesClosedTabs()) return
         val address = historyAddress(url) ?: return
         val page = ClosedPage(
             id = UUID.randomUUID().toString(),

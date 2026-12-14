@@ -165,8 +165,6 @@
     <string name="settings_link_previews">Link previews</string>
     <string name="settings_link_previews_subtitle">Long-press a link to preview the page.</string>
     <string name="settings_archive_inactive">Archive inactive tabs</string>
-    <string name="settings_save_closed_tabs">Save closed tabs</string>
-    <string name="settings_save_closed_tabs_subtitle">Keep closed tabs in the archive to reopen them.</string>
     <string name="settings_kept_lifetime_never">Never</string>
     <string name="settings_kept_lifetime_twelve_hours">After 12 hours</string>
     <string name="settings_kept_lifetime_twenty_four_hours">After 24 hours</string>

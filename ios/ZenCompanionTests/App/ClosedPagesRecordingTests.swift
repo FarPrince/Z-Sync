@@ -40,18 +40,6 @@ final class ClosedPagesRecordingTests: XCTestCase {
 
     // MARK: - What the reader closed
 
-    func testClosingAPageWritesNothingWithSaveClosedTabsOff() {
-        let closed = closedStore()
-        let preferences = FakePreferences()
-        preferences.setBool(false, PreferenceKeys.saveClosedTabs, scope: .standard)
-        let pages = store(preferences: preferences, closedPages: closed)
-        let page = pages.open(url: a, title: "A")
-
-        pages.close(page.id)
-
-        XCTAssertTrue(closed.entries.isEmpty)
-    }
-
     func testClosingAPageFromTheMenuRemembersIt() {
         let closed = closedStore()
         let pages = store(closedPages: closed)

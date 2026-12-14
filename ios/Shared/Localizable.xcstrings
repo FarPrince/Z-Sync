@@ -5013,26 +5013,6 @@
         }
       }
     },
-    "settings.save_closed_tabs": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Save closed tabs"
-          }
-        }
-      }
-    },
-    "settings.save_closed_tabs.subtitle": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keep closed tabs in the archive to reopen them."
-          }
-        }
-      }
-    },
     "settings.link_previews": {
       "localizations": {
         "en": {
