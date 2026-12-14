@@ -103,7 +103,7 @@ import java.util.Locale
  * would fail, which reads as "broken, try again" rather than "not supported".
  * Turn on once approved (see docs/release.md).
  */
-private const val BrowserPasskeysEnabled = false
+private const val BrowserPasskeysEnabled = true
 
 private const val DesktopUserAgent =
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 " +
