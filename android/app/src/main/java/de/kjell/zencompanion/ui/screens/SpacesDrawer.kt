@@ -69,8 +69,9 @@ import kotlin.math.abs
 // further it goes, until a strip of it stays at the start edge. Mirrors
 // iOS `SpacesDrawer.swift`.
 //
-// The spaces open only from the open pages' overview: from the grip on its
-// right edge, or by swiping on past its last card. They close with a tap or a
+// The spaces open from the open pages' overview and from an open page: from
+// the grip on its right edge, or by swiping on past the overview's last card.
+// They close with a tap or a
 // drag on the strip of browser that stays, by swiping right on the first
 // space, or with the system back gesture.
 //
@@ -435,7 +436,8 @@ fun DrawerReturnStrip(
  * The grip on the start edge of the spaces when they fill the screen: the
  * browser card is out of sight there, so this is the way back. A tap closes
  * it, and a drag to the right brings the browser in with the drawer's own
- * motion. The mirror of [DrawerGrip], which lies on the overview's right edge.
+ * motion. The mirror of [DrawerGrip], which lies on the right edge of the overview
+ * and of a page.
  *
  * The grip itself never moves, so the finger is read in local coordinates.
  * A system bar or a cutout at the start edge keeps it clear. The system's own

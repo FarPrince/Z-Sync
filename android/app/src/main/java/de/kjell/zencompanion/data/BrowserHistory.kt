@@ -64,6 +64,10 @@ private fun withoutCredentials(address: String): String {
     return address.substring(0, authorityStart) + address.substring(at + 1)
 }
 
+/** The pages last open at or after [since], epoch milliseconds. */
+internal fun visitsSince(visits: List<BrowserVisit>, since: Long): List<BrowserVisit> =
+    visits.filter { it.lastVisited >= since }
+
 /** [visits] newest first, with the page at the top and the oldest over the limit gone. */
 internal fun withVisit(
     visits: List<BrowserVisit>,
@@ -290,6 +294,19 @@ object BrowserHistory {
     fun remove(visit: BrowserVisit) {
         _visits.update { visits -> visits.filter { it.url != visit.url } }
         scheduleSave()
+    }
+
+    /**
+     * Forgets the pages open at or after [since] and returns them, so what the
+     * sites of those pages stored can go with them.
+     */
+    fun clearSince(since: Long): List<BrowserVisit> {
+        val removed = visitsSince(_visits.value, since)
+        if (removed.isNotEmpty()) {
+            _visits.update { visits -> visits.filter { it.lastVisited < since } }
+            scheduleSave()
+        }
+        return removed
     }
 
     fun clear() {

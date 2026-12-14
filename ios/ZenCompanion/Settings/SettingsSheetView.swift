@@ -1129,6 +1129,7 @@ private struct GlobalSiteSettingsPage: View {
     let scheme: ColorScheme
 
     @State private var isShowingClearWebsiteData = false
+    @State private var isShowingClearRecentData = false
 
     var body: some View {
         SettingsSubpage(title: "settings.global_site_settings", scheme: scheme) {
@@ -1231,6 +1232,22 @@ private struct GlobalSiteSettingsPage: View {
             SettingsSection(title: "settings.website_data", scheme: scheme) {
                 VStack(spacing: 0) {
                     Button {
+                        isShowingClearRecentData = true
+                    } label: {
+                        SettingsRow(
+                            title: "settings.clear_recent_data",
+                            systemImage: "clock.arrow.circlepath",
+                            scheme: scheme,
+                            color: .red
+                        ) {
+                            EmptyView()
+                        }
+                    }
+                    .buttonStyle(PressedButtonStyle())
+
+                    SettingsHairline(scheme: scheme)
+
+                    Button {
                         isShowingClearWebsiteData = true
                     } label: {
                         SettingsRow(
@@ -1258,6 +1275,28 @@ private struct GlobalSiteSettingsPage: View {
             Button("common.cancel", role: .cancel) {}
         } message: {
             Text("settings.clear_website_data.message")
+        }
+        .confirmationDialog(
+            "settings.clear_recent_data",
+            isPresented: $isShowingClearRecentData,
+            titleVisibility: .visible
+        ) {
+            ForEach(BrowserWebsiteData.recentMinutes, id: \.self) { minutes in
+                Button(recentTitle(minutes), role: .destructive) {
+                    BrowserWebsiteData.clearRecent(minutes: minutes)
+                }
+            }
+            Button("common.cancel", role: .cancel) {}
+        } message: {
+            Text("settings.clear_recent_data.message")
+        }
+    }
+
+    private func recentTitle(_ minutes: Int) -> String {
+        switch minutes {
+        case 60: String(localized: "settings.clear_recent_data.hour")
+        case 24 * 60: String(localized: "settings.clear_recent_data.day")
+        default: String(format: String(localized: "settings.clear_recent_data.minutes"), minutes)
         }
     }
 
@@ -1566,6 +1605,19 @@ private struct BookmarksSettingsPage: View {
                     )
                     .disabled(!isSignedIn)
                     .opacity(isSignedIn ? 1 : 0.5)
+
+                    // Only while Zen's bookmarks are actually in use.
+                    if isSignedIn && model.bookmarksZenEnabled {
+                        SettingsHairline(scheme: scheme)
+
+                        SettingsToggleRow(
+                            title: "bookmarks.zen_toolbar_only_title",
+                            systemImage: "menubar.rectangle",
+                            scheme: scheme,
+                            subtitle: "bookmarks.zen_toolbar_only_subtitle",
+                            isOn: $model.bookmarksZenToolbarOnly
+                        )
+                    }
                 }
                 .groupedCard(scheme)
 

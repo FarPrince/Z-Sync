@@ -346,4 +346,14 @@ final class BrowserHistoryTests: XCTestCase {
         HistorySyncSettings.setOn(true, preferences, now: date(30))
         XCTAssertEqual(HistorySyncSettings.uploadedThrough(preferences), 30_000)
     }
+
+    func testRemovingSinceAPointKeepsOnlyOlderPages() {
+        let store = makeStore()
+        let now = Date()
+        store.record(url("https://old.example"), title: "Old", at: now.addingTimeInterval(-3_600))
+        store.record(url("https://edge.example"), title: "Edge", at: now.addingTimeInterval(-600))
+        store.record(url("https://new.example"), title: "New", at: now)
+        store.removeSince(now.addingTimeInterval(-600))
+        XCTAssertEqual(store.visits.map(\.title), ["Old"])
+    }
 }
