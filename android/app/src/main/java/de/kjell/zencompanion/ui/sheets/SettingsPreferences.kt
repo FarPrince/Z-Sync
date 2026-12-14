@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Public
@@ -604,6 +605,21 @@ internal fun SettingsGlobalBody(
                     icon = Icons.Outlined.Visibility,
                     checked = preferences.linkPreviews,
                     onCheckedChange = onSetLinkPreviews,
+                )
+
+                // Applies to pages opened after the change.
+                var passkeys by remember {
+                    mutableStateOf(BrowserSettings.getBrowserPasskeys(context))
+                }
+                ZenSwitchListItem(
+                    headline = stringResource(R.string.settings_passkeys),
+                    supportingText = stringResource(R.string.settings_passkeys_subtitle),
+                    icon = Icons.Outlined.Key,
+                    checked = passkeys,
+                    onCheckedChange = {
+                        passkeys = it
+                        BrowserSettings.setBrowserPasskeys(context, it)
+                    },
                 )
             }
         }
