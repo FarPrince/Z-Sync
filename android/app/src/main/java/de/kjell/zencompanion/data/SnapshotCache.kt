@@ -136,6 +136,11 @@ object SnapshotCache {
         )
     }
 
+    fun insertCachedFolder(spaceId: String, folder: ZenSpaces.ZenFolder, fetchedAtMillis: Long) {
+        val current = cachedSnapshotShared ?: return
+        cache(SpacesSyncCacheOps.insertFolder(current, spaceId, folder, fetchedAtMillis))
+    }
+
     fun removeCachedTab(tabId: String, fetchedAtMillis: Long) {
         val current = cachedSnapshotShared ?: return
         cache(SpacesSyncCacheOps.removeTab(current, tabId, fetchedAtMillis))
@@ -198,6 +203,23 @@ internal object SpacesSyncCacheOps {
                         pinned = insertIntoPinned(space.pinned, tab, folderId),
                     )
                 }
+            } else {
+                space
+            }
+        },
+        fetchedAtMillis = fetchedAtMillis,
+    )
+
+    /** A new folder joins the end of the space's pinned tabs. */
+    fun insertFolder(
+        snapshot: ZenSpaces.ZenSnapshot,
+        spaceId: String,
+        folder: ZenSpaces.ZenFolder,
+        fetchedAtMillis: Long,
+    ): ZenSpaces.ZenSnapshot = snapshot.copy(
+        spaces = snapshot.spaces.map { space ->
+            if (space.id == spaceId) {
+                space.copy(pinned = space.pinned + listOf(ZenSpaces.ZenItem.Folder(folder)))
             } else {
                 space
             }

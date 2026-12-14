@@ -1118,6 +1118,12 @@ private class FakeBrowserRepository(
         return SpacesSyncService.AddTabOutcome("tab-${added.size}", kind)
     }
 
+    override suspend fun addFolder(
+        name: String,
+        pages: List<SpacesSyncService.FolderPage>,
+        spaceId: String,
+    ): String = "folder"
+
     override suspend fun deleteTab(id: String) {
         deleted += id
         deleteFailure?.let { throw it }
@@ -1215,6 +1221,14 @@ private class FakePreferencesRepository : PreferencesRepository {
 
     override fun setRequestDesktopSite(enabled: Boolean) {
         state = state.copy(requestDesktopSite = enabled)
+    }
+
+    override fun setKeepPinnedTabs(enabled: Boolean) {
+        state = state.copy(keepPinnedTabs = enabled)
+    }
+
+    override fun setSaveClosedTabs(enabled: Boolean) {
+        state = state.copy(saveClosedTabs = enabled)
     }
 
     override fun setLinkPreviews(enabled: Boolean) {

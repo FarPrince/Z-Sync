@@ -135,6 +135,8 @@ interface BrowserRepository {
         folderId: String?,
         kind: SaveKind = SaveKind.PINNED,
     ): SpacesSyncService.AddTabOutcome
+    /** Saves a group of pages as one new folder, pinned, in a space. */
+    suspend fun addFolder(name: String, pages: List<SpacesSyncService.FolderPage>, spaceId: String): String
     suspend fun deleteTab(id: String)
     suspend fun renameTab(id: String, label: String)
     suspend fun moveTab(id: String, spaceId: String, folderId: String?)
@@ -163,6 +165,15 @@ internal class AndroidBrowserRepository(private val context: Context) : BrowserR
     ): SpacesSyncService.AddTabOutcome =
         withContext(Dispatchers.IO) {
             SpacesSyncService.addTab(context, url, title, spaceId, folderId, kind)
+        }
+
+    override suspend fun addFolder(
+        name: String,
+        pages: List<SpacesSyncService.FolderPage>,
+        spaceId: String,
+    ): String =
+        withContext(Dispatchers.IO) {
+            SpacesSyncService.addFolder(context, name, pages, spaceId)
         }
 
     override suspend fun deleteTab(id: String) = withContext(Dispatchers.IO) {
@@ -209,6 +220,8 @@ data class PreferencesState(
     val peekSpaceTabs: Boolean = false,
     /** How long an open page stays once it was last used. */
     val keptPageLifetime: KeptPageLifetime = KeptPageLifetime.MONTH,
+    val saveClosedTabs: Boolean = true,
+    val keepPinnedTabs: Boolean = false,
     /** Darken pages through Dark Reader. */
     val forceDark: Boolean = false,
     /** When force dark applies: always, or only while the device is dark. */
@@ -241,6 +254,8 @@ interface PreferencesRepository {
     fun setSpacesFullScreen(enabled: Boolean)
     fun setPeekSpaceTabs(enabled: Boolean)
     fun setKeptPageLifetime(lifetime: KeptPageLifetime)
+    fun setSaveClosedTabs(enabled: Boolean)
+    fun setKeepPinnedTabs(enabled: Boolean)
     fun setForceDark(enabled: Boolean)
     fun setForceDarkSchedule(schedule: ForceDarkSchedule)
     fun setControlsMode(mode: BrowserControlsMode)
@@ -272,6 +287,8 @@ internal class AndroidPreferencesRepository(private val context: Context) : Pref
         spacesFullScreen = BrowserSettings.getSpacesFullScreen(context),
         peekSpaceTabs = BrowserSettings.getPeekSpaceTabs(context),
         keptPageLifetime = BrowserSettings.getKeptPageLifetime(context),
+        saveClosedTabs = BrowserSettings.getSaveClosedTabs(context),
+        keepPinnedTabs = BrowserSettings.getKeepPinnedTabs(context),
         forceDark = BrowserSettings.getForceDark(context),
         forceDarkSchedule = BrowserSettings.getForceDarkSchedule(context),
         controlsMode = BrowserSettings.getControlsMode(context),
@@ -308,6 +325,12 @@ internal class AndroidPreferencesRepository(private val context: Context) : Pref
 
     override fun setKeptPageLifetime(lifetime: KeptPageLifetime) =
         BrowserSettings.setKeptPageLifetime(context, lifetime)
+
+    override fun setSaveClosedTabs(enabled: Boolean) =
+        BrowserSettings.setSaveClosedTabs(context, enabled)
+
+    override fun setKeepPinnedTabs(enabled: Boolean) =
+        BrowserSettings.setKeepPinnedTabs(context, enabled)
 
     override fun setForceDark(enabled: Boolean) = BrowserSettings.setForceDark(context, enabled)
 
@@ -1075,6 +1098,16 @@ class AppViewModel(
     fun setRequestDesktopSite(enabled: Boolean) {
         preferencesRepository.setRequestDesktopSite(enabled)
         _preferences.value = _preferences.value.copy(requestDesktopSite = enabled)
+    }
+
+    fun setKeepPinnedTabs(enabled: Boolean) {
+        preferencesRepository.setKeepPinnedTabs(enabled)
+        _preferences.value = _preferences.value.copy(keepPinnedTabs = enabled)
+    }
+
+    fun setSaveClosedTabs(enabled: Boolean) {
+        preferencesRepository.setSaveClosedTabs(enabled)
+        _preferences.value = _preferences.value.copy(saveClosedTabs = enabled)
     }
 
     fun setLinkPreviews(enabled: Boolean) {

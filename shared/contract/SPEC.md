@@ -1067,6 +1067,25 @@ vectors; they are not platform models.
 
 ---
 
+### 7.5.1 Creating a folder
+
+A client MAY save a set of pages as a new folder at the root of a space's pinned
+tabs. It follows §7.5 and writes, in one batch (conditional where §7.2 applies):
+
+1. a `folder` record whose id equals `data.folderId`, with `name`,
+   `workspaceUuid` set to the space uuid, `parentFolderId` `null`, and `children`
+   listing the new tab ids in order;
+2. one `tab` record per page with `pinned: true` and `folderId` set to the new
+   folder, whatever the normal-tabs capability says (§3.5: a folder holds only
+   pinned tabs);
+3. the space record, rewritten from the server read with the folder id added to
+   its `children` (order-preserving union). The tabs are listed only in the
+   folder's `children`, never in the space's.
+
+The ids are fixed before the first attempt, so the single retry after a 412 is
+idempotent. A space that is absent or deleted fails as "target missing", as for
+a tab.
+
 ## 8. Explicitly non-contractual
 
 The following are implementation details and MUST NOT be treated as part of this
@@ -1131,6 +1150,12 @@ fixtures, but fixtures do not pin them and future work SHOULD remove them:
 ---
 
 ## 11. Changelog
+
+- **2026-12-14 — Creating a folder (§7.5.1).** A client may save a group of pages
+  as a new folder in a space: one `folder` record, its pinned `tab` records and the
+  space's `children` rewritten, in one batch. Contract-Version stays 1: no field,
+  type or existing behavior changes. No new fixture; both apps cover the batch in
+  their conflict-safe sync tests.
 
 - **2026-12-08 — A synthetic `unfiled` root is never a destination; "alone" is the
   target record.** §7.6 tree rule 3 now requires the display-only `unfiled` root to
