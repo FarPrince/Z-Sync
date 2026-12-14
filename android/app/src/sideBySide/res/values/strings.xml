@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Side-by-side build only: tells it apart from the Play version on the home screen. -->
-    <string name="launcher_label">Tara Z</string>
+    <!-- Side-by-side build only: same short name as the Play version; the application id keeps the two apart. -->
+    <string name="launcher_label">Tara</string>
 </resources>

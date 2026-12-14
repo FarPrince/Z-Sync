@@ -208,7 +208,7 @@ be built, researched or re-implemented before then.
 A fork can run `.github/workflows/upstream-sync.yml`: daily it merges
 `Kjell6/Tara-Browser` main into the fork's main and, if the merge is clean and
 `testDebugUnitTest` passes, pushes it and publishes a signed `sideBySide` APK
-(`de.kjell.zencompanion.z`, launcher name "Tara Z") as a GitHub Release. Locally:
+(`de.kjell.zencompanion.z`, launcher name "Tara") as a GitHub Release. Locally:
 `cd android && ./gradlew assembleSideBySide`. Needs the `ANDROID_KEYSTORE_BASE64`,
 `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` secrets,
 from a keystore of its own, not the Play upload key. This is not a store release.
