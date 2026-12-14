@@ -644,7 +644,6 @@ struct OpenPagesOverview: View {
         }
     }
 
-    /// What one cell of the grid holds.
     private enum GridEntry: Identifiable {
         case page(OpenPage)
         /// A closed group: one tile for all its pages.
@@ -1728,7 +1727,6 @@ private struct GroupChip: View {
     static let maxWidth: CGFloat = 80
 
     let group: PageGroup
-    /// The size an open group's header uses.
     var large = false
 
     var body: some View {

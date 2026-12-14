@@ -1257,7 +1257,6 @@ private fun BoxScope.DropHintOverlay(kind: DropKind, shape: Shape) {
     }
 }
 
-/** What one cell of the grid holds. */
 private sealed class GridEntry {
     abstract val key: String
 
