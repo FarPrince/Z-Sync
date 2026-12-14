@@ -2438,10 +2438,8 @@ private fun ComposerBar(
     // the bar must close the editor the way Cancel does instead of staying an
     // editor without a keyboard.
     var hadFocus by remember { mutableStateOf(false) }
-    // The state-based field scrolls while a selection is dragged against its
-    // edge (mouse, trackpad or handle); the value-based one stops at the
-    // visible text. The screen still owns a `TextFieldValue`, so the two are
-    // kept equal here, each side writing only what differs to avoid a loop.
+    // The state-based field scrolls when a selection is dragged to its edge;
+    // the screen still holds a `TextFieldValue`, so the two are kept equal.
     val fieldState = rememberTextFieldState(addressText.text, addressText.selection)
     val latestText by rememberUpdatedState(addressText)
     val latestOnChange by rememberUpdatedState(onAddressTextChange)
