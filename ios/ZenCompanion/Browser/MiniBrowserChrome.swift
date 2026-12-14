@@ -206,8 +206,8 @@ struct MiniBrowserChrome<NavBar: View>: View {
     var onPickAddress: (String) -> Void = { _ in }
     /// A page from the history, picked from the list.
     var onPickVisit: (BrowserVisit) -> Void
-    /// A command or a space, picked from the list.
-    var onPickCommand: (AddressSuggestion) -> Void = { _ in }
+    /// A space, picked from the list.
+    var onPickSpace: (AddressSuggestion) -> Void = { _ in }
     /// Opens the overview of the open pages.
     var onOpenPages: () -> Void
     /// The overview is up. The dock stays in place and its outer controls turn
@@ -473,6 +473,7 @@ struct MiniBrowserChrome<NavBar: View>: View {
         // screen change their look. Each control keeps its own `.glassEffect`
         // so the chrome looks the same whatever is open.
         .onChange(of: model.addressText) { _, _ in
+            model.recognizeAddressScope()
             model.refreshSuggestions(isEditing: addressEditing)
         }
         .onChange(of: addressEditing) { _, editing in
@@ -678,7 +679,7 @@ struct MiniBrowserChrome<NavBar: View>: View {
     private func suggestionRow(_ row: AddressSuggestion, last: Bool) -> some View {
         Button {
             if row.command != nil {
-                onPickCommand(row)
+                onPickSpace(row)
             } else if let submit = row.submit {
                 onPickAddress(submit)
             } else if let visit = row.visit {
@@ -692,7 +693,7 @@ struct MiniBrowserChrome<NavBar: View>: View {
         .buttonStyle(SuggestionPressStyle())
         // On top of the row, so its own tap wins.
         .overlay(alignment: .trailing) {
-            // A command has no address to put into the field.
+            // A space has no address to put into the field.
             if row.command == nil {
                 Button {
                     model.addressText = row.visit?.displayAddress ?? row.text
@@ -2665,6 +2666,18 @@ struct MiniBrowserTopBar: View {
 
     private var editor: some View {
         HStack(spacing: 0) {
+            // The scope the field recognized, before the text: "Tabs" for `%`.
+            if let scope = model.addressScope {
+                Text(verbatim: scope.label)
+                    .zenFont(15, design: .rounded)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(ink)
+                    .lineLimit(1)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(ink.opacity(0.1), in: Capsule())
+                    .padding(.trailing, 8)
+            }
             NativeAddressField(
                 text: Binding(get: { model.addressText }, set: { model.addressText = $0 }),
                 placeholder: String(localized: "browser.search_placeholder"),
@@ -2673,7 +2686,8 @@ struct MiniBrowserTopBar: View {
                 caret: UIColor.tintColor,
                 isFocused: isAddressFocused,
                 onSubmit: onSubmit,
-                onFocusChange: { focused in isAddressFocused = focused }
+                onFocusChange: { focused in isAddressFocused = focused },
+                onDeleteWhenEmpty: { model.clearAddressScope() }
             )
             if !model.addressText.isEmpty {
                 clearButton

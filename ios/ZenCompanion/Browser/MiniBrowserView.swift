@@ -537,7 +537,7 @@ struct MiniBrowserView: View {
                 onPickSuggestion: pickSuggestion,
                 onPickAddress: pickAddress,
                 onPickVisit: pickVisit,
-                onPickCommand: pickCommand,
+                onPickSpace: pickSpace,
                 onOpenPages: openOverview,
                 overviewShown: overviewControls,
                 canSendToDevice: canSendToDevice,
@@ -2088,25 +2088,13 @@ private extension MiniBrowserView {
         endAddressEditing(afterSubmit: true)
     }
 
-    /// A command or a space from the list: the field closes like for a page,
-    /// then the command runs on the page behind it.
-    private func pickCommand(_ row: AddressSuggestion) {
+    /// A space from the list: the field closes like for a page, then the
+    /// space opens.
+    private func pickSpace(_ row: AddressSuggestion) {
         model.addressText = ""
         endAddressEditing(afterSubmit: true)
-        let command = row.command ?? ""
-        if row.kind == .space {
-            if let index = Int(command) { onSelectSpace(index) }
-            spacesDrawer?.open()
-            return
-        }
-        switch command {
-        case AddressActions.reload: model.reload()
-        case AddressActions.find: model.presentFindOnPage()
-        case AddressActions.share: model.presentShare()
-        case AddressActions.copyLink: model.copyCurrentLink()
-        case AddressActions.downloads: openDownloads()
-        default: break
-        }
+        if let index = row.command.flatMap(Int.init) { onSelectSpace(index) }
+        spacesDrawer?.open()
     }
 
     /// Ends the edit. The field lets go first; the composer and the short

@@ -1771,7 +1771,6 @@ final class AddressSourcesTests: XCTestCase {
             ("@bookmarks", .bookmarks), ("*", .bookmarks),
             ("@tabs", .tabs), ("%", .tabs),
             ("@history", .history), ("^", .history),
-            ("@actions", .actions), (">", .actions),
             ("@spaces", .spaces), ("`", .spaces),
         ]
         for (token, scope) in expected {
@@ -1783,8 +1782,16 @@ final class AddressSourcesTests: XCTestCase {
         XCTAssertEqual(Query("@TABS zen").scope, .tabs)
     }
 
+    func testAScopeWordBecomesAPillOnlyOnceASpaceFollowsIt() {
+        XCTAssertNil(Query.pill("*"))
+        XCTAssertNil(Query.pill("@tabs"))
+        XCTAssertNil(Query.pill("100% sure"))
+        XCTAssertEqual(Query.pill("* "), Query(scope: .bookmarks, text: ""))
+        XCTAssertEqual(Query.pill("% zen"), Query(scope: .tabs, text: "zen"))
+    }
+
     func testAScopeIsOnlyTheFirstWordOnItsOwn() {
-        for text in ["100%", "*foo", "a > b", "docs @tabs", "@tabsfoo", "what is ^2"] {
+        for text in ["100%", "*foo", "a > b", "> reload", "docs @tabs", "@tabsfoo", "what is ^2"] {
             XCTAssertNil(Query(text).scope, text)
             XCTAssertEqual(Query(text).text, text)
         }
@@ -1797,7 +1804,7 @@ final class AddressSourcesTests: XCTestCase {
             tab("Docs three", "https://docs.example/3"),
             zen("Docs zen", "https://docs.example/z"),
             mark("Docs mark", "https://docs.example/m"),
-            Entry(kind: .action, title: "Docs action", command: "reload"),
+            Entry(kind: .space, title: "Docs space", command: "0"),
         ]
         let found = Search.match(entries, query: Query("docs"))
         XCTAssertEqual(found.map(\.title), ["Docs one", "Docs two", "Docs zen", "Docs mark"])

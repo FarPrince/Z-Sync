@@ -17,13 +17,25 @@ struct NativeAddressField: UIViewRepresentable {
     var isFocused: Bool
     var onSubmit: () -> Void
     var onFocusChange: (Bool) -> Void
+    /// Backspace in a field with nothing in it: the scope pill goes.
+    var onDeleteWhenEmpty: () -> Void = {}
+
+    /// A text field that says when Backspace is pressed with nothing to delete.
+    final class Field: UITextField {
+        var onDeleteWhenEmpty: () -> Void = {}
+
+        override func deleteBackward() {
+            if (text ?? "").isEmpty { onDeleteWhenEmpty() }
+            super.deleteBackward()
+        }
+    }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
     }
 
     func makeUIView(context: Context) -> UITextField {
-        let field = UITextField()
+        let field = Field()
         field.delegate = context.coordinator
         field.borderStyle = .none
         field.backgroundColor = .clear
@@ -50,12 +62,14 @@ struct NativeAddressField: UIViewRepresentable {
             action: #selector(Coordinator.editingChanged(_:)),
             for: .editingChanged
         )
+        field.onDeleteWhenEmpty = onDeleteWhenEmpty
         apply(to: field)
         return field
     }
 
     func updateUIView(_ field: UITextField, context: Context) {
         context.coordinator.parent = self
+        (field as? Field)?.onDeleteWhenEmpty = onDeleteWhenEmpty
         apply(to: field)
         // Never fight the field's own text: writing while the user types would
         // move the caret to the end on every keystroke.

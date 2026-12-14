@@ -126,6 +126,7 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -170,6 +171,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.kjell.zencompanion.R
 import de.kjell.zencompanion.data.AddressKind
+import de.kjell.zencompanion.data.AddressScope
 import de.kjell.zencompanion.data.BrowserVisit
 import de.kjell.zencompanion.data.SitePermissionStore
 import de.kjell.zencompanion.data.SitePermissions
@@ -365,8 +367,10 @@ internal fun MiniBrowserBar(
     pinAvailable: Boolean = false,
     onPickSuggestion: (String) -> Unit,
     onPickVisit: (BrowserVisit) -> Unit,
-    /** A command or space row of the list, picked. */
-    onPickCommand: (AddressSuggestion) -> Unit,
+    /** A space row of the list, picked. */
+    onPickSpace: (AddressSuggestion) -> Unit,
+    /** Backspace on an empty field: the scope pill goes. */
+    onClearAddressScope: () -> Unit = {},
     onBack: () -> Unit,
     onForward: () -> Unit,
     onReload: () -> Unit,
@@ -674,7 +678,7 @@ internal fun MiniBrowserBar(
                 rows = state.suggestionRows,
                 motionMs = suggestionMs,
                 onSelectVisit = onPickVisit,
-                onSelectCommand = onPickCommand,
+                onSelectCommand = onPickSpace,
                 onSelect = onPickSuggestion,
                 onComplete = { text ->
                     onAddressTextChange(TextFieldValue(text, TextRange(text.length)))
@@ -764,6 +768,8 @@ internal fun MiniBrowserBar(
                             barColor = barColor,
                             isPrivate = isPrivate,
                             onTogglePrivate = onTogglePrivate,
+                            scope = state.addressScope,
+                            onClearScope = onClearAddressScope,
                         )
                     } else {
                         SwipeableNavBar(swipe = swipe, peeks = barFull, swipes = !minimized) {
@@ -2383,7 +2389,7 @@ private fun SuggestionRow(
                 Icon(imageVector = Icons.Outlined.Search, contentDescription = null)
             }
         },
-        // A command has no address to put into the field.
+        // A space has no address to put into the field.
         trailingContent = if (row.command != null) {
             null
         } else {
@@ -2415,6 +2421,9 @@ private fun ComposerBar(
     barColor: Color,
     isPrivate: Boolean?,
     onTogglePrivate: () -> Unit,
+    /** The scope the field recognized, worn before the text. */
+    scope: AddressScope? = null,
+    onClearScope: () -> Unit = {},
 ) {
     val zen = LocalZenColors.current
     // The composer is composed by the address state, so its field reports
@@ -2448,6 +2457,10 @@ private fun ComposerBar(
                 modifier = Modifier.size(18.dp),
             )
         }
+        if (scope != null) {
+            ScopePill(scope)
+            Spacer(Modifier.width(8.dp))
+        }
         BasicTextField(
             value = addressText,
             onValueChange = onAddressTextChange,
@@ -2469,6 +2482,11 @@ private fun ComposerBar(
                 // end of the edit closes the composer with the address still
                 // unopened. The press counts, never the release.
                 .onPreviewKeyEvent { event ->
+                    // Backspace in an empty field takes the pill off first.
+                    if (scope != null && addressText.text.isEmpty() && event.key == Key.Backspace) {
+                        if (event.type == KeyEventType.KeyDown) onClearScope()
+                        return@onPreviewKeyEvent true
+                    }
                     val submit = submitOnEnter(event.key, event.type == KeyEventType.KeyDown)
                     if (submit) onSubmitAddress(addressText.text)
                     submit
@@ -2523,6 +2541,23 @@ private fun ComposerBar(
             PrivateToggle(isPrivate = isPrivate, onToggle = onTogglePrivate)
         }
     }
+}
+
+/** The scope the field recognized, as a chip before the text: "Tabs" for `%` or `@tabs`. */
+@Composable
+private fun ScopePill(scope: AddressScope) {
+    val zen = LocalZenColors.current
+    Text(
+        text = scope.label,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = zen.ink,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(zen.ink.copy(alpha = 0.1f))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
 }
 
 /**
