@@ -1217,6 +1217,10 @@ private class FakePreferencesRepository : PreferencesRepository {
         state = state.copy(requestDesktopSite = enabled)
     }
 
+    override fun setSaveClosedTabs(enabled: Boolean) {
+        state = state.copy(saveClosedTabs = enabled)
+    }
+
     override fun setLinkPreviews(enabled: Boolean) {
         state = state.copy(linkPreviews = enabled)
     }

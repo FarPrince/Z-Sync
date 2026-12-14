@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Public
@@ -327,6 +328,7 @@ internal fun SettingsTabsBody(
     preferences: PreferencesState,
     onSetTabLayout: (TabLayout) -> Unit,
     onSetKeptPageLifetime: (KeptPageLifetime) -> Unit,
+    onSetSaveClosedTabs: (Boolean) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -354,6 +356,13 @@ internal fun SettingsTabsBody(
                 SettingsKeptLifetimeRow(
                     lifetime = preferences.keptPageLifetime,
                     onSetKeptPageLifetime = onSetKeptPageLifetime,
+                )
+                ZenSwitchListItem(
+                    headline = stringResource(R.string.settings_save_closed_tabs),
+                    supportingText = stringResource(R.string.settings_save_closed_tabs_subtitle),
+                    icon = Icons.Outlined.History,
+                    checked = preferences.saveClosedTabs,
+                    onCheckedChange = onSetSaveClosedTabs,
                 )
             }
         }

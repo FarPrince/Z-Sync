@@ -59,6 +59,8 @@ enum PreferenceKeys {
     static let requestDesktopSite = "request_desktop_site"
     /// A long press on a link previews the page.
     static let linkPreviews = "link_previews"
+    /// A closed tab is written down in the archive to be reopened.
+    static let saveClosedTabs = "save_closed_tabs"
     /// The language pages are translated into; empty is the phone's own.
     static let translationTargetLanguage = "translation_target_language"
     /// Pages are translated as they load, without a tap.
