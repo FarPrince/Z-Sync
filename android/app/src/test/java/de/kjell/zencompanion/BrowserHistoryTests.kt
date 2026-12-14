@@ -6,8 +6,11 @@ import de.kjell.zencompanion.data.cleanedHistory
 import de.kjell.zencompanion.data.historyAddress
 import de.kjell.zencompanion.data.searchVisits
 import de.kjell.zencompanion.data.visitSuggestions
+import de.kjell.zencompanion.data.visitsSince
 import de.kjell.zencompanion.data.withVisit
 import de.kjell.zencompanion.data.withVisitTitle
+import de.kjell.zencompanion.ui.browser.cookieDomains
+import de.kjell.zencompanion.ui.browser.cookieNames
 import de.kjell.zencompanion.ui.screens.dayOf
 import java.util.Calendar
 import java.util.TimeZone
@@ -169,5 +172,30 @@ class BrowserHistoryTests {
         val morning = 1_800_000_000_000L
         assertEquals(dayOf(morning, calendar), dayOf(morning + 60_000L, calendar))
         assertNotEquals(dayOf(morning, calendar), dayOf(morning + 24 * 60 * 60_000L, calendar))
+    }
+
+    @Test
+    fun onlyThePagesOfTheRecentTimeAreFound() {
+        val visits = listOf(
+            BrowserVisit("https://a.example/", "", 1_000L, 1),
+            BrowserVisit("https://b.example/", "", 400L, 1),
+            BrowserVisit("https://c.example/", "", 399L, 1),
+        )
+        assertEquals(listOf("https://a.example/", "https://b.example/"), visitsSince(visits, 400L).map { it.url })
+        assertTrue(visitsSince(visits, 1_001L).isEmpty())
+    }
+
+    @Test
+    fun aCookieMayBelongToTheHostOrAParentSite() {
+        assertEquals(listOf("a.example.com", "example.com"), cookieDomains("a.example.com"))
+        assertEquals(listOf("example.com"), cookieDomains("example.com"))
+        assertEquals(listOf("localhost"), cookieDomains("localhost"))
+    }
+
+    @Test
+    fun cookieNamesComeFromTheHeader() {
+        assertEquals(listOf("sid", "theme"), cookieNames("sid=abc; theme=dark=1"))
+        assertTrue(cookieNames(null).isEmpty())
+        assertTrue(cookieNames("").isEmpty())
     }
 }

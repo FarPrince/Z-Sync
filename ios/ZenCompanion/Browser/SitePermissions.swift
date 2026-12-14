@@ -316,7 +316,7 @@ final class SitePermissionStore {
 }
 
 /// What the browser keeps for websites. Open pages and history are the
-/// reader's own and stay.
+/// reader's own and stay, unless the reader clears the recent ones.
 enum BrowserWebsiteData {
     @MainActor
     static func clearAll() {
@@ -324,5 +324,23 @@ enum BrowserWebsiteData {
         // left behind for the next launch.
         Task { @MainActor in await BrowserSessionCookies.shared.clear() }
         SitePermissionStore.shared.removeAll()
+    }
+
+    /// How far back "Clear Recent Data" reaches, in minutes.
+    static let recentMinutes = [5, 15, 30, 60, 24 * 60]
+
+    /// Browsing history, recently closed pages and website data from the last
+    /// [minutes]. Site
+    /// permissions, open pages and the reader's Zen data stay.
+    @MainActor
+    static func clearRecent(
+        minutes: Int,
+        history: BrowserHistoryStore = .shared,
+        closedPages: ClosedPagesStore = .shared
+    ) {
+        let since = Date().addingTimeInterval(-TimeInterval(minutes) * 60)
+        history.removeSince(since)
+        closedPages.removeSince(since)
+        Task { @MainActor in await BrowserSessionCookies.shared.clear(since: since) }
     }
 }

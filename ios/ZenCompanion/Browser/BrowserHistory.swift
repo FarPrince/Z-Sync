@@ -140,6 +140,14 @@ final class BrowserHistoryStore {
         scheduleSave()
     }
 
+    /// Forgets the pages last open at or after [date].
+    func removeSince(_ date: Date) {
+        let kept = visits.filter { $0.lastVisited < date }
+        guard kept.count != visits.count else { return }
+        visits = kept
+        scheduleSave()
+    }
+
     func removeAll() {
         visits = []
         saveTask?.cancel()
