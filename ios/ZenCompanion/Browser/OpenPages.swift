@@ -932,11 +932,12 @@ final class OpenPagesStore: MiniBrowserPageHost {
     }
 
     /// Pages past the chosen lifetime close by themselves. The page on
-    /// screen is in use, so it is never one of them.
+    /// screen is in use, so it is never one of them, and neither is a tab of a
+    /// space: it is pinned there, so it stays in the tab view.
     func closeExpired() {
         guard let interval = KeptPageLifetime.stored(in: preferences).interval else { return }
         let deadline = now().addingTimeInterval(-interval)
-        for page in pages where page.isKept && page.id != activeID && page.lastUsedAt <= deadline {
+        for page in pages where page.isKept && !page.openedFromSpace && page.id != activeID && page.lastUsedAt <= deadline {
             closeByItself(page.id)
         }
     }

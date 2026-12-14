@@ -552,13 +552,14 @@ class OpenPagesStore(
 
     /**
      * Pages past the chosen lifetime close by themselves. The page on
-     * screen is in use, so it is never one of them.
+     * screen is in use, so it is never one of them, and neither is a tab of a
+     * space: it is pinned there, so it stays in the tab view.
      */
     fun closeExpired(lifetime: KeptPageLifetime) {
         val span = lifetime.millis ?: return
         val deadline = now() - span
         _pages.value
-            .filter { it.isKept && it.id != _activeId.value && it.lastUsedAt <= deadline }
+            .filter { it.isKept && !it.openedFromSpace && it.id != _activeId.value && it.lastUsedAt <= deadline }
             .forEach { closeByItself(it.id) }
     }
 
