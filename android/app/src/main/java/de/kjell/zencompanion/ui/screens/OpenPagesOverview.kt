@@ -15,10 +15,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -118,7 +120,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.zIndex
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.Shape
+import kotlinx.coroutines.isActive
 import de.kjell.zencompanion.R
 import de.kjell.zencompanion.data.KeptPageLifetime
 import de.kjell.zencompanion.data.OpenPage
@@ -387,7 +394,9 @@ internal fun OpenPagesOverview(
     if (tabLayout == TabLayout.GRID) {
         OpenPagesGrid(
             pages = pages,
-            openPages = orderedOpen,
+            // The grid lists pages in the order the reader keeps them in, with
+            // each group together, not by recency like the deck.
+            openPages = OpenPagesStore.clustered(open),
             activeId = activeId,
             hiddenCardId = hiddenCardId,
             expandingCardId = expandingCardId,
@@ -960,6 +969,8 @@ private fun OpenPagesGrid(
     val shownGroup = openGroupId?.let { id -> cells.firstOrNull { it.group?.id == id }?.group }
     BackHandler(enabled = shownGroup != null) { openGroupId = null }
     val entries = remember(cells, shownGroup) { gridEntries(cells, shownGroup) }
+    val drag = remember { GridDragState() }
+    val newGroupName = stringResource(R.string.kept_group_default_name, pages.store.groups().size + 1)
     // The grid lands on the page in use: it can be taller than a screen, and
     // the card that matters must not wait below the fold when it comes up.
     val gridState = rememberLazyGridState()
@@ -969,6 +980,68 @@ private fun OpenPagesGrid(
     }
     val cellPadding = 16.dp
     val cellSpacing = 12.dp
+
+    /** The cells a dragged page can land on, with where they are on screen. */
+    fun dropCells(): List<DropCell> = entries.mapNotNull { entry ->
+        val (coords, first, last, groupId) = when (entry) {
+            is GridEntry.Single -> DropCellSource(
+                gridFrames.cells[entry.page.id], entry.page.id, entry.page.id, entry.page.group?.id,
+            )
+            is GridEntry.Tile -> DropCellSource(
+                gridFrames.tiles[entry.group.id], entry.members.first().id, entry.members.last().id, entry.group.id,
+            )
+            is GridEntry.Header -> return@mapNotNull null
+        }
+        val bounds = coords?.takeIf { it.isAttached }?.boundsInRoot() ?: return@mapNotNull null
+        DropCell(
+            key = entry.key,
+            left = bounds.left,
+            top = bounds.top,
+            right = bounds.right,
+            bottom = bounds.bottom,
+            firstPageId = first,
+            lastPageId = last,
+            groupId = groupId,
+            isTile = entry is GridEntry.Tile,
+        )
+    }
+    // The cell under the finger, found again whenever the finger moves.
+    LaunchedEffect(drag.draggingId) {
+        val dragged = drag.draggingId ?: return@LaunchedEffect
+        snapshotFlow { drag.pointer }.collect { point ->
+            drag.target = GridDrop.resolve(point.x, point.y, dragged, dropCells(), allowJoin = shownGroup == null)
+        }
+    }
+    // A finger held near the top or bottom edge scrolls the grid.
+    LaunchedEffect(drag.draggingId) {
+        if (drag.draggingId == null) return@LaunchedEffect
+        val edge = with(density) { 72.dp.toPx() }
+        val top = with(density) { 64.dp.toPx() }
+        while (isActive) {
+            val grid = gridFrames.grid?.takeIf { it.isAttached }
+            if (grid != null) {
+                val y = drag.pointer.y - grid.positionInRoot().y
+                val height = grid.size.height.toFloat()
+                val dy = when {
+                    y < top + edge -> -(top + edge - y) / edge * 24f
+                    y > height - edge -> (y - (height - edge)) / edge * 24f
+                    else -> 0f
+                }
+                if (dy != 0f) drag.scrollShift += gridState.scrollBy(dy)
+            }
+            withFrameNanos { }
+        }
+    }
+    /** The drag ended: a long press with no move is the menu, anything else a drop. */
+    fun finishDrag(page: OpenPage, moved: Boolean) {
+        val target = drag.target
+        drag.end()
+        if (!moved) {
+            menuCardId = page.id
+        } else if (target != null) {
+            GridDrop.apply(pages.store, page.id, target, newGroupName, GroupColors.size)
+        }
+    }
     Box(Modifier.fillMaxSize().onGloballyPositioned { gridFrames.grid = it }) {
         NebelwaldBackground(
             modifier = Modifier
@@ -1040,6 +1113,8 @@ private fun OpenPagesGrid(
                             pages = pages,
                             spaces = spaces,
                             canSave = canPin,
+                            gridFrames = gridFrames,
+                            dropHint = drag.target?.takeIf { it.cell.key == entry.key }?.kind,
                             menuOpen = menuCardId == entry.key,
                             onMenuOpen = { menuCardId = entry.key },
                             onMenuDismiss = { menuCardId = null },
@@ -1060,6 +1135,9 @@ private fun OpenPagesGrid(
                                 // the picture while it is on its way.
                                 hidesPicture = page.id == hiddenCardId || page.id == expandingCardId,
                                 gridFrames = gridFrames,
+                                drag = drag,
+                                dropHint = drag.target?.takeIf { it.cell.key == page.id }?.kind,
+                                onDragEnd = { moved -> finishDrag(page, moved) },
                                 spaces = spaces,
                                 canPin = canPin,
                                 pinsIntoFolders = pinsIntoFolders,
@@ -1107,6 +1185,76 @@ private fun OpenPagesGrid(
                 modifier = Modifier.align(Alignment.CenterEnd),
             )
         }
+    }
+}
+
+/**
+ * A page being dragged in the grid. The finger and the card are read in the
+ * root space, so scrolling under a held finger needs only [scrollShift].
+ */
+internal class GridDragState {
+    var draggingId by mutableStateOf<String?>(null)
+        private set
+    private var origin = Offset.Zero
+    var pointer by mutableStateOf(Offset.Zero)
+        private set
+
+    /** How far the grid scrolled under the finger, which the card follows. */
+    var scrollShift by mutableStateOf(0f)
+    var target by mutableStateOf<DropTarget?>(null)
+
+    val translation: Offset get() = Offset(pointer.x - origin.x, pointer.y - origin.y + scrollShift)
+
+    fun begin(id: String, at: Offset) {
+        origin = at
+        pointer = at
+        scrollShift = 0f
+        target = null
+        draggingId = id
+    }
+
+    fun moveBy(delta: Offset) {
+        pointer += delta
+    }
+
+    fun end() {
+        draggingId = null
+        target = null
+    }
+}
+
+private data class DropCellSource(
+    val coords: LayoutCoordinates?,
+    val first: String,
+    val last: String,
+    val groupId: String?,
+)
+
+/** Where a dragged page would land on the cell under it. */
+@Composable
+private fun BoxScope.DropHintOverlay(kind: DropKind, shape: Shape) {
+    val color = MaterialTheme.colorScheme.primary
+    when (kind) {
+        DropKind.JOIN -> Box(
+            Modifier
+                .fillMaxSize()
+                .background(color.copy(alpha = 0.18f), shape)
+                .border(3.dp, color, shape),
+        )
+        DropKind.BEFORE -> Box(
+            Modifier
+                .align(Alignment.CenterStart)
+                .fillMaxHeight()
+                .width(4.dp)
+                .background(color),
+        )
+        DropKind.AFTER -> Box(
+            Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .width(4.dp)
+                .background(color),
+        )
     }
 }
 
@@ -1245,6 +1393,9 @@ private fun GroupTile(
     pages: BrowserPages,
     spaces: List<ZenSpaces.ZenSpace>,
     canSave: Boolean,
+    gridFrames: GridCardFrames,
+    /** What dropping the dragged page here would do; null when nothing is over this tile. */
+    dropHint: DropKind?,
     menuOpen: Boolean,
     onMenuOpen: () -> Unit,
     onMenuDismiss: () -> Unit,
@@ -1267,6 +1418,7 @@ private fun GroupTile(
             },
         )
     }
+    DisposableEffect(group.id) { onDispose { gridFrames.tiles.remove(group.id) } }
     val count = members.size
     val countText = LocalContext.current.resources.getQuantityString(R.plurals.kept_group_count, count, count)
     Column(modifier = modifier) {
@@ -1275,6 +1427,7 @@ private fun GroupTile(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(0.75f)
+                    .onGloballyPositioned { gridFrames.tiles[group.id] = it }
                     .clip(shape)
                     .background(color.copy(alpha = 0.18f))
                     .border(2.dp, color, shape)
@@ -1306,6 +1459,7 @@ private fun GroupTile(
                     }
                 }
             }
+            dropHint?.let { Box(Modifier.matchParentSize()) { DropHintOverlay(it, shape) } }
             ZenMenu(expanded = menuOpen, onDismissRequest = onMenuDismiss) {
                 if (choosingSpace) {
                     ZenMenuGroup(index = 0, count = 1) {
@@ -1417,6 +1571,9 @@ internal class GridCardFrames {
     var grid: LayoutCoordinates? = null
     val cells = mutableMapOf<String, LayoutCoordinates>()
 
+    /** Where each group's tile is, by group id, for a page to be dropped on. */
+    val tiles = mutableMapOf<String, LayoutCoordinates>()
+
     /** A cell's picture in the grid's own space (the browser's screen), unclipped. */
     fun bounds(id: String): Rect? {
         val grid = grid ?: return null
@@ -1500,6 +1657,12 @@ private fun GridPageCard(
     /** The page, or its growing card, is on its way into or out of this cell. */
     hidesPicture: Boolean,
     gridFrames: GridCardFrames,
+    /** Dragging a card (long press, then move) reorders it or drops it into a group. */
+    drag: GridDragState,
+    /** What dropping the dragged page here would do; null when nothing is over this card. */
+    dropHint: DropKind?,
+    /** The finger lifted after a long press; true when the card was moved. */
+    onDragEnd: (moved: Boolean) -> Unit,
     spaces: List<ZenSpaces.ZenSpace>,
     canPin: Boolean,
     pinsIntoFolders: Boolean,
@@ -1516,6 +1679,8 @@ private fun GridPageCard(
     val context = LocalContext.current
     val surface = MaterialTheme.colorScheme.surface
     val session = remember(page.id) { pages.session(page.id) }
+    val dragging = drag.draggingId == page.id
+    val currentOnDragEnd by rememberUpdatedState(onDragEnd)
     val title = when {
         // A private page keeps its site to itself: one name for all of them.
         page.isPrivate -> stringResource(R.string.kept_private_tab)
@@ -1549,6 +1714,7 @@ private fun GridPageCard(
     Column(
         modifier
             .fillMaxWidth()
+            .zIndex(if (dragging) 1f else 0f)
             // Outside the layer that moves the card, so the finger is read
             // where the cell stands and its speed is the finger's own. Keyed
             // on the width too, so a turned phone throws the card far enough.
@@ -1582,8 +1748,17 @@ private fun GridPageCard(
                 }
             }
             .graphicsLayer {
-                translationX = swipe.value
-                this.alpha = alpha() * (1f - min(0.7f, swipe.value / screenWidth))
+                if (dragging) {
+                    val moved = drag.translation
+                    translationX = moved.x
+                    translationY = moved.y
+                    scaleX = 1.05f
+                    scaleY = 1.05f
+                    this.alpha = 0.92f
+                } else {
+                    translationX = swipe.value
+                    this.alpha = alpha() * (1f - min(0.7f, swipe.value / screenWidth))
+                }
             },
     ) {
         // The menu sits outside the clipped picture, as it does on a deck card.
@@ -1600,7 +1775,26 @@ private fun GridPageCard(
                     .graphicsLayer { if (hidesPicture) this.alpha = 0f }
                     .clip(shape)
                     .background(surface)
-                    .combinedClickable(onClick = onOpen, onLongClick = onMenuOpen)
+                    .clickable(onClick = onOpen)
+                    // A long press picks the card up; lifted without a move it
+                    // is the menu. After the click so it reads the lift first.
+                    .pointerInput(page.id) {
+                        var moved = 0f
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { local ->
+                                moved = 0f
+                                val at = gridFrames.cells[page.id]?.takeIf { it.isAttached }?.localToRoot(local)
+                                drag.begin(page.id, at ?: Offset.Zero)
+                            },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                moved += amount.getDistance()
+                                drag.moveBy(amount)
+                            },
+                            onDragEnd = { currentOnDragEnd(moved > viewConfiguration.touchSlop * 2) },
+                            onDragCancel = { drag.end() },
+                        )
+                    }
                     // The card and its close button read as one node, as on a
                     // deck card, so the close action rides along as a custom
                     // one for TalkBack.
@@ -1630,6 +1824,7 @@ private fun GridPageCard(
                 if (isCurrent) {
                     Box(Modifier.fillMaxSize().border(2.dp, zen.ink.copy(alpha = 0.7f), shape))
                 }
+                dropHint?.let { DropHintOverlay(it, shape) }
                 // A hairline on the card's edge, as the deck's cards carry: a
                 // white page on the pale fog would otherwise read as running
                 // past the rounded shape it is clipped to.

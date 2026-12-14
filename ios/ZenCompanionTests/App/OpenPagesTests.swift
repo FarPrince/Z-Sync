@@ -797,6 +797,33 @@ final class OpenPagesTests: XCTestCase {
         XCTAssertEqual(pages.savablePages(in: group.id).map(\.id), [web.id])
     }
 
+    func testReorderingPlacesAPageNextToAnother() {
+        let pages = store()
+        let first = pages.open(url: a, title: "A")
+        let second = pages.open(url: b, title: "B")
+        let third = pages.open(url: c, title: "C")
+
+        pages.reorder(third.id, anchor: first.id, after: false)
+        XCTAssertEqual(pages.pages.map(\.id), [third.id, first.id, second.id])
+        pages.reorder(third.id, anchor: second.id, after: true)
+        XCTAssertEqual(pages.pages.map(\.id), [first.id, second.id, third.id])
+    }
+
+    func testDroppingOnAPageStartsAGroupAndOnAGroupJoinsIt() throws {
+        let pages = store()
+        let first = pages.open(url: a, title: "A")
+        let second = pages.open(url: b, title: "B")
+        let third = pages.open(url: c, title: "C")
+
+        pages.group(second.id, with: first.id, name: "Group 1", colorCount: 8)
+        let group = try XCTUnwrap(first.group)
+        XCTAssertEqual(second.group, group)
+
+        pages.group(third.id, with: second.id, name: "Group 2", colorCount: 8)
+        XCTAssertEqual(third.group, group)
+        XCTAssertEqual(pages.groups.count, 1)
+    }
+
     func testNewFolderJoinsTheSpacesPinnedTabs() {
         let old = ZenTab(id: "old", url: b.absoluteString, title: "B", iconURL: nil, icon: nil, hasStaticIcon: false)
         let tab = ZenTab(id: "t1", url: a.absoluteString, title: "A", iconURL: nil, icon: nil, hasStaticIcon: false)

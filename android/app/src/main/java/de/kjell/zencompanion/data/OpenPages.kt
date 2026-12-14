@@ -223,6 +223,28 @@ class OpenPagesStore(
         }
     }
 
+    /** Puts a page right before or after another one, where the grid lists them. */
+    fun reorder(id: String, anchorId: String, after: Boolean) {
+        if (id == anchorId || page(id) == null || page(anchorId) == null) return
+        change { pages ->
+            val moving = pages.first { it.id == id }
+            val rest = pages.filter { it.id != id }
+            val at = rest.indexOfFirst { it.id == anchorId } + if (after) 1 else 0
+            rest.subList(0, at) + moving + rest.subList(at, rest.size)
+        }
+    }
+
+    /**
+     * Drops a page onto another: it joins the other's group, or the two start
+     * one when the other is on its own.
+     */
+    fun groupWith(pageId: String, targetId: String, name: String, colorCount: Int) {
+        if (pageId == targetId || page(pageId) == null) return
+        val target = page(targetId) ?: return
+        val group = target.group ?: createGroup(targetId, name, colorCount) ?: return
+        addToGroup(pageId, group)
+    }
+
     /** Dissolves the group: its pages stay open, on their own. */
     fun ungroup(groupId: String) {
         change { pages -> pages.map { if (it.group?.id == groupId) it.copy(group = null) else it } }
