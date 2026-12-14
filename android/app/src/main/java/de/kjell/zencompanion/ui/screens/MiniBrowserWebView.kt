@@ -57,8 +57,10 @@ import de.kjell.zencompanion.data.BrowserSettings
 import de.kjell.zencompanion.data.ContentBlocking
 import de.kjell.zencompanion.data.ContentBlockingSettings
 import de.kjell.zencompanion.data.ForceDarkSchedule
+import de.kjell.zencompanion.data.LinkProtection
 import de.kjell.zencompanion.data.SitePermission
 import de.kjell.zencompanion.data.SitePermissionStore
+import de.kjell.zencompanion.data.WebProtection
 import de.kjell.zencompanion.data.certificateFingerprint
 import de.kjell.zencompanion.data.documentLoadedUnderCertificateException
 import de.kjell.zencompanion.ui.browser.AppLoadClock
@@ -238,6 +240,7 @@ internal fun MiniBrowserWebView(
     val documentLoaded by rememberUpdatedState(onDocumentLoaded)
     val routeChange by rememberUpdatedState(onRouteChange)
     val consent = remember { ConsentScriptSlot(handledReload = blockingReload) }
+    val protection = remember { ProtectionScriptSlot() }
     val pageZoomSlot = remember { PageZoomSlot() }
     val desktopViewport = remember { DesktopViewportSlot() }
     // Element hiding runs in every frame when the WebView can; otherwise once
@@ -517,10 +520,21 @@ internal fun MiniBrowserWebView(
                         requests.closePageFiles()
                         // Back and forward can skip the main-frame request.
                         url?.let { blocker.pageStarted(it, isReload = false) }
+                        // Cookies from other sites follow the protection for this page.
+                        view?.let {
+                            jar.setAcceptThirdPartyCookies(
+                                it,
+                                !ContentBlocking.settings.value.protects(
+                                    WebProtection.THIRD_PARTY_COOKIES,
+                                    url?.let { page -> runCatching { Uri.parse(page).host }.getOrNull() },
+                                ),
+                            )
+                        }
                         // Leaving the page shown as the original: this document
                         // started with the script that skipped it, so run the
                         // current one now as well.
                         view?.let { consent.sync(it, blocker, consentBundle, runNow = true) }
+                        view?.let { protection.sync(it, blocker, runNow = true) }
                         // Older WebViews have no document-start script: run the
                         // popup and element scripts on the document that just
                         // started.
@@ -628,6 +642,7 @@ internal fun MiniBrowserWebView(
                         // not the one that is going away.
                         if (!mediaAtDocumentStart) view?.evaluateJavascript(MEDIA_BACKGROUND_SCRIPT, null)
                         if (!consent.atDocumentStart) consent.current?.let { view?.evaluateJavascript(it, null) }
+                        if (!protection.atDocumentStart) protection.current?.let { view?.evaluateJavascript(it, null) }
                         if (!pageZoomSlot.atDocumentStart) view?.let(pageZoomSlot::applyNow)
                         if (!desktopViewport.atDocumentStart) view?.let(desktopViewport::applyNow)
                         view?.let(forceDarkSlot::applyNow)
@@ -795,6 +810,21 @@ internal fun MiniBrowserWebView(
                             }
                             BrowserLinkAction.BLOCK -> true
                             BrowserLinkAction.LOAD_IN_WEBVIEW -> {
+                                // Tracking parameters, redirect wrappers and AMP
+                                // viewers are taken off before the page loads.
+                                if (request.isForMainFrame && request.method == "GET") {
+                                    val protection = ContentBlocking.settings.value
+                                    val host = request.url.host
+                                    val cleaned = LinkProtection.clean(
+                                        request.url.toString(),
+                                        linkTracking = protection.protects(WebProtection.LINK_TRACKING, host),
+                                        amp = protection.protects(WebProtection.AMP, host),
+                                    )
+                                    if (cleaned != null) {
+                                        view.loadUrl(cleaned)
+                                        return true
+                                    }
+                                }
                                 val now = SystemClock.uptimeMillis()
                                 if (request.isForMainFrame && request.hasGesture()) linkTapAt = now
                                 val tapped = request.hasGesture() ||
@@ -1112,6 +1142,7 @@ internal fun MiniBrowserWebView(
                 // first document already has the zoom and, in desktop mode, the
                 // desktop user agent and viewport, so it never loads twice.
                 consent.sync(this, blocker, consentBundle, runNow = false)
+                protection.sync(this, blocker, runNow = false)
                 forceDarkSlot.sync(this, forceDark, forceDarkActive)
                 pageZoomSlot.sync(this, pageZoom)
                 desktopViewport.sync(this, desktopSite)
@@ -1161,6 +1192,7 @@ internal fun MiniBrowserWebView(
             )
             pageZoomSlot.sync(view, pageZoom)
             consent.sync(view, blocker, consentBundle, runNow = false)
+            protection.sync(view, blocker, runNow = false)
             forceDarkSlot.sync(view, forceDark, forceDarkActive)
             if (blockingReload != consent.handledReload) {
                 consent.handledReload = blockingReload
@@ -1565,6 +1597,36 @@ private class ConsentScriptSlot(var handledReload: Int) {
         if (wanted == key) return
         key = wanted
         current = blocker.consentScript(bundle, settings)
+        if (atDocumentStart) {
+            handler?.remove()
+            handler = current?.let { WebViewCompat.addDocumentStartJavaScript(view, it, setOf("*")) }
+        }
+        if (runNow) current?.let { view.evaluateJavascript(it, null) }
+    }
+}
+
+/**
+ * The web tracking protection script added to every document the WebView
+ * loads. Swapped whenever the switches change, so a site turned off stops
+ * getting it.
+ */
+private class ProtectionScriptSlot {
+    private var handler: ScriptHandler? = null
+    private var key: Pair<ContentBlockingSettings, String?>? = null
+
+    /** The script for the switches last synced, or null for none. */
+    var current: String? = null
+        private set
+
+    val atDocumentStart: Boolean = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+
+    /** [runNow] also runs a changed script in the document that has already started. */
+    fun sync(view: WebView, blocker: PageBlocker, runNow: Boolean) {
+        val settings = ContentBlocking.settings.value
+        val wanted = settings to blocker.originalHost
+        if (wanted == key) return
+        key = wanted
+        current = blocker.protectionScript(settings)
         if (atDocumentStart) {
             handler?.remove()
             handler = current?.let { WebViewCompat.addDocumentStartJavaScript(view, it, setOf("*")) }

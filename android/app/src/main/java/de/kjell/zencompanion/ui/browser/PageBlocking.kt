@@ -7,6 +7,8 @@ import de.kjell.zencompanion.data.BlockCategory
 import de.kjell.zencompanion.data.ContentBlocking
 import de.kjell.zencompanion.data.ContentBlockingSettings
 import de.kjell.zencompanion.data.CookieBannerMode
+import de.kjell.zencompanion.data.ProtectionRules
+import de.kjell.zencompanion.data.WebProtection
 import de.kjell.zencompanion.data.blockingSiteKey
 import java.io.IOException
 import java.io.InputStream
@@ -84,7 +86,11 @@ class PageBlocker(
         if (scheme != "http" && scheme != "https") return false
         val host = url.host ?: return false
         val document = documents.get()
-        ContentBlocking.blockedCategory(host, pageHost, settings) ?: return false
+        // Google's sign-in prompt is one path of a host that also serves the
+        // button, so a filter on the host can't tell them apart.
+        val prompt = settings.protects(WebProtection.GOOGLE_SIGN_IN_PROMPTS, pageHost) &&
+            ProtectionRules.isGoogleSignInPrompt(host, url.path)
+        if (!prompt) ContentBlocking.blockedCategory(host, pageHost, settings) ?: return false
         // A request from the previous document is still blocked, not counted.
         if (document == documents.get() && blocked.add(url.toString())) onBlockedCountChange(document, blocked.size)
         return true
@@ -108,6 +114,16 @@ class PageBlocker(
         if (bundle == null || !settings.isOn(BlockCategory.COOKIE_BANNERS)) return null
         val skip = settings.cookieBannerSitesOff() + listOfNotNull(originalHost?.let(::blockingSiteKey))
         return consentScriptSource(bundle, skip, settings.cookieBannerMode)
+    }
+
+    /**
+     * The page script for the protections that run in the page, or null when
+     * none is on. Sites turned off, and the page shown as the original, are
+     * skipped by a check at the top of the script.
+     */
+    fun protectionScript(settings: ContentBlockingSettings): String? {
+        val skip = settings.protectionSitesOff() + listOfNotNull(originalHost?.let(::blockingSiteKey))
+        return ProtectionScript.source(settings, skip)
     }
 
     /**

@@ -404,6 +404,23 @@
     <string name="blocking_cosmetic">Hide ad spaces</string>
     <string name="blocking_cosmetic_detail">Hides the empty boxes left where ads were blocked.</string>
     <string name="blocking_off_in_settings">Off in Settings</string>
+    <string name="protection_section">Web tracking protection</string>
+    <string name="protection_link_tracking">Link tracking</string>
+    <string name="protection_link_tracking_detail">Removes tracking parameters and redirect wrappers from links.</string>
+    <string name="protection_amp">AMP pages</string>
+    <string name="protection_amp_detail">Opens the original page instead of its AMP copy.</string>
+    <string name="protection_fingerprinting">Fingerprint protection</string>
+    <string name="protection_fingerprinting_detail">Hides details that tell your phone apart from others.</string>
+    <string name="protection_cookie_expiry">Expire site cookies</string>
+    <string name="protection_cookie_expiry_detail">Cookies a page sets itself last a week at most.</string>
+    <string name="protection_google_sign_in">Google sign-in pop-ups</string>
+    <string name="protection_google_sign_in_detail">Blocks the prompt that appears over a page. The Sign in with Google button still works.</string>
+    <string name="protection_gpc">Global Privacy Control</string>
+    <string name="protection_gpc_detail">Tells sites not to sell or share your data.</string>
+    <string name="protection_referrer">Referrer protection</string>
+    <string name="protection_referrer_detail">Stops a page from sending its full address to other sites.</string>
+    <string name="protection_third_party_cookies">Third-party cookies</string>
+    <string name="protection_third_party_cookies_detail">Blocks cookies that come from a site other than the one you are on.</string>
     <string name="site_settings_footer">Only for %s. To change blocking everywhere, open Settings.</string>
 
     <!-- Page requests -->
