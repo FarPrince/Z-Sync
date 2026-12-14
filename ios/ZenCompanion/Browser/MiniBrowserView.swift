@@ -396,6 +396,15 @@ struct MiniBrowserView: View {
         barCollapsed && !minimalMode && pages.active != nil && !model.findBarShown
     }
 
+    /// The page is at rest in front, with nothing over it: the spaces' grip
+    /// shows on its right edge. Not while a sheet, the menu, the address
+    /// editor or a move between pages has the screen.
+    private var showsPageGrip: Bool {
+        pages.active != nil && !showOverview && !pageFloats && !revealingNewPage && !peeking
+            && !privateLocked && !addressEditing && !model.menuExpanded && !model.findBarShown
+            && model.readerArticle == nil
+    }
+
     /// Out of sight: scrolled away, or the find bar stands in for it, which
     /// would otherwise stack on top of the browser's own bar. A minimized bar
     /// stays on screen.
@@ -785,6 +794,15 @@ struct MiniBrowserView: View {
                     .animation(.easeOut(duration: 0.12), value: showOverview)
                     .animation(.easeOut(duration: 0.3), value: expandingCardID)
                     .zIndex(4)
+
+                // The same grip as on the overview's right edge: the spaces
+                // are one swipe from an open page too.
+                if let spacesDrawer, showsPageGrip {
+                    DrawerGrip(drawer: spacesDrawer)
+                        .padding(.bottom, pageBottomClearance / 2)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                        .zIndex(4)
+                }
 
                 // A locked page shows nothing of itself, its notices included.
                 if let notice = model.pinNotice, !privateLocked {
