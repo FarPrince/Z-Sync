@@ -14,7 +14,6 @@ import de.kjell.zencompanion.data.SaveKind
 import de.kjell.zencompanion.data.SearchEngines
 import de.kjell.zencompanion.data.SearchSuggestions
 import de.kjell.zencompanion.data.BookmarkDestination
-import de.kjell.zencompanion.data.AddressActions
 import de.kjell.zencompanion.data.AddressEntry
 import de.kjell.zencompanion.data.AddressKind
 import de.kjell.zencompanion.data.AddressQuery
@@ -84,16 +83,16 @@ object MiniBrowserZoom {
 
 /**
  * One row of the address list: a page from the history, a bookmark or tab, a
- * command, or a search phrase. [id] is the row's own content, so a row that
+ * space, or a search phrase. [id] is the row's own content, so a row that
  * stays in the list keeps its identity when the rows around it change.
  */
 data class AddressSuggestion(
     val text: String,
-    /** The page the row opens, or null for a search phrase or a command. */
+    /** The page the row opens, or null for a search phrase or a space. */
     val visit: BrowserVisit? = null,
     /** Where the row comes from; null for a search phrase. */
     val kind: AddressKind? = null,
-    /** What a command row does: an [AddressActions] name, or a space's index. */
+    /** What a space row does: the space's index. */
     val command: String? = null,
 ) {
     val id: String
@@ -108,7 +107,7 @@ data class AddressSuggestion(
         fun page(visit: BrowserVisit, kind: AddressKind = AddressKind.HISTORY) =
             AddressSuggestion(visit.title.ifEmpty { visit.host }, visit, kind)
 
-        /** A bookmark, a tab, a command or a space, as the list prints it. */
+        /** A bookmark, a tab or a space, as the list prints it. */
         fun entry(entry: AddressEntry): AddressSuggestion =
             if (entry.command != null) {
                 AddressSuggestion(entry.title, kind = entry.kind, command = entry.command)
@@ -266,7 +265,9 @@ class MiniBrowserViewModel(
         /** Suggestions for the text being typed. Empty hides the list. */
         /** Pages from the history for the same text, above the suggestions. */
         val historySuggestions: List<BrowserVisit> = emptyList(),
-        /** Bookmarks, tabs, commands and spaces for the same text, above the history. */
+        /** The scope the field recognized, worn as a pill before the text. */
+        val addressScope: AddressScope? = null,
+        /** Bookmarks, tabs and spaces for the same text, above the history. */
         val sourceSuggestions: List<AddressEntry> = emptyList(),
         val suggestions: List<String> = emptyList(),
         /** What the panel draws: the history first, then the phrases. */
@@ -545,7 +546,23 @@ class MiniBrowserViewModel(
     // MARK: - Chrome state
 
     fun onAddressTextChange(value: TextFieldValue) {
-        _state.update { it.copy(addressText = value) }
+        // A scope word followed by a space becomes a pill, and only the rest
+        // stays in the field.
+        val pill = if (_state.value.addressScope == null) AddressQuery.pill(value.text) else null
+        _state.update {
+            if (pill == null) {
+                it.copy(addressText = value)
+            } else {
+                it.copy(addressScope = pill.scope, addressText = TextFieldValue(pill.text, TextRange(pill.text.length)))
+            }
+        }
+        refreshSuggestions()
+    }
+
+    /** Backspace on an empty field takes the pill off, and the field searches everything again. */
+    fun clearAddressScope() {
+        if (_state.value.addressScope == null) return
+        _state.update { it.copy(addressScope = null) }
         refreshSuggestions()
     }
 
@@ -556,6 +573,7 @@ class MiniBrowserViewModel(
         _state.update {
             it.copy(
                 isAddressFocused = focused,
+                addressScope = null,
                 addressAtFocus = if (focused) text else "",
                 suggestions = if (focused) it.suggestions else emptyList(),
                 historySuggestions = if (focused) it.historySuggestions else emptyList(),
@@ -763,7 +781,7 @@ class MiniBrowserViewModel(
         }
         val raw = _state.value.addressText.text
         // Local, so it answers right away and also for a typed address.
-        val query = AddressQuery.parse(raw)
+        val query = _state.value.addressScope?.let { AddressQuery(it, raw.trim()) } ?: AddressQuery.parse(raw)
         val scope = query.scope
         val history = when (scope) {
             null -> BrowserHistory.suggestions(raw, _state.value.currentUrl)
@@ -834,20 +852,19 @@ class MiniBrowserViewModel(
 
     /**
      * What the sources offer the address field, in the order their rows list:
-     * the open tabs, the Zen tabs, the bookmarks, then the commands and the
-     * spaces that only a scope shows.
+     * the open tabs, the Zen tabs, the bookmarks, then the spaces that only a
+     * scope shows.
      */
     private fun addressEntries(): List<AddressEntry> =
         openTabEntries() +
             AddressSearch.zenTabEntries(spaces) +
             AddressSearch.bookmarkEntries(bookmarks?.trees()?.values.orEmpty()) +
-            AddressActions.all +
             AddressSearch.spaceEntries(spaces)
 
     /** The pages open on this phone, installed by the screen that holds them. */
     var openTabEntries: () -> List<AddressEntry> = { emptyList() }
 
-    /** A command or space row, picked from the list: the field closes like for a page. */
+    /** A space row, picked from the list: the field closes like for a page. */
     fun selectCommand() {
         suggestionsSuspended = true
         suggestionJob?.cancel()

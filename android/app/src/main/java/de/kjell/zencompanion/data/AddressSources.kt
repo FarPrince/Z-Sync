@@ -15,7 +15,6 @@ enum class AddressKind(val label: String) {
     ZEN_TAB("Zen tab"),
     BOOKMARK("Bookmark"),
     HISTORY("History"),
-    ACTION("Action"),
     SPACE("Space"),
 }
 
@@ -24,12 +23,11 @@ enum class AddressKind(val label: String) {
  * first word of the text, then the words to look for. The long form and the
  * short symbol do the same.
  */
-enum class AddressScope(val word: String, val symbol: String, val kinds: Set<AddressKind>) {
-    BOOKMARKS("@bookmarks", "*", setOf(AddressKind.BOOKMARK)),
-    TABS("@tabs", "%", setOf(AddressKind.OPEN_TAB, AddressKind.ZEN_TAB)),
-    HISTORY("@history", "^", setOf(AddressKind.HISTORY)),
-    ACTIONS("@actions", ">", setOf(AddressKind.ACTION)),
-    SPACES("@spaces", "`", setOf(AddressKind.SPACE)),
+enum class AddressScope(val word: String, val symbol: String, val label: String, val kinds: Set<AddressKind>) {
+    BOOKMARKS("@bookmarks", "*", "Bookmarks", setOf(AddressKind.BOOKMARK)),
+    TABS("@tabs", "%", "Tabs", setOf(AddressKind.OPEN_TAB, AddressKind.ZEN_TAB)),
+    HISTORY("@history", "^", "History", setOf(AddressKind.HISTORY)),
+    SPACES("@spaces", "`", "Spaces", setOf(AddressKind.SPACE)),
 }
 
 /** The text of the address field, split into its scope and what to look for. */
@@ -47,13 +45,26 @@ data class AddressQuery(val scope: AddressScope?, val text: String) {
             } ?: return AddressQuery(null, raw)
             return AddressQuery(scope, trimmed.drop(first.length).trim())
         }
+
+        /**
+         * The scope the field turns into a pill, with the text that stays: a
+         * scope word already followed by a space, so "*" alone is still text
+         * being typed.
+         */
+        fun pill(raw: String): AddressQuery? {
+            val query = parse(raw)
+            val scope = query.scope ?: return null
+            val rest = raw.trimStart().drop(raw.trimStart().takeWhile { !it.isWhitespace() }.length)
+            if (rest.isEmpty()) return null
+            return AddressQuery(scope, rest.drop(1))
+        }
     }
 }
 
 /**
  * One thing the address field can offer besides a search phrase: a page of
- * one of the sources, or a command. [url] is empty for a command or a space,
- * and [command] then names what the row does.
+ * one of the sources, or a space. [url] is empty for a space, and [command]
+ * then holds its index.
  */
 data class AddressEntry(
     val kind: AddressKind,
@@ -64,24 +75,6 @@ data class AddressEntry(
     /** The page's address without its scheme, as the history prints it. */
     val displayAddress: String
         get() = url.substringAfter("://", url).removePrefix("www.").removeSuffix("/")
-}
-
-/** The page commands the field can run, by their [AddressEntry.command]. */
-object AddressActions {
-    const val RELOAD = "reload"
-    const val FIND = "find"
-    const val SHARE = "share"
-    const val COPY_LINK = "copyLink"
-    const val DOWNLOADS = "downloads"
-
-    /** The commands in the order they list, with the words they answer to. */
-    val all: List<AddressEntry> = listOf(
-        AddressEntry(AddressKind.ACTION, "Reload page", command = RELOAD),
-        AddressEntry(AddressKind.ACTION, "Find in page", command = FIND),
-        AddressEntry(AddressKind.ACTION, "Share page", command = SHARE),
-        AddressEntry(AddressKind.ACTION, "Copy link", command = COPY_LINK),
-        AddressEntry(AddressKind.ACTION, "Downloads", command = DOWNLOADS),
-    )
 }
 
 /**

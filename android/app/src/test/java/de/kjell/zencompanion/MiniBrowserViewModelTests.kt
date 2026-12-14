@@ -2,9 +2,9 @@ package de.kjell.zencompanion
 
 import androidx.compose.ui.text.input.TextFieldValue
 import de.kjell.zencompanion.R
-import de.kjell.zencompanion.data.AddressActions
 import de.kjell.zencompanion.data.AddressEntry
 import de.kjell.zencompanion.data.AddressKind
+import de.kjell.zencompanion.data.AddressScope
 import de.kjell.zencompanion.data.BrowserHistory
 import de.kjell.zencompanion.data.SaveKind
 import de.kjell.zencompanion.data.SearchEngine
@@ -868,18 +868,19 @@ class MiniBrowserViewModelTests {
         vm.onAddressTextChange(TextFieldValue("% hacker"))
         assertEquals(listOf("open_tab:https://news.example/tab"), vm.state.value.suggestionRows.map { it.id })
 
+        vm.clearAddressScope()
         vm.onAddressTextChange(TextFieldValue("^ hacker"))
         assertEquals(listOf("history:https://news.ycombinator.com"), vm.state.value.suggestionRows.map { it.id })
 
-        vm.onAddressTextChange(TextFieldValue("> "))
-        assertEquals(
-            listOf("Reload page", "Find in page", "Share page", "Copy link", "Downloads"),
-            vm.state.value.suggestionRows.map { it.text },
-        )
-        assertEquals(AddressActions.RELOAD, vm.state.value.suggestionRows.first().command)
-
+        vm.clearAddressScope()
         vm.onAddressTextChange(TextFieldValue("` "))
         assertEquals(listOf("0", "1"), vm.state.value.suggestionRows.map { it.command })
+
+        // The recognized scope is worn as a pill; Backspace on the empty field removes it.
+        assertEquals(AddressScope.SPACES, vm.state.value.addressScope)
+        assertEquals("", vm.state.value.addressText.text)
+        vm.clearAddressScope()
+        assertNull(vm.state.value.addressScope)
 
         BrowserHistory.clear()
     }
