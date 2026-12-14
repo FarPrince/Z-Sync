@@ -303,6 +303,10 @@ struct OpenPagesOverview: View {
     /// The group whose pages the grid shows. Like Chrome, a closed group is
     /// one tile; opening it lists its pages under its name.
     @State private var openGroupID: String?
+    /// The cell a dragged page is over, and each cell's width, which tells
+    /// the middle of a cell (a group) from its sides (before or after).
+    @State private var dropTargetKey: String?
+    @State private var cellWidths: [String: CGFloat] = [:]
     /// The card in focus; between two whole numbers while the deck moves.
     @State private var focus: CGFloat
     /// Page ids, least recently used first, fixed when the deck comes up: like
@@ -663,7 +667,9 @@ struct OpenPagesOverview: View {
     /// Every page on its own and each group as one tile, or, with a group
     /// open, only its pages.
     private var gridEntries: [GridEntry] {
-        let pages = visiblePages
+        // In the order the reader keeps the pages in, each group together,
+        // not by recency like the deck.
+        let pages = OpenPagesStore.clustered(self.pages.pages.filter { $0.id != excludedCardID })
         if let shownGroup {
             return pages.filter { $0.group?.id == shownGroup.id }.map { .page($0) }
         }
@@ -730,6 +736,11 @@ struct OpenPagesOverview: View {
             .background(group.color.opacity(0.18), in: shape)
             .overlay { shape.strokeBorder(group.color, lineWidth: 2) }
             .contentShape(shape)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cellWidths["group-\(group.id)"] = $0 }
+            .overlay { dropHint(for: "group-\(group.id)") }
+            .dropDestination(for: String.self) { ids, location in
+                dropPage(ids, onGroup: group, members: members, at: location)
+            } isTargeted: { setDropTarget("group-\(group.id)", $0) }
 
             HStack(spacing: 6) {
                 GroupChip(group: group)
@@ -795,6 +806,66 @@ struct OpenPagesOverview: View {
         .accessibilityHidden(spacesDrawer?.isOpen == true)
     }
 
+    private func setDropTarget(_ key: String, _ hovering: Bool) {
+        if hovering {
+            dropTargetKey = key
+        } else if dropTargetKey == key {
+            dropTargetKey = nil
+        }
+    }
+
+    /// The cell a dragged page is over, lit up.
+    @ViewBuilder
+    private func dropHint(for key: String) -> some View {
+        if dropTargetKey == key {
+            RoundedRectangle(cornerRadius: Self.gridCorner, style: .continuous)
+                .fill(Color.accentColor.opacity(0.18))
+                .strokeBorder(Color.accentColor, lineWidth: 3)
+                .allowsHitTesting(false)
+        }
+    }
+
+    /// Which part of a cell a drop landed on: the left or right quarter goes
+    /// before or after it, the middle puts the pages in a group. Inside an
+    /// open group there is no group to make, so the halves reorder.
+    private enum DropPlace { case before, after, join }
+
+    private func dropPlace(key: String, at location: CGPoint) -> DropPlace {
+        let fraction = location.x / max(1, cellWidths[key] ?? 1)
+        if shownGroup != nil { return fraction < 0.5 ? .before : .after }
+        if fraction < 0.25 { return .before }
+        if fraction > 0.75 { return .after }
+        return .join
+    }
+
+    private func dropPage(_ ids: [String], onPage target: OpenPage, at location: CGPoint) -> Bool {
+        guard let id = ids.first, id != target.id, pages.page(id) != nil else { return false }
+        withAnimation(.spring(duration: 0.3, bounce: 0)) {
+            switch dropPlace(key: target.id, at: location) {
+            case .before: pages.reorder(id, anchor: target.id, after: false)
+            case .after: pages.reorder(id, anchor: target.id, after: true)
+            case .join:
+                let name = String(localized: "kept.group_default_name \(pages.groups.count + 1)")
+                pages.group(id, with: target.id, name: name, colorCount: PageGroup.palette.count)
+            }
+        }
+        return true
+    }
+
+    private func dropPage(_ ids: [String], onGroup group: PageGroup, members: [OpenPage], at location: CGPoint) -> Bool {
+        guard let id = ids.first, pages.page(id) != nil, let first = members.first, let last = members.last else {
+            return false
+        }
+        withAnimation(.spring(duration: 0.3, bounce: 0)) {
+            switch dropPlace(key: "group-\(group.id)", at: location) {
+            case .before: pages.reorder(id, anchor: first.id, after: false)
+            case .after: pages.reorder(id, anchor: last.id, after: true)
+            case .join: pages.add(id, to: group)
+            }
+        }
+        return true
+    }
+
     /// One of a tile's four pictures.
     private func groupThumb(_ page: OpenPage) -> some View {
         Group {
@@ -839,6 +910,13 @@ struct OpenPagesOverview: View {
                 gridFrames.frames[page.id] = $0
             }
             .opacity(page.id == hiddenCardID || page.id == expandingCardID ? 0 : 1)
+            // Another page dropped here joins it in a group (middle) or goes
+            // before or after it (sides).
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cellWidths[page.id] = $0 }
+            .overlay { dropHint(for: page.id) }
+            .dropDestination(for: String.self) { ids, location in
+                dropPage(ids, onPage: page, at: location)
+            } isTargeted: { setDropTarget(page.id, $0) }
 
             HStack(spacing: 6) {
                 if page.model.isPrivate {
@@ -873,6 +951,8 @@ struct OpenPagesOverview: View {
         .opacity(1 - Double(min(0.7, swipe / max(screenWidth, 1))))
         .simultaneousGesture(gridSwipeGesture(page, screenWidth: screenWidth))
         .contextMenu { menu(for: page) }
+        // Held and moved, the card is picked up; dropped, it is reordered.
+        .draggable(page.id)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: gridTitle(page)))
         .accessibilityAddTraits(.isButton)

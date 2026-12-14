@@ -412,6 +412,25 @@ final class OpenPagesStore: MiniBrowserPageHost {
         persist()
     }
 
+    /// Puts a page right before or after another one, where the grid lists them.
+    func reorder(_ id: String, anchor anchorID: String, after: Bool) {
+        guard id != anchorID,
+              let from = pages.firstIndex(where: { $0.id == id }),
+              pages.contains(where: { $0.id == anchorID }) else { return }
+        let moving = pages.remove(at: from)
+        let at = pages.firstIndex(where: { $0.id == anchorID })! + (after ? 1 : 0)
+        pages.insert(moving, at: at)
+        persist()
+    }
+
+    /// Drops a page onto another: it joins the other's group, or the two
+    /// start one when the other is on its own.
+    func group(_ pageID: String, with targetID: String, name: String, colorCount: Int) {
+        guard pageID != targetID, page(pageID) != nil, let target = page(targetID) else { return }
+        guard let group = target.group ?? createGroup(with: targetID, name: name, colorCount: colorCount) else { return }
+        add(pageID, to: group)
+    }
+
     /// Dissolves the group: its pages stay open, on their own.
     func ungroup(_ groupID: String) {
         for page in pages(in: groupID) { page.group = nil }
