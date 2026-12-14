@@ -37,7 +37,6 @@ enum class WebProtection(internal val storageKey: String) {
     ;
 
     internal companion object {
-        /** Every protection starts on. */
         val defaults: Set<WebProtection> = entries.toSet()
 
         fun fromStorage(values: Set<String>?): Set<WebProtection> =

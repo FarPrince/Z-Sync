@@ -117,7 +117,6 @@ data class ContentBlockingSettings(
     fun withProtection(protection: WebProtection, on: Boolean): ContentBlockingSettings =
         copy(protections = if (on) protections + protection else protections - protection)
 
-    /** The sites that skip the protections. */
     fun protectionSitesOff(): Set<String> = offForSites[BlockCategory.TRACKERS].orEmpty()
 
     /** The sites where cookie banners are left alone. */
