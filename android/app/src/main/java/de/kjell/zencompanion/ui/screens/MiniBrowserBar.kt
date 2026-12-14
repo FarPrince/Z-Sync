@@ -2290,7 +2290,8 @@ private fun dockButtonColors() = IconButtonDefaults.filledTonalIconButtonColors(
  *
  * One list, keyed by each row's place: the model puts the pages from the
  * history first and appends the engine's phrases, and each keystroke only
- * rewrites the text in rows already on screen.
+ * rewrites the text in rows already on screen. The bar sits at the bottom, so
+ * the list is laid out bottom-up: the best match is the row right above it.
  */
 @Composable
 private fun SuggestionPanel(
@@ -2302,17 +2303,17 @@ private fun SuggestionPanel(
     modifier: Modifier = Modifier,
 ) {
     // The list can outgrow the space over the keyboard, so it scrolls inside
-    // the sheet instead of pushing the bar off the screen. The sheet's own
-    // height follows the row count instead of jumping when an answer brings a
-    // longer list.
+    // the sheet, resting at the bar's end, instead of pushing the bar off the
+    // screen. The sheet's own height follows the row count instead of jumping
+    // when an answer brings a longer list.
     Column(
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize(animationSpec = tween(motionMs))
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(rememberScrollState(), reverseScrolling = true)
             .padding(top = 4.dp, bottom = 4.dp),
     ) {
-        rows.forEachIndexed { index, row ->
+        rows.withIndex().reversed().forEach { (index, row) ->
             // Keyed by place, not by text: a new letter rewrites the rows
             // where they stand instead of one list fading out and another in.
             // Only a row the list did not have before fades in.
@@ -2320,7 +2321,7 @@ private fun SuggestionPanel(
                 SuggestionRowFade(tween(motionMs)) {
                     SuggestionRow(
                         row = row,
-                        last = index == rows.lastIndex,
+                        last = index == 0,
                         onSelectVisit = onSelectVisit,
                         onSelect = onSelect,
                         onComplete = onComplete,
