@@ -2,6 +2,9 @@ package de.kjell.zencompanion
 
 import androidx.compose.ui.text.input.TextFieldValue
 import de.kjell.zencompanion.R
+import de.kjell.zencompanion.data.AddressEntry
+import de.kjell.zencompanion.data.AddressKind
+import de.kjell.zencompanion.data.AddressScope
 import de.kjell.zencompanion.data.BrowserHistory
 import de.kjell.zencompanion.data.SaveKind
 import de.kjell.zencompanion.data.SearchEngine
@@ -849,6 +852,37 @@ class MiniBrowserViewModelTests {
         assertEquals(1, client.requested.size)
         assertTrue(client.requested.single().contains("q=zen+browser"))
         assertEquals(listOf("zen browser", "zen browser download"), vm.state.value.suggestions)
+    }
+
+    @Test
+    fun openTabsLeadTheHistoryAndAScopeNeverAsksTheEngine() = runTest(mainDispatcherRule.testDispatcher) {
+        BrowserHistory.clear()
+        BrowserHistory.record("https://news.ycombinator.com", "Hacker News")
+        val vm = newViewModel(initialUrl = null)
+        vm.openTabEntries = {
+            listOf(AddressEntry(AddressKind.OPEN_TAB, "Hacker News tab", "https://news.example/tab"))
+        }
+        vm.onAddressFocusChange(true)
+
+        // The default client refuses a request: a scope must not make one.
+        vm.onAddressTextChange(TextFieldValue("% hacker"))
+        assertEquals(listOf("open_tab:https://news.example/tab"), vm.state.value.suggestionRows.map { it.id })
+
+        vm.clearAddressScope()
+        vm.onAddressTextChange(TextFieldValue("^ hacker"))
+        assertEquals(listOf("history:https://news.ycombinator.com"), vm.state.value.suggestionRows.map { it.id })
+
+        vm.clearAddressScope()
+        vm.onAddressTextChange(TextFieldValue("` "))
+        assertEquals(listOf("0", "1"), vm.state.value.suggestionRows.map { it.command })
+
+        // The recognized scope is worn as a pill; Backspace on the empty field removes it.
+        assertEquals(AddressScope.SPACES, vm.state.value.addressScope)
+        assertEquals("", vm.state.value.addressText.text)
+        vm.clearAddressScope()
+        assertNull(vm.state.value.addressScope)
+
+        BrowserHistory.clear()
     }
 
     @Test

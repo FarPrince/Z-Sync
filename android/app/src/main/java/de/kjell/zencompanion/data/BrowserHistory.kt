@@ -133,14 +133,14 @@ internal fun searchVisits(visits: List<BrowserVisit>, query: String): List<Brows
     return if (words.isEmpty()) visits else visits.filter { it.matches(words) }
 }
 
-private const val MINIMUM_TYPED_LETTERS = 2
+internal const val MINIMUM_TYPED_LETTERS = 2
 
 private val NON_WORD_CHARACTERS = Regex("[^\\p{L}\\p{N}]+")
 
-private fun tokens(text: String) = text.lowercase().split(NON_WORD_CHARACTERS).filter { it.isNotEmpty() }
+internal fun tokens(text: String) = text.lowercase().split(NON_WORD_CHARACTERS).filter { it.isNotEmpty() }
 
 /** The typed text as words, without the parts every address shares. */
-private fun typedWords(text: String): List<String> {
+internal fun typedWords(text: String): List<String> {
     var value = text.trim().lowercase()
     listOf("https://", "http://", "www.").forEach { value = value.removePrefix(it) }
     return tokens(value)
@@ -267,8 +267,8 @@ object BrowserHistory {
         pendingSave = scope.launch { write() }
     }
 
-    fun suggestions(text: String, current: String?): List<BrowserVisit> =
-        visitSuggestions(_visits.value, text, current)
+    fun suggestions(text: String, current: String?, limit: Int = 2): List<BrowserVisit> =
+        visitSuggestions(_visits.value, text, current, limit)
 
     private fun scheduleSave() {
         pendingSave?.cancel()

@@ -548,9 +548,239 @@ enum ReaderExtractor {
     }
 }
 
-/// One row of the address field's list: a page from the history, a phrase
-/// the engine suggests, or the one row the field always has — what the typed
-/// text itself would do.
+/// Where an address-bar row comes from. The label says it, so a bookmark, an
+/// open tab and a page from the history can sit in one list.
+///
+/// Android port: `AddressKind` in `data/AddressSources.kt`.
+enum AddressKind: String {
+    case openTab = "open_tab"
+    case zenTab = "zen_tab"
+    case bookmark
+    case history
+    case space
+
+    var label: String {
+        switch self {
+        case .openTab: "Tab"
+        case .zenTab: "Zen tab"
+        case .bookmark: "Bookmark"
+        case .history: "History"
+        case .space: "Space"
+        }
+    }
+}
+
+/// A word that narrows the address field to one source, as in Firefox: the
+/// first word of the text, then the words to look for. The long form and the
+/// short symbol do the same.
+enum AddressScope: CaseIterable {
+    case bookmarks, tabs, history, spaces
+
+    var word: String {
+        switch self {
+        case .bookmarks: "@bookmarks"
+        case .tabs: "@tabs"
+        case .history: "@history"
+        case .spaces: "@spaces"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .bookmarks: "*"
+        case .tabs: "%"
+        case .history: "^"
+        case .spaces: "`"
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .bookmarks: "Bookmarks"
+        case .tabs: "Tabs"
+        case .history: "History"
+        case .spaces: "Spaces"
+        }
+    }
+
+    var kinds: Set<AddressKind> {
+        switch self {
+        case .bookmarks: [.bookmark]
+        case .tabs: [.openTab, .zenTab]
+        case .history: [.history]
+        case .spaces: [.space]
+        }
+    }
+}
+
+/// The text of the address field, split into its scope and what to look for.
+struct AddressQuery: Equatable {
+    let scope: AddressScope?
+    let text: String
+
+    init(scope: AddressScope?, text: String) {
+        self.scope = scope
+        self.text = text
+    }
+
+    /// The scope the field turns into a pill, with the text that stays: a
+    /// scope word already followed by a space, so "*" alone is still text
+    /// being typed.
+    static func pill(_ raw: String) -> AddressQuery? {
+        let query = AddressQuery(raw)
+        let trimmed = raw.drop(while: \.isWhitespace)
+        let rest = trimmed.drop { !$0.isWhitespace }
+        guard let scope = query.scope, !rest.isEmpty else { return nil }
+        return AddressQuery(scope: scope, text: String(rest.dropFirst()))
+    }
+
+    /// A scope is the first word and nothing else: "*" or "@tabs" alone, or
+    /// followed by a space and the search. "100%" and "a > b" are text.
+    init(_ raw: String) {
+        let trimmed = String(raw.drop(while: \.isWhitespace))
+        let first = trimmed.prefix { !$0.isWhitespace }
+        guard let scope = AddressScope.allCases.first(where: {
+            first.caseInsensitiveCompare($0.word) == .orderedSame || first == $0.symbol
+        }) else {
+            self.init(scope: nil, text: raw)
+            return
+        }
+        self.init(scope: scope, text: trimmed.dropFirst(first.count).trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+}
+
+/// One thing the address field can offer besides a search phrase: a page of
+/// one of the sources, or a space. `url` is empty for a space, and `command`
+/// then holds its index.
+struct AddressEntry: Equatable {
+    let kind: AddressKind
+    let title: String
+    var url = ""
+    var command: String?
+
+    /// The page's address without its scheme, as the history prints it.
+    var displayAddress: String {
+        BrowserVisit(url: url, title: title, lastVisited: .distantPast, visits: 0).displayAddress
+    }
+}
+
+/// Matching the field's text against the entries of every source. Pure, so the
+/// ranking is testable without a screen.
+enum AddressSearch {
+    /// Rows per source beside the history while the field searches everything.
+    static let perSource = 2
+    /// Rows once the field is narrowed to one scope: the user asked to browse it.
+    static let scopedLimit = 8
+    private static let minimumTypedLetters = 2
+
+    /// The rows `entries` contribute for `query`. Without a scope only the
+    /// pages of the tabs and the bookmarks join in, `perSource` of each kind,
+    /// and only for a real match (every typed word starts a word of the title
+    /// or address). With a scope its kinds list alone, all of them for empty
+    /// text. The page that is already open and any address listed before are
+    /// left out, so the first source to name a page keeps it.
+    static func match(_ entries: [AddressEntry], query: AddressQuery, current: URL? = nil) -> [AddressEntry] {
+        let open = BrowserHistoryStore.address(of: current)
+        let typed = typedWords(query.text)
+        if query.scope == nil, typed.joined().count < minimumTypedLetters { return [] }
+        let kinds: Set<AddressKind> = query.scope?.kinds ?? [.openTab, .zenTab, .bookmark]
+        var seen = Set<String>()
+        let found = entries
+            .filter { kinds.contains($0.kind) }
+            .filter { $0.url.isEmpty || address(of: $0) != open }
+            .filter { typed.isEmpty || isCloseMatch($0, typed: typed) }
+            .filter { $0.url.isEmpty || seen.insert(address(of: $0) ?? $0.url).inserted }
+        // A site whose name starts with the text comes first; the sources keep their order.
+        let named = found.filter { namesSite($0, typed.first) }
+        let ranked = named + found.filter { !namesSite($0, typed.first) }
+        if query.scope != nil { return Array(ranked.prefix(scopedLimit)) }
+        var counts: [AddressKind: Int] = [:]
+        return ranked.filter {
+            counts[$0.kind, default: 0] += 1
+            return counts[$0.kind, default: 0] <= perSource
+        }
+    }
+
+    /// The key two entries for the same page share.
+    private static func address(of entry: AddressEntry) -> String? {
+        BrowserHistoryStore.address(of: URL(string: entry.url)) ?? entry.url
+    }
+
+    private static func typedWords(_ text: String) -> [String] {
+        var value = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        for prefix in ["https://", "http://", "www."] where value.hasPrefix(prefix) {
+            value.removeFirst(prefix.count)
+        }
+        return tokens(in: value)
+    }
+
+    private static func tokens(in text: String) -> [String] {
+        text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+    }
+
+    private static func isCloseMatch(_ entry: AddressEntry, typed: [String]) -> Bool {
+        let address = entry.displayAddress.split(separator: "?", maxSplits: 1).first.map(String.init) ?? ""
+        let words = tokens(in: entry.title) + tokens(in: address)
+        return typed.allSatisfy { word in words.contains { $0.hasPrefix(word) } }
+    }
+
+    private static func namesSite(_ entry: AddressEntry, _ first: String?) -> Bool {
+        guard let first else { return false }
+        if entry.url.isEmpty { return entry.title.lowercased().hasPrefix(first) }
+        return BrowserVisit(url: entry.url, title: "", lastVisited: .distantPast, visits: 0).host.lowercased().hasPrefix(first)
+    }
+
+    /// Every bookmark of the trees, folders opened, one entry each.
+    static func bookmarkEntries(_ trees: [[BookmarkNode]]) -> [AddressEntry] {
+        var out: [AddressEntry] = []
+        func walk(_ nodes: [BookmarkNode]) {
+            for node in nodes {
+                if node.kind == .bookmark, let url = node.url, !url.isEmpty {
+                    let title = node.title.isEmpty
+                        ? BrowserVisit(url: url, title: "", lastVisited: .distantPast, visits: 0).host
+                        : node.title
+                    out.append(AddressEntry(kind: .bookmark, title: title, url: url))
+                }
+                walk(node.children)
+            }
+        }
+        trees.forEach(walk)
+        return out
+    }
+
+    /// The pinned and normal tabs of every space, folders opened.
+    static func zenTabEntries(_ spaces: [ZenSpace]) -> [AddressEntry] {
+        var out: [AddressEntry] = []
+        func tab(_ tab: ZenTab) {
+            if !tab.url.isEmpty { out.append(AddressEntry(kind: .zenTab, title: tab.displayTitle, url: tab.url)) }
+        }
+        func folder(_ folder: ZenFolder) {
+            folder.tabs.forEach(tab)
+            folder.subfolders?.forEach(folder)
+        }
+        func item(_ item: ZenItem) {
+            switch item {
+            case .tab(let value): tab(value)
+            case .folder(let value): folder(value)
+            case .split: break
+            }
+        }
+        for space in spaces {
+            space.pinned.forEach(item)
+            space.tabs.forEach(item)
+        }
+        return out
+    }
+
+    /// One entry per space; `command` is the space's index, as the app selects it.
+    static func spaceEntries(_ spaces: [ZenSpace]) -> [AddressEntry] {
+        spaces.enumerated().map { AddressEntry(kind: .space, title: $0.element.name, command: String($0.offset)) }
+    }
+}
+
+/// One row of the address field's list: a page from the history, a bookmark
+/// or tab, a space, a phrase the engine suggests, or the one row the field
+/// always has — what the typed text itself would do.
 struct AddressSuggestion: Identifiable, Equatable {
     /// The page the row opens, or nil for a search phrase.
     let visit: BrowserVisit?
@@ -563,15 +793,34 @@ struct AddressSuggestion: Identifiable, Equatable {
     /// The glyph before the text. Nil draws the page's favicon, or a magnifier
     /// for a phrase.
     var symbol: String? = nil
+    /// Where the row comes from; nil for a phrase and the typed row.
+    var kind: AddressKind? = nil
+    /// What a space row does: the space's index.
+    var command: String? = nil
 
     var id: String {
-        if let visit { return "history:\(visit.url)" }
+        if let command { return "\(kind?.rawValue ?? "command"):\(command)" }
+        if let visit { return "\((kind ?? .history).rawValue):\(visit.url)" }
         if let submit { return "action:\(submit)" }
         return "search:\(text)"
     }
 
-    static func page(_ visit: BrowserVisit) -> AddressSuggestion {
-        AddressSuggestion(visit: visit, text: visit.title.isEmpty ? visit.host : visit.title)
+    static func page(_ visit: BrowserVisit, kind: AddressKind = .history) -> AddressSuggestion {
+        AddressSuggestion(visit: visit, text: visit.title.isEmpty ? visit.host : visit.title, kind: kind)
+    }
+
+    /// A bookmark, a tab or a space, as the list prints it.
+    static func entry(_ entry: AddressEntry) -> AddressSuggestion {
+        if let command = entry.command {
+            return AddressSuggestion(
+                visit: nil,
+                text: entry.title,
+                symbol: "square.stack",
+                kind: entry.kind,
+                command: command
+            )
+        }
+        return .page(BrowserVisit(url: entry.url, title: entry.title, lastVisited: .distantPast, visits: 0), kind: entry.kind)
     }
 
     static func phrase(_ text: String) -> AddressSuggestion {
@@ -688,21 +937,43 @@ final class MiniBrowserModel {
     var suggestions: [String] = []
     /// Pages from the history for the same text, above the suggestions.
     var historySuggestions: [BrowserVisit] = []
+    /// Bookmarks, tabs and spaces for the same text, above the history.
+    var entrySuggestions: [AddressEntry] = []
+    /// The scope the field recognized, worn as a pill before the text.
+    private(set) var addressScope: AddressScope?
     /// What the panel draws, as one ordered array: the history matches first,
     /// then the engine's phrases the history does not already name. Worked out
     /// from both parts every time it is read, so an answer that arrives late
     /// can only add rows: it can never take the pages on screen away.
     var suggestionRows: [AddressSuggestion] {
-        let rows = historySuggestions.map(AddressSuggestion.page)
+        // Bookmarks and tabs first, then the history pages they do not
+        // already name.
+        var listed = Set<String>()
+        var rows = entrySuggestions.map(AddressSuggestion.entry)
+        for row in rows { if let visit = row.visit { listed.insert(visit.url) } }
+        let pages = historySuggestions.filter { listed.insert($0.url).inserted }
+        rows += pages.map { AddressSuggestion.page($0) }
         // The history row already prints the page's name and address, so a
         // phrase that repeats either one is the same row twice.
-        var named = Set(historySuggestions.flatMap {
-            [$0.title.lowercased(), $0.displayAddress.lowercased()]
+        var named = Set(rows.flatMap { row in
+            [row.text.lowercased()] + (row.visit.map { [$0.displayAddress.lowercased()] } ?? [])
         })
         let unseen = suggestions.filter { named.insert($0.lowercased()).inserted }
-        let listed = rows + SearchSuggestions.fitting(unseen, beside: rows.count).map(AddressSuggestion.phrase)
-        guard listed.isEmpty, let typedRow else { return listed }
+        let listedRows = rows + SearchSuggestions.fitting(unseen, beside: rows.count).map(AddressSuggestion.phrase)
+        guard listedRows.isEmpty, let typedRow else { return listedRows }
         return [typedRow]
+    }
+
+    /// What the sources offer the address field, in the order their rows list:
+    /// the open tabs, the Zen tabs, the bookmarks, then the spaces that only a
+    /// scope shows.
+    private func addressEntries() -> [AddressEntry] {
+        let spaces = host?.addressSpaces ?? []
+        let marks = bookmarks.effectiveSources().map { bookmarks.tree(for: $0) }
+        return (host?.openTabEntries(excluding: self) ?? [])
+            + AddressSearch.zenTabEntries(spaces)
+            + AddressSearch.bookmarkEntries(marks)
+            + AddressSearch.spaceEntries(spaces)
     }
 
     /// The row that says what the text in the field would do. Only when nothing
@@ -2146,11 +2417,30 @@ final class MiniBrowserModel {
         recordVisit()
     }
 
+    /// A scope word followed by a space becomes a pill, and only the rest
+    /// stays in the field.
+    func recognizeAddressScope() {
+        guard addressScope == nil, let pill = AddressQuery.pill(addressText) else { return }
+        addressScope = pill.scope
+        addressText = pill.text
+    }
+
+    /// Backspace on an empty field takes the pill off, and the field searches
+    /// everything again.
+    func clearAddressScope() {
+        guard addressScope != nil else { return }
+        addressScope = nil
+        refreshSuggestions(isEditing: true)
+    }
+
     /// Asks for suggestions when [isEditing] and the text is a search query.
     /// A URL, blank text, a custom engine, or a closed field sends nothing.
     func refreshSuggestions(isEditing: Bool) {
         if !isEditing || suggestionsSuspended {
-            if !isEditing { suggestionsSuspended = false }
+            if !isEditing {
+                suggestionsSuspended = false
+                addressScope = nil
+            }
             cancelSuggestionRequest()
             return
         }
@@ -2158,9 +2448,22 @@ final class MiniBrowserModel {
         // flicker on every keystroke.
         cancelSuggestionRequest(keepingList: true)
         // Local, so it answers right away and also for a typed address.
-        let visits = history.suggestions(for: addressText, excluding: currentURL)
-        animateSuggestions { historySuggestions = visits }
-        guard let url = SearchSuggestions.requestURL(for: addressText, engine: searchEngine.current) else {
+        let query = addressScope.map { AddressQuery(scope: $0, text: addressText.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            ?? AddressQuery(addressText)
+        let visits: [BrowserVisit]
+        switch query.scope {
+        case nil: visits = history.suggestions(for: addressText, excluding: currentURL)
+        case .history?: visits = history.suggestions(for: query.text, excluding: currentURL, limit: AddressSearch.scopedLimit)
+        default: visits = []
+        }
+        let entries = AddressSearch.match(addressEntries(), query: query, current: currentURL)
+        animateSuggestions {
+            historySuggestions = visits
+            entrySuggestions = entries
+        }
+        // A scope searches its own source only: the engine has nothing to add.
+        guard query.scope == nil,
+              let url = SearchSuggestions.requestURL(for: addressText, engine: searchEngine.current) else {
             animateSuggestions { suggestions = [] }
             return
         }
@@ -2211,6 +2514,7 @@ final class MiniBrowserModel {
             animateSuggestions {
                 if !suggestions.isEmpty { suggestions = [] }
                 if !historySuggestions.isEmpty { historySuggestions = [] }
+                if !entrySuggestions.isEmpty { entrySuggestions = [] }
             }
         }
     }

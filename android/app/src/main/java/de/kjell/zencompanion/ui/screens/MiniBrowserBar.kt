@@ -126,6 +126,7 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -169,6 +170,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.kjell.zencompanion.R
+import de.kjell.zencompanion.data.AddressKind
+import de.kjell.zencompanion.data.AddressScope
 import de.kjell.zencompanion.data.BrowserVisit
 import de.kjell.zencompanion.data.SitePermissionStore
 import de.kjell.zencompanion.data.SitePermissions
@@ -364,6 +367,9 @@ internal fun MiniBrowserBar(
     pinAvailable: Boolean = false,
     onPickSuggestion: (String) -> Unit,
     onPickVisit: (BrowserVisit) -> Unit,
+    onPickSpace: (AddressSuggestion) -> Unit,
+    /** Backspace on an empty field: the scope pill goes. */
+    onClearAddressScope: () -> Unit = {},
     onBack: () -> Unit,
     onForward: () -> Unit,
     onReload: () -> Unit,
@@ -671,6 +677,7 @@ internal fun MiniBrowserBar(
                 rows = state.suggestionRows,
                 motionMs = suggestionMs,
                 onSelectVisit = onPickVisit,
+                onSelectCommand = onPickSpace,
                 onSelect = onPickSuggestion,
                 onComplete = { text ->
                     onAddressTextChange(TextFieldValue(text, TextRange(text.length)))
@@ -760,6 +767,8 @@ internal fun MiniBrowserBar(
                             barColor = barColor,
                             isPrivate = isPrivate,
                             onTogglePrivate = onTogglePrivate,
+                            scope = state.addressScope,
+                            onClearScope = onClearAddressScope,
                         )
                     } else {
                         SwipeableNavBar(swipe = swipe, peeks = barFull, swipes = !minimized) {
@@ -2290,29 +2299,31 @@ private fun dockButtonColors() = IconButtonDefaults.filledTonalIconButtonColors(
  *
  * One list, keyed by each row's place: the model puts the pages from the
  * history first and appends the engine's phrases, and each keystroke only
- * rewrites the text in rows already on screen.
+ * rewrites the text in rows already on screen. The bar sits at the bottom, so
+ * the list is laid out bottom-up: the best match is the row right above it.
  */
 @Composable
 private fun SuggestionPanel(
     rows: List<AddressSuggestion>,
     motionMs: Int,
     onSelectVisit: (BrowserVisit) -> Unit,
+    onSelectCommand: (AddressSuggestion) -> Unit,
     onSelect: (String) -> Unit,
     onComplete: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // The list can outgrow the space over the keyboard, so it scrolls inside
-    // the sheet instead of pushing the bar off the screen. The sheet's own
-    // height follows the row count instead of jumping when an answer brings a
-    // longer list.
+    // the sheet, resting at the bar's end, instead of pushing the bar off the
+    // screen. The sheet's own height follows the row count instead of jumping
+    // when an answer brings a longer list.
     Column(
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize(animationSpec = tween(motionMs))
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(rememberScrollState(), reverseScrolling = true)
             .padding(top = 4.dp, bottom = 4.dp),
     ) {
-        rows.forEachIndexed { index, row ->
+        rows.withIndex().reversed().forEach { (index, row) ->
             // Keyed by place, not by text: a new letter rewrites the rows
             // where they stand instead of one list fading out and another in.
             // Only a row the list did not have before fades in.
@@ -2320,8 +2331,9 @@ private fun SuggestionPanel(
                 SuggestionRowFade(tween(motionMs)) {
                     SuggestionRow(
                         row = row,
-                        last = index == rows.lastIndex,
+                        last = index == 0,
                         onSelectVisit = onSelectVisit,
+                        onSelectCommand = onSelectCommand,
                         onSelect = onSelect,
                         onComplete = onComplete,
                     )
@@ -2351,6 +2363,7 @@ private fun SuggestionRow(
     row: AddressSuggestion,
     @Suppress("UNUSED_PARAMETER") last: Boolean,
     onSelectVisit: (BrowserVisit) -> Unit,
+    onSelectCommand: (AddressSuggestion) -> Unit,
     onSelect: (String) -> Unit,
     onComplete: (String) -> Unit,
 ) {
@@ -2358,7 +2371,16 @@ private fun SuggestionRow(
     ZenListItem(
         headline = row.text,
         singleLine = true,
-        onClick = { if (visit != null) onSelectVisit(visit) else onSelect(row.text) },
+        // Says where the row comes from; a search phrase and a plain history
+        // page are what the list always held, so they stay as they were.
+        supportingText = row.kind?.takeIf { it != AddressKind.HISTORY }?.label,
+        onClick = {
+            when {
+                row.command != null -> onSelectCommand(row)
+                visit != null -> onSelectVisit(visit)
+                else -> onSelect(row.text)
+            }
+        },
         leadingContent = {
             if (visit != null) {
                 Favicon(urlString = visit.url, size = 22.dp)
@@ -2366,15 +2388,20 @@ private fun SuggestionRow(
                 Icon(imageVector = Icons.Outlined.Search, contentDescription = null)
             }
         },
-        trailingContent = {
-            IconButton(
-                onClick = { onComplete(visit?.displayAddress ?: row.text) },
-                shapes = IconButtonDefaults.shapes(),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.ArrowOutward,
-                    contentDescription = stringResource(R.string.browser_complete_suggestion),
-                )
+        // A space has no address to put into the field.
+        trailingContent = if (row.command != null) {
+            null
+        } else {
+            {
+                IconButton(
+                    onClick = { onComplete(visit?.displayAddress ?: row.text) },
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ArrowOutward,
+                        contentDescription = stringResource(R.string.browser_complete_suggestion),
+                    )
+                }
             }
         },
     )
@@ -2393,6 +2420,9 @@ private fun ComposerBar(
     barColor: Color,
     isPrivate: Boolean?,
     onTogglePrivate: () -> Unit,
+    /** The scope the field recognized, worn before the text. */
+    scope: AddressScope? = null,
+    onClearScope: () -> Unit = {},
 ) {
     val zen = LocalZenColors.current
     // The composer is composed by the address state, so its field reports
@@ -2426,6 +2456,10 @@ private fun ComposerBar(
                 modifier = Modifier.size(18.dp),
             )
         }
+        if (scope != null) {
+            ScopePill(scope)
+            Spacer(Modifier.width(8.dp))
+        }
         BasicTextField(
             value = addressText,
             onValueChange = onAddressTextChange,
@@ -2447,6 +2481,11 @@ private fun ComposerBar(
                 // end of the edit closes the composer with the address still
                 // unopened. The press counts, never the release.
                 .onPreviewKeyEvent { event ->
+                    // Backspace in an empty field takes the pill off first.
+                    if (scope != null && addressText.text.isEmpty() && event.key == Key.Backspace) {
+                        if (event.type == KeyEventType.KeyDown) onClearScope()
+                        return@onPreviewKeyEvent true
+                    }
                     val submit = submitOnEnter(event.key, event.type == KeyEventType.KeyDown)
                     if (submit) onSubmitAddress(addressText.text)
                     submit
@@ -2501,6 +2540,23 @@ private fun ComposerBar(
             PrivateToggle(isPrivate = isPrivate, onToggle = onTogglePrivate)
         }
     }
+}
+
+/** The scope the field recognized, as a chip before the text: "Tabs" for `%` or `@tabs`. */
+@Composable
+private fun ScopePill(scope: AddressScope) {
+    val zen = LocalZenColors.current
+    Text(
+        text = scope.label,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = zen.ink,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(zen.ink.copy(alpha = 0.1f))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
 }
 
 /**

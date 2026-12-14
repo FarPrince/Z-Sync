@@ -14,6 +14,8 @@ struct MiniBrowserView: View {
     let pages: OpenPagesStore
     let space: ZenSpace
     let allSpaces: [ZenSpace]
+    /// A space picked from the address field: the app selects it.
+    let onSelectSpace: (Int) -> Void
     /// Whether a save here may write a normal tab. Comes from the synced
     /// browser's capability, like the share sheet.
     var allowsNormalTabs = false
@@ -153,11 +155,15 @@ struct MiniBrowserView: View {
         essentials: [SearchEssential] = [],
         onOpenSettings: (() -> Void)? = nil,
         startsInOverview: Bool = false,
+        onSelectSpace: @escaping (Int) -> Void = { _ in },
         onDismiss: @escaping () -> Void
     ) {
         self.pages = pages
         self.space = space
         self.allSpaces = allSpaces
+        self.onSelectSpace = onSelectSpace
+        // The address field lists these spaces and switches to them.
+        pages.addressSpaces = allSpaces
         self.allowsNormalTabs = allowsNormalTabs
         self.canSave = canSave
         self.essentials = essentials
@@ -540,6 +546,7 @@ struct MiniBrowserView: View {
                 onPickSuggestion: pickSuggestion,
                 onPickAddress: pickAddress,
                 onPickVisit: pickVisit,
+                onPickSpace: pickSpace,
                 onOpenPages: openOverview,
                 overviewShown: overviewControls,
                 canSendToDevice: canSendToDevice,
@@ -2103,6 +2110,15 @@ private extension MiniBrowserView {
     private func pickVisit(_ visit: BrowserVisit) {
         model.openVisit(visit)
         endAddressEditing(afterSubmit: true)
+    }
+
+    /// A space from the list: the field closes like for a page, then the
+    /// space opens.
+    private func pickSpace(_ row: AddressSuggestion) {
+        model.addressText = ""
+        endAddressEditing(afterSubmit: true)
+        if let index = row.command.flatMap(Int.init) { onSelectSpace(index) }
+        spacesDrawer?.open()
     }
 
     /// Ends the edit. The field lets go first; the composer and the short
