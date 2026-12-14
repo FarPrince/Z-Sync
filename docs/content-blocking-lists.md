@@ -1,6 +1,6 @@
 # Content-blocking lists
 
-The mini-browser's ad and tracker blocking is built from four EasyList-format
+The mini-browser's ad and tracker blocking is built from five EasyList-format
 filter lists. Request blocking uses the domain rules (`||domain^`, with the
 exceptions that undo them). "Hide ad spaces" additionally uses EasyList's plain
 `##` element-hiding selectors and `#@#` exceptions; procedural rules and
@@ -19,6 +19,7 @@ each one comes from and under which license.
 | EasyPrivacy | Trackers | Bundled, refreshed daily | GPL-3.0 or later, and CC BY-SA 3.0 or later |
 | Peter Lowe's list | Ads | Runtime-only, refreshed daily | McRae GPL |
 | HaGeZi Multi LIGHT (DNS) | Ads | Runtime-only, refreshed daily | GPL-3.0 |
+| AdGuard CNAME-cloaked ads | Ads | Runtime-only, refreshed daily | MIT |
 
 ## EasyList and EasyPrivacy
 
@@ -62,6 +63,24 @@ each one comes from and under which license.
   changed.
 - Attribution: HaGeZi's Multi LIGHT blocklist, © HaGeZi,
   <https://github.com/hagezi/dns-blocklists>.
+
+## AdGuard CNAME-cloaked ads
+
+- Source: <https://raw.githubusercontent.com/AdguardTeam/cname-trackers/master/data/combined_disguised_ads.txt>
+- Project: <https://github.com/AdguardTeam/cname-trackers>
+- License: [MIT](https://github.com/AdguardTeam/cname-trackers/blob/master/LICENSE).
+  Fetched at runtime only.
+- What it is: ad servers that sit on a site's own subdomain and answer through
+  a CNAME to an ad network, so a filter that only sees the host can't tell
+  them from the site. The list names those subdomains, and they are blocked
+  like any other listed domain. The app does not look up CNAME records itself.
+- Only the ad list is used (about 15,000 rules, 400 KB). AdGuard's list of
+  cloaked trackers has about 300,000 rules and is 10 MB, which is more than
+  WebKit accepts in one rule list and too much to download on a phone.
+- The raw file carries an ETag, so the daily check is a plain 304 while nothing
+  changed.
+- Attribution: AdGuard CNAME-cloaked trackers list, © AdGuard Software Ltd,
+  <https://github.com/AdguardTeam/cname-trackers>.
 
 ## What the app sends
 
