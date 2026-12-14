@@ -4,6 +4,14 @@
     <!-- Home screen and system label (launcher, app settings, permission dialogs). Short on purpose; the UI says app_name. -->
     <string name="launcher_label">Tara</string>
 
+    <!-- Home screen widget and launcher shortcuts (long-press the app icon). -->
+    <string name="widget_search_hint">Search or enter address</string>
+    <string name="widget_search_description">Search the web or open an address in a new tab.</string>
+    <string name="widget_new_private_tab">New Private Tab</string>
+    <string name="shortcut_new_tab">New Tab</string>
+    <string name="shortcut_new_private_tab">New Private Tab</string>
+    <string name="shortcut_spaces">Spaces</string>
+
     <string name="home_sign_in">Sign in with Mozilla account</string>
     <string name="signed_out_title">Your Zen spaces appear here</string>
     <string name="signed_out_sign_in">Sign in with Mozilla</string>
