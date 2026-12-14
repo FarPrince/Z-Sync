@@ -59,7 +59,6 @@ enum PreferenceKeys {
     static let requestDesktopSite = "request_desktop_site"
     /// A long press on a link previews the page.
     static let linkPreviews = "link_previews"
-    /// The overview's dock button opens the history instead of the archive.
     static let dockOpensHistory = "dock_opens_history"
     /// The language pages are translated into; empty is the phone's own.
     static let translationTargetLanguage = "translation_target_language"

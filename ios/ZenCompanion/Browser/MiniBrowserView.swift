@@ -40,7 +40,6 @@ struct MiniBrowserView: View {
     /// the browser that is on screen. Nothing stored yet, the migrated older
     /// switch decides (see `BrowserControlsMode.stored`).
     @AppStorage(PreferenceKeys.browserControlsMode) private var controlsMode = ""
-    /// The overview's dock button opens the history rather than the archive.
     /// Live, like the controls mode.
     @AppStorage(PreferenceKeys.dockOpensHistory) private var dockOpensHistory = false
 

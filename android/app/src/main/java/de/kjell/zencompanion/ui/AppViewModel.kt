@@ -223,7 +223,6 @@ data class PreferencesState(
     val requestDesktopSite: Boolean = false,
     /** Long-pressing a link shows a preview of the page. */
     val linkPreviews: Boolean = true,
-    /** The overview's dock button opens the history instead of the archive. */
     val dockOpensHistory: Boolean = false,
 )
 

@@ -294,8 +294,6 @@ final class SettingsModel {
         didSet { preferences.setBool(linkPreviews, PreferenceKeys.linkPreviews, scope: .standard) }
     }
 
-    /// The overview's dock button opens the history instead of the archive.
-    /// Off by default.
     var dockOpensHistory: Bool {
         didSet { preferences.setBool(dockOpensHistory, PreferenceKeys.dockOpensHistory, scope: .standard) }
     }

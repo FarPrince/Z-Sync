@@ -328,7 +328,6 @@ fun MiniBrowserScreen(
     onOpenSettings: (() -> Unit)? = null,
     /** The Zen archive, its content handed to the history sheet; nil signed out. */
     zenArchive: (@Composable (onOpenUrl: (String) -> Unit) -> Unit)? = null,
-    /** The overview's dock button opens the history rather than the archive. */
     dockOpensHistory: Boolean = false,
     /** When unused tabs are archived, shown and changed at the archive's top. */
     keptPageLifetime: KeptPageLifetime,
