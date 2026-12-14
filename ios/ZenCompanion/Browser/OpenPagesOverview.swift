@@ -300,6 +300,9 @@ struct OpenPagesOverview: View {
     /// The group being renamed, and the name as typed so far.
     @State private var renamingGroup: PageGroup?
     @State private var groupNameDraft = ""
+    /// The group whose pages the grid shows. Like Chrome, a closed group is
+    /// one tile; opening it lists its pages under its name.
+    @State private var openGroupID: String?
     /// The card in focus; between two whole numbers while the deck moves.
     @State private var focus: CGFloat
     /// Page ids, least recently used first, fixed when the deck comes up: like
@@ -587,6 +590,12 @@ struct OpenPagesOverview: View {
     private func grid(width: CGFloat) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
+                if let group = shownGroup {
+                    groupHeader(group)
+                        .padding(.horizontal, 20)
+                        .padding(.top, topInset + 68)
+                        .opacity(Double(reveal))
+                }
                 LazyVGrid(
                     columns: [
                         GridItem(.flexible(), spacing: 14),
@@ -595,16 +604,24 @@ struct OpenPagesOverview: View {
                     alignment: .center,
                     spacing: 20
                 ) {
-                    ForEach(visiblePages) { page in
-                        gridCard(page, screenWidth: width)
-                            .opacity(Double(reveal))
-                            .id(page.id)
+                    ForEach(gridEntries) { entry in
+                        switch entry {
+                        case .page(let page):
+                            gridCard(page, screenWidth: width)
+                                .opacity(Double(reveal))
+                                .id(page.id)
+                        case .tile(let group, let members):
+                            groupTile(group, members: members)
+                                .opacity(Double(reveal))
+                                .id(entry.id)
+                        }
                     }
                 }
                 .padding(.horizontal, 20)
                 // The gear floats in the top corner over this scroll view: the
-                // first row starts under it, not behind it.
-                .padding(.top, topInset + 68)
+                // first row starts under it, not behind it. An open group's
+                // header already stands there.
+                .padding(.top, shownGroup == nil ? topInset + 68 : 12)
                 // Room for the dock at the end of the scroll, with air under
                 // the last row's title.
                 .padding(.bottom, bottomClearance + 32)
@@ -614,10 +631,182 @@ struct OpenPagesOverview: View {
             // Like Safari's tab grid, it opens on the tab the reader came
             // from, even when that is not one of the first cells.
             .onAppear {
+                // It opens on the page in use, so that page's cell is there
+                // for the page to land in.
+                openGroupID = pages.active?.group?.id
                 guard let activeID = pages.activeID else { return }
                 proxy.scrollTo(activeID, anchor: .center)
             }
         }
+    }
+
+    /// What one cell of the grid holds.
+    private enum GridEntry: Identifiable {
+        case page(OpenPage)
+        /// A closed group: one tile for all its pages.
+        case tile(PageGroup, [OpenPage])
+
+        var id: String {
+            switch self {
+            case .page(let page): page.id
+            case .tile(let group, _): "group-\(group.id)"
+            }
+        }
+    }
+
+    /// The group the grid has open, while it still has pages.
+    private var shownGroup: PageGroup? {
+        guard let openGroupID else { return nil }
+        return visiblePages.first { $0.group?.id == openGroupID }?.group
+    }
+
+    /// Every page on its own and each group as one tile, or, with a group
+    /// open, only its pages.
+    private var gridEntries: [GridEntry] {
+        let pages = visiblePages
+        if let shownGroup {
+            return pages.filter { $0.group?.id == shownGroup.id }.map { .page($0) }
+        }
+        var seen = Set<String>()
+        return pages.compactMap { page -> GridEntry? in
+            guard let group = page.group else { return .page(page) }
+            guard seen.insert(group.id).inserted else { return nil }
+            return .tile(group, pages.filter { $0.group?.id == group.id })
+        }
+    }
+
+    /// An open group's name above its pages, with the way back to all pages.
+    private func groupHeader(_ group: PageGroup) -> some View {
+        HStack(spacing: 10) {
+            Button {
+                withAnimation(.spring(duration: 0.3, bounce: 0)) { openGroupID = nil }
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color.primary)
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel(Text("kept.group_back"))
+
+            Button {
+                groupNameDraft = group.name
+                renamingGroup = group
+            } label: {
+                GroupChip(group: group, large: true)
+            }
+            .buttonStyle(.plain)
+
+            Text(String(localized: "kept.group_count \(pages.pages(in: group.id).count)"))
+                .font(.system(size: 13))
+                .foregroundStyle(Color.secondary)
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// A closed group in the grid, as in Chrome: its first pages in a colored
+    /// tile, its name and size under it. A tap opens the group; a long press
+    /// renames it, saves it to Zen, dissolves it or closes its pages.
+    private func groupTile(_ group: PageGroup, members: [OpenPage]) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Self.gridCorner, style: .continuous)
+        let count = String(localized: "kept.group_count \(members.count)")
+        return VStack(alignment: .leading, spacing: 8) {
+            Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+                ForEach(0..<2, id: \.self) { row in
+                    GridRow {
+                        ForEach(0..<2, id: \.self) { column in
+                            let index = row * 2 + column
+                            if index < members.count {
+                                groupThumb(members[index])
+                            } else {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(group.color.opacity(0.12))
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(8)
+            .aspectRatio(Self.gridCardAspect, contentMode: .fit)
+            .background(group.color.opacity(0.18), in: shape)
+            .overlay { shape.strokeBorder(group.color, lineWidth: 2) }
+            .contentShape(shape)
+
+            HStack(spacing: 6) {
+                GroupChip(group: group)
+                Text(count)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 2)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            withAnimation(.spring(duration: 0.3, bounce: 0)) { openGroupID = group.id }
+        }
+        .contextMenu {
+            Button {
+                groupNameDraft = group.name
+                renamingGroup = group
+            } label: {
+                Label {
+                    Text("kept.group_rename")
+                } icon: {
+                    Image(systemName: "pencil")
+                }
+            }
+            if !spaces.isEmpty {
+                Menu {
+                    ForEach(spaces) { space in
+                        Button(space.name) { save(group, to: space) }
+                    }
+                } label: {
+                    Label {
+                        Text("kept.group_save")
+                    } icon: {
+                        Image(systemName: "folder.badge.plus")
+                    }
+                }
+            }
+            Button {
+                pages.ungroup(group.id)
+            } label: {
+                Label {
+                    Text("kept.group_ungroup")
+                } icon: {
+                    Image(systemName: "rectangle.stack.badge.minus")
+                }
+            }
+            Divider()
+            Button(role: .destructive) {
+                for page in members { close(page) }
+            } label: {
+                Label {
+                    Text("kept.group_close")
+                } icon: {
+                    Image(systemName: "xmark")
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(verbatim: "\(group.name), \(count)"))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHidden(spacesDrawer?.isOpen == true)
+    }
+
+    /// One of a tile's four pictures.
+    private func groupThumb(_ page: OpenPage) -> some View {
+        Group {
+            if page.model.isPrivate {
+                PrivatePageCover()
+            } else {
+                OpenPageShot(page: page, store: pages)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .task { await pages.loadShot(of: page) }
     }
 
     private func gridCard(_ page: OpenPage, screenWidth: CGFloat) -> some View {
@@ -1456,20 +1645,22 @@ private struct GroupChip: View {
     static let maxWidth: CGFloat = 80
 
     let group: PageGroup
+    /// The size an open group's header uses.
+    var large = false
 
     var body: some View {
         HStack(spacing: 5) {
             Circle()
                 .fill(group.color)
-                .frame(width: 8, height: 8)
+                .frame(width: large ? 10 : 8, height: large ? 10 : 8)
             Text(group.name)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: large ? 15 : 11, weight: large ? .semibold : .medium))
                 .foregroundStyle(Color.primary)
                 .lineLimit(1)
                 .frame(maxWidth: Self.maxWidth, alignment: .leading)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 2)
+        .padding(.horizontal, large ? 12 : 8)
+        .padding(.vertical, large ? 6 : 2)
         .background(group.color.opacity(0.2), in: Capsule())
     }
 }

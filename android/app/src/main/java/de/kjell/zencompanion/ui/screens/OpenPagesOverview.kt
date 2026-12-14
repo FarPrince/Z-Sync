@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -36,12 +37,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
@@ -94,6 +97,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.layout.onPlaced
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -947,10 +951,17 @@ private fun OpenPagesGrid(
     // Every page keeps its cell, the one the page floats over too: the page
     // lands in it, and the cells around it must not move up to fill it.
     val cells = openPages
+    // Like Chrome, a group is one tile in the grid; opening it shows its own
+    // pages under its name. It opens on the page in use, so that page's cell
+    // is there for the page to land in.
+    var openGroupId by remember { mutableStateOf(openPages.firstOrNull { it.id == activeId }?.group?.id) }
+    val shownGroup = openGroupId?.let { id -> cells.firstOrNull { it.group?.id == id }?.group }
+    BackHandler(enabled = shownGroup != null) { openGroupId = null }
+    val entries = remember(cells, shownGroup) { gridEntries(cells, shownGroup) }
     // The grid lands on the page in use: it can be taller than a screen, and
     // the card that matters must not wait below the fold when it comes up.
     val gridState = rememberLazyGridState()
-    val pageInUse = cells.indexOfFirst { it.id == activeId }
+    val pageInUse = entries.indexOfFirst { it.holds(activeId) }
     LaunchedEffect(Unit) {
         if (pageInUse >= 0) gridState.scrollToItem(pageInUse)
     }
@@ -1007,37 +1018,66 @@ private fun OpenPagesGrid(
                 horizontalArrangement = Arrangement.spacedBy(cellSpacing),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                items(cells, key = { it.id }) { page ->
-                    GridPageCard(
-                        // The cards after a closed one move up into its place.
-                        modifier = Modifier.animateItem(),
-                        page = page,
-                        pages = pages,
-                        // A card on its way to being the page is not the page.
-                        isCurrent = page.id == activeId && page.id != expandingCardId,
-                        alpha = reveal,
-                        // The page itself, or its growing card, stands in for
-                        // the picture while it is on its way.
-                        hidesPicture = page.id == hiddenCardId || page.id == expandingCardId,
-                        gridFrames = gridFrames,
-                        spaces = spaces,
-                        canPin = canPin,
-                        pinsIntoFolders = pinsIntoFolders,
-                        menuOpen = menuCardId == page.id,
-                        onMenuOpen = { menuCardId = page.id },
-                        onMenuDismiss = { menuCardId = null },
-                        onOpen = {
-                            menuCardId = null
-                            onOpen(page)
-                        },
-                        onPin = { destination -> onPin(page, destination) },
-                        onSaveGroup = onSaveGroup,
-                        onShare = { onShare(page) },
-                        onClose = {
-                            menuCardId = null
-                            pages.close(page.id)
-                        },
-                    )
+                items(
+                    entries,
+                    key = { it.key },
+                    span = { entry -> if (entry is GridEntry.Header) GridItemSpan(maxLineSpan) else GridItemSpan(1) },
+                ) { entry ->
+                    when (entry) {
+                        is GridEntry.Header -> GroupHeader(
+                            modifier = Modifier.animateItem(),
+                            group = entry.group,
+                            count = entries.size - 1,
+                            store = pages.store,
+                            onBack = { openGroupId = null },
+                        )
+                        is GridEntry.Tile -> GroupTile(
+                            modifier = Modifier.animateItem(),
+                            group = entry.group,
+                            members = entry.members,
+                            pages = pages,
+                            spaces = spaces,
+                            canSave = canPin,
+                            menuOpen = menuCardId == entry.key,
+                            onMenuOpen = { menuCardId = entry.key },
+                            onMenuDismiss = { menuCardId = null },
+                            onOpen = { openGroupId = entry.group.id },
+                            onSaveGroup = onSaveGroup,
+                        )
+                        is GridEntry.Single -> {
+                            val page = entry.page
+                            GridPageCard(
+                                // The cards after a closed one move up into its place.
+                                modifier = Modifier.animateItem(),
+                                page = page,
+                                pages = pages,
+                                // A card on its way to being the page is not the page.
+                                isCurrent = page.id == activeId && page.id != expandingCardId,
+                                alpha = reveal,
+                                // The page itself, or its growing card, stands in for
+                                // the picture while it is on its way.
+                                hidesPicture = page.id == hiddenCardId || page.id == expandingCardId,
+                                gridFrames = gridFrames,
+                                spaces = spaces,
+                                canPin = canPin,
+                                pinsIntoFolders = pinsIntoFolders,
+                                menuOpen = menuCardId == page.id,
+                                onMenuOpen = { menuCardId = page.id },
+                                onMenuDismiss = { menuCardId = null },
+                                onOpen = {
+                                    menuCardId = null
+                                    onOpen(page)
+                                },
+                                onPin = { destination -> onPin(page, destination) },
+                                onSaveGroup = onSaveGroup,
+                                onShare = { onShare(page) },
+                                onClose = {
+                                    menuCardId = null
+                                    pages.close(page.id)
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1063,6 +1103,301 @@ private fun OpenPagesGrid(
                 reveal = reveal,
                 bottomBandPx = bottomBandPx,
                 modifier = Modifier.align(Alignment.CenterEnd),
+            )
+        }
+    }
+}
+
+/** What one cell of the grid holds. */
+private sealed class GridEntry {
+    abstract val key: String
+
+    /** Whether the page in use is in this cell, for the grid to land on. */
+    abstract fun holds(pageId: String?): Boolean
+
+    class Single(val page: OpenPage) : GridEntry() {
+        override val key get() = page.id
+        override fun holds(pageId: String?) = page.id == pageId
+    }
+
+    /** A collapsed group: one tile for all its pages. */
+    class Tile(val group: PageGroup, val members: List<OpenPage>) : GridEntry() {
+        override val key get() = "group-${group.id}"
+        override fun holds(pageId: String?) = members.any { it.id == pageId }
+    }
+
+    /** The name of the group whose pages the grid shows. */
+    class Header(val group: PageGroup) : GridEntry() {
+        override val key get() = "header-${group.id}"
+        override fun holds(pageId: String?) = false
+    }
+}
+
+/**
+ * The grid's cells: every page on its own and each group as one tile, or,
+ * with a group open, its header and its pages.
+ */
+private fun gridEntries(pages: List<OpenPage>, open: PageGroup?): List<GridEntry> {
+    if (open != null) {
+        return listOf<GridEntry>(GridEntry.Header(open)) +
+            pages.filter { it.group?.id == open.id }.map { GridEntry.Single(it) }
+    }
+    val seen = HashSet<String>()
+    return pages.mapNotNull { page ->
+        val group = page.group ?: return@mapNotNull GridEntry.Single(page)
+        if (seen.add(group.id)) GridEntry.Tile(group, pages.filter { it.group?.id == group.id }) else null
+    }
+}
+
+/** An open group's name above its pages, with the way back to all pages. */
+@Composable
+private fun GroupHeader(
+    group: PageGroup,
+    count: Int,
+    store: OpenPagesStore,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val zen = LocalZenColors.current
+    var renaming by remember { mutableStateOf(false) }
+    if (renaming) {
+        RenameGroupDialog(
+            group = group,
+            onDismiss = { renaming = false },
+            onConfirm = {
+                renaming = false
+                store.renameGroup(group.id, it)
+            },
+        )
+    }
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onBack),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                contentDescription = stringResource(R.string.kept_group_back),
+                tint = zen.ink,
+            )
+        }
+        Spacer(Modifier.width(4.dp))
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(groupColor(group).copy(alpha = 0.2f))
+                .clickable { renaming = true }
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(groupColor(group)))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = group.name,
+                style = MaterialTheme.typography.titleSmall,
+                color = zen.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 200.dp),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = LocalContext.current.resources.getQuantityString(R.plurals.kept_group_count, count, count),
+            style = MaterialTheme.typography.labelMedium,
+            color = zen.ink.copy(alpha = 0.65f),
+        )
+    }
+}
+
+/** One of a tile's four pictures. */
+@Composable
+private fun GroupThumb(page: OpenPage, pages: BrowserPages, modifier: Modifier = Modifier) {
+    val surface = MaterialTheme.colorScheme.surface
+    val session = remember(page.id) { pages.session(page.id) }
+    LaunchedEffect(page.id) { session?.let(pages::loadShot) }
+    Box(modifier.clip(RoundedCornerShape(8.dp))) {
+        if (page.isPrivate) {
+            Box(Modifier.fillMaxSize().background(PrivatePageDark))
+        } else {
+            OpenPageShot(page = page, session = session, surface = surface, contentScale = ContentScale.Crop)
+        }
+    }
+}
+
+/**
+ * A closed group in the grid, as in Chrome: its first pages in a colored
+ * tile, its name and size under it. A tap opens the group; a long press
+ * renames it, saves it to Zen, dissolves it or closes its pages.
+ */
+@Composable
+private fun GroupTile(
+    group: PageGroup,
+    members: List<OpenPage>,
+    pages: BrowserPages,
+    spaces: List<ZenSpaces.ZenSpace>,
+    canSave: Boolean,
+    menuOpen: Boolean,
+    onMenuOpen: () -> Unit,
+    onMenuDismiss: () -> Unit,
+    onOpen: () -> Unit,
+    onSaveGroup: (PageGroup, ZenSpaces.ZenSpace) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val zen = LocalZenColors.current
+    val color = groupColor(group)
+    val shape = RoundedCornerShape(GridCardCorner)
+    var choosingSpace by remember(menuOpen) { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    if (renaming) {
+        RenameGroupDialog(
+            group = group,
+            onDismiss = { renaming = false },
+            onConfirm = {
+                renaming = false
+                pages.store.renameGroup(group.id, it)
+            },
+        )
+    }
+    val count = members.size
+    val countText = LocalContext.current.resources.getQuantityString(R.plurals.kept_group_count, count, count)
+    Column(modifier = modifier) {
+        Box {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(0.75f)
+                    .clip(shape)
+                    .background(color.copy(alpha = 0.18f))
+                    .border(2.dp, color, shape)
+                    .combinedClickable(onClick = onOpen, onLongClick = onMenuOpen)
+                    .padding(8.dp)
+                    .semantics { contentDescription = "${group.name}, $countText" },
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val shown = members.take(4)
+                for (row in 0..1) {
+                    Row(
+                        Modifier.fillMaxWidth().weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        for (column in 0..1) {
+                            val page = shown.getOrNull(row * 2 + column)
+                            if (page != null) {
+                                GroupThumb(page, pages, Modifier.weight(1f).fillMaxHeight())
+                            } else {
+                                Box(
+                                    Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(color.copy(alpha = 0.12f)),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            ZenMenu(expanded = menuOpen, onDismissRequest = onMenuDismiss) {
+                if (choosingSpace) {
+                    ZenMenuGroup(index = 0, count = 1) {
+                        spaces.forEachIndexed { index, space ->
+                            ZenMenuItem(
+                                text = { Text(space.name) },
+                                onClick = {
+                                    onMenuDismiss()
+                                    onSaveGroup(group, space)
+                                },
+                                index = index,
+                                count = spaces.size,
+                            )
+                        }
+                    }
+                    return@ZenMenu
+                }
+                val rows = if (canSave && spaces.isNotEmpty()) 3 else 2
+                ZenMenuGroup(index = 0, count = 2) {
+                    ZenMenuItem(
+                        text = { Text(stringResource(R.string.kept_group_rename)) },
+                        onClick = {
+                            onMenuDismiss()
+                            renaming = true
+                        },
+                        index = 0,
+                        count = rows,
+                        leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
+                    )
+                    if (rows == 3) {
+                        ZenMenuItem(
+                            text = { Text(stringResource(R.string.kept_group_save)) },
+                            onClick = { choosingSpace = true },
+                            index = 1,
+                            count = rows,
+                            leadingIcon = { Icon(Icons.Outlined.Folder, contentDescription = null) },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                    contentDescription = null,
+                                )
+                            },
+                        )
+                    }
+                    ZenMenuItem(
+                        text = { Text(stringResource(R.string.kept_group_ungroup)) },
+                        onClick = {
+                            onMenuDismiss()
+                            pages.store.ungroup(group.id)
+                        },
+                        index = rows - 1,
+                        count = rows,
+                        leadingIcon = { Icon(Icons.Outlined.LinkOff, contentDescription = null) },
+                    )
+                }
+                ZenMenuGroupGap()
+                ZenMenuGroup(index = 1, count = 2) {
+                    ZenMenuItem(
+                        text = {
+                            Text(
+                                stringResource(R.string.kept_group_close),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        onClick = {
+                            onMenuDismiss()
+                            members.forEach { pages.close(it.id) }
+                        },
+                        index = 0,
+                        count = 1,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        colors = zenMenuItemColors(
+                            textColor = MaterialTheme.colorScheme.error,
+                            iconColor = MaterialTheme.colorScheme.error,
+                        ),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GroupChip(group)
+            Spacer(Modifier.size(6.dp))
+            Text(
+                text = countText,
+                style = MaterialTheme.typography.labelMedium,
+                color = zen.ink.copy(alpha = 0.65f),
+                maxLines = 1,
             )
         }
     }
@@ -1683,7 +2018,6 @@ private fun OpenPageShot(
     }
 }
 
-/** Long press. Pin to space offers each space and, for a pin, its folders. */
 /** The colors a group can wear, in the order new groups take them. */
 private val GroupColors = listOf(
     Color(0xFF4F8EF7),

@@ -4590,6 +4590,48 @@
         }
       }
     },
+    "kept.group_back": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to all pages"
+          }
+        }
+      }
+    },
+    "kept.group_close": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close group"
+          }
+        }
+      }
+    },
+    "kept.group_count %lld": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld page"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld pages"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "kept.group_add": {
       "localizations": {
         "en": {
