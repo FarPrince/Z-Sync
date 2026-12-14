@@ -209,9 +209,7 @@ data class PreferencesState(
     val peekSpaceTabs: Boolean = false,
     /** How long an open page stays once it was last used. */
     val keptPageLifetime: KeptPageLifetime = KeptPageLifetime.MONTH,
-    /** A closed tab is written down in the archive to be reopened. */
     val saveClosedTabs: Boolean = true,
-    /** A page stays in the tab view after it is pinned to a space. */
     val keepPinnedTabs: Boolean = false,
     /** Darken pages through Dark Reader. */
     val forceDark: Boolean = false,
