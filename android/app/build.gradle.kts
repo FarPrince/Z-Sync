@@ -52,6 +52,16 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
+        // Side-by-side test build: release optimizations (R8, resource
+        // shrinking) under its own application id and label, signed with the
+        // debug key, so it installs next to the Play Store app.
+        create("staging") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
