@@ -104,6 +104,33 @@
 	</array>
 	<key>UIFileSharingEnabled</key>
 	<true/>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>magnifyingglass</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>New Tab</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>de.kjell.zencompanion.action.new-tab</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>eyeglasses</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>New Private Tab</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>de.kjell.zencompanion.action.new-private-tab</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>rectangle.stack</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Spaces</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>de.kjell.zencompanion.action.spaces</string>
+		</dict>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

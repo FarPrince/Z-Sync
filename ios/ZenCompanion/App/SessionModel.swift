@@ -16,6 +16,9 @@ final class SessionModel {
     /// signed in or out, so the link opens even without an account. If that
     /// never happens in this launch, the app being left ends it with the model.
     var pendingOpenURL: URL?
+    /// What a widget button or quick action asked for, taken once by the home
+    /// screen like `pendingOpenURL`.
+    var pendingLauncherAction: LauncherAction?
 
     private var demoTapCount = 0
     private var lastDemoTap = Date.distantPast
@@ -104,6 +107,10 @@ final class SessionModel {
     /// (`zsync://` too). Nothing else about the
     /// event is read.
     func openLinkFromAnotherApp(_ url: URL) {
+        if let action = BrowserInput.launcherAction(url) {
+            openLauncherAction(action)
+            return
+        }
         guard let address = BrowserInput.incomingWebAddress(url) else { return }
         // iOS hands back what this app just sent out once Tara Browser holds the
         // browser role. Consuming the record here keeps that arrival from
@@ -111,6 +118,15 @@ final class SessionModel {
         // never handed out again from this path.
         _ = ExternalBrowser.consumeOwnHandOff(address)
         pendingOpenURL = address
+    }
+
+    /// A widget button or a quick action: the home screen opens it once.
+    func openLauncherAction(_ action: LauncherAction) {
+        pendingLauncherAction = action
+    }
+
+    func consumePendingLauncherAction() {
+        pendingLauncherAction = nil
     }
 
     /// The spaces screen opened the pending link: it happens exactly once.

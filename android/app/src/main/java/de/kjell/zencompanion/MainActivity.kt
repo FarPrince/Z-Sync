@@ -101,6 +101,7 @@ import de.kjell.zencompanion.data.BookmarksSource
 import de.kjell.zencompanion.data.BrowserControlsMode
 import de.kjell.zencompanion.data.ContentBlocking
 import de.kjell.zencompanion.data.LaunchDestination
+import de.kjell.zencompanion.widget.LauncherAction
 import de.kjell.zencompanion.data.reachable
 import de.kjell.zencompanion.data.OnboardingOpening
 import de.kjell.zencompanion.data.OnboardingStore
@@ -183,6 +184,10 @@ class MainActivity : FragmentActivity() {
         val launchedFromHistory = intent != null &&
             (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
         if (launchedFromHistory) return
+        LauncherAction.fromIntentAction(intent?.action)?.let {
+            appViewModel.openLauncherAction(it)
+            return
+        }
         val address = incomingWebLink(intent?.action, intent?.scheme, intent?.dataString) ?: return
         appViewModel.openLinkFromAnotherApp(address)
     }
@@ -328,13 +333,14 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
     // able to change where the app launches.
     val openPages by pages.store.pages.collectAsState()
     val incomingLink by viewModel.incomingLink.collectAsState()
+    val launcherAction by viewModel.launcherAction.collectAsState()
     // "Open app to" is where the app already is on the first frame, instead of
     // coming in after the start: the spaces open, or the page is showing. A
     // link from another app is the page this launch is for, so it keeps the
     // usual way in. A launch into the onboarding opens nothing until it is
     // done, so no keyboard comes up over it.
     val launchedIntoOnboarding = remember { showOnboarding }
-    val launchDeferred = incomingLink != null || showSettings || launchedIntoOnboarding
+    val launchDeferred = incomingLink != null || launcherAction != null || showSettings || launchedIntoOnboarding
     val launchDestination = remember { preferences.launchDestination }
     // A new tab with the field focused.
     val launchIntoSearch = !launchDeferred &&
@@ -538,7 +544,7 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
         launchesAfterOnboarding = false
         // Leave the settings or activity sheet where the user left it. A link
         // from another app is the tab this launch is for.
-        if (incomingLink == null && !showSettings) {
+        if (incomingLink == null && launcherAction == null && !showSettings) {
             when (destination) {
                 // A new tab with the address field focused and the keyboard
                 // up: the browser opened it on its first frame. Only when it
@@ -573,6 +579,24 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
         // A sheet would cover the page; openPage closes it too.
         showSettings = false
         openBrowser(url, null, fromAnotherApp = true)
+    }
+
+    // A home screen widget or launcher shortcut: the tab or the spaces it names,
+    // on top of whatever was open. Consumed first, like a link.
+    LaunchedEffect(launcherAction, showOnboarding) {
+        val action = launcherAction ?: return@LaunchedEffect
+        if (showOnboarding) return@LaunchedEffect
+        viewModel.consumeLauncherAction()
+        showSettings = false
+        when (action) {
+            LauncherAction.NEW_TAB -> openBrowser(null, null)
+            LauncherAction.NEW_PRIVATE_TAB -> {
+                openBrowser(null, null)
+                pages.active?.let { pages.setPrivate(it, true) }
+            }
+            // Spaces need an account; signed out the app is already on its home.
+            LauncherAction.SPACES -> if (signedIn) drawer.open()
+        }
     }
 
     // The archive in the history sheet belongs to the account, but the sheet

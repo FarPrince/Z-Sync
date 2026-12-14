@@ -370,6 +370,23 @@ final class SessionModelTests: XCTestCase {
         XCTAssertNil(model.pendingOpenURL)
     }
 
+    func testWidgetLinkIsAnActionAndNotAPage() {
+        let model = SessionModel(
+            accounts: FakeAccountSession(),
+            spaces: FakeSessionSpaces(),
+            preferences: FakePreferences(),
+            haptics: FakeSessionHaptics()
+        )
+
+        model.openLinkFromAnotherApp(URL(string: "tara://new-private-tab")!)
+
+        XCTAssertEqual(model.pendingLauncherAction, .newPrivateTab)
+        XCTAssertNil(model.pendingOpenURL)
+
+        model.consumePendingLauncherAction()
+        XCTAssertNil(model.pendingLauncherAction)
+    }
+
     func testIncomingWebLinkStaysReadyThroughSignIn() {
         let model = SessionModel(
             accounts: FakeAccountSession(),
