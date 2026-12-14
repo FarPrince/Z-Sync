@@ -160,6 +160,14 @@ struct AddressSuggestionRowLabel: View {
                 .foregroundStyle(ink)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            // Says where the row comes from; a phrase and a plain history page
+            // are what the list always held, so they stay as they were.
+            if let kind = row.kind, kind != .history {
+                Text(verbatim: kind.label)
+                    .zenFont(12, design: .rounded)
+                    .foregroundStyle(ink.opacity(0.45))
+                    .lineLimit(1)
+            }
             // The arrow's slot.
             Color.clear.frame(width: 44)
         }
