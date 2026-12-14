@@ -2,7 +2,9 @@ package de.kjell.zencompanion
 
 import de.kjell.zencompanion.data.CLOSED_PAGE_MAX_AGE_MS
 import de.kjell.zencompanion.data.ClosedPageReason
+import de.kjell.zencompanion.data.ClosedPage
 import de.kjell.zencompanion.data.ClosedPages
+import de.kjell.zencompanion.data.closedPagesBefore
 import de.kjell.zencompanion.data.MAX_CLOSED_PAGES
 import java.io.File
 import java.nio.file.Files
@@ -213,5 +215,13 @@ class ClosedPagesTests {
 
     private companion object {
         const val DAY = 24L * 60 * 60 * 1_000
+    }
+
+    @Test
+    fun onlyThePagesClosedBeforeThePointStay() {
+        fun page(id: String, closedAt: Long) =
+            ClosedPage(id, "https://$id.example", null, closedAt, ClosedPageReason.MANUAL)
+        val pages = listOf(page("c", 3_000L), page("b", 2_000L), page("a", 1_000L))
+        assertEquals(listOf("a"), closedPagesBefore(pages, 2_000L).map { it.id })
     }
 }
