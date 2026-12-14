@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Layers
@@ -140,6 +141,7 @@ fun SettingsSheet(
     onSetLaunchDestination: (LaunchDestination) -> Unit,
     onSetSpacesFullScreen: (Boolean) -> Unit,
     onSetPeekSpaceTabs: (Boolean) -> Unit,
+    onSetSyncHistory: (Boolean) -> Unit,
     onSetKeptPageLifetime: (KeptPageLifetime) -> Unit,
     onSetForceDark: (Boolean) -> Unit,
     onSetForceDarkSchedule: (ForceDarkSchedule) -> Unit,
@@ -330,6 +332,7 @@ fun SettingsSheet(
                         onOpenEssentials = { page = SettingsPage.ZEN_ESSENTIALS },
                         onSetSpacesFullScreen = onSetSpacesFullScreen,
                         onSetPeekSpaceTabs = onSetPeekSpaceTabs,
+                        onSetSyncHistory = onSetSyncHistory,
                         onSetEssentialsColumns = onSetEssentialsColumns,
                         onSetOpenSpaceLinksExternally = onSetOpenSpaceLinksExternally,
                     )
@@ -593,6 +596,7 @@ private fun SettingsZenSyncBody(
     onOpenEssentials: () -> Unit,
     onSetSpacesFullScreen: (Boolean) -> Unit,
     onSetPeekSpaceTabs: (Boolean) -> Unit,
+    onSetSyncHistory: (Boolean) -> Unit,
     onSetEssentialsColumns: (EssentialsColumns) -> Unit,
     onSetOpenSpaceLinksExternally: (Boolean) -> Unit,
 ) {
@@ -661,6 +665,13 @@ private fun SettingsZenSyncBody(
                     icon = Icons.Outlined.BookmarkBorder,
                     checked = preferences.bookmarksZenEnabled,
                     onCheckedChange = { onSetBookmarkSourceEnabled(BookmarksSource.ZEN, it) },
+                )
+                ZenSwitchListItem(
+                    headline = stringResource(R.string.settings_sync_history),
+                    supportingText = stringResource(R.string.settings_sync_history_subtitle),
+                    icon = Icons.Outlined.History,
+                    checked = preferences.syncHistory,
+                    onCheckedChange = onSetSyncHistory,
                 )
                 SettingsNavRow(
                     title = stringResource(R.string.essentials_title),

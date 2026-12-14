@@ -2107,6 +2107,7 @@ final class MiniBrowserModel {
               address != lastRecordedVisit else { return }
         lastRecordedVisit = address
         history.record(currentURL, title: pageTitle)
+        HistorySyncService.shared.requestSync()
     }
 
     /// The preview became a page: its visit counts from now on.

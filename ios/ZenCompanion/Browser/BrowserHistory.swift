@@ -9,6 +9,8 @@ struct BrowserVisit: Codable, Equatable, Identifiable {
     var title: String
     var lastVisited: Date
     var visits: Int
+    /// The id of this page's record in Zen's history, once it has been read or written there.
+    var guid: String?
 
     var id: String { url }
 
@@ -26,16 +28,17 @@ struct BrowserVisit: Codable, Equatable, Identifiable {
     }
 }
 
-/// The pages opened in the browser, on this phone only: it never enters Zen's
-/// data and stays out of device backups. It is the phone's, not the account's,
-/// so signing out keeps it; entries go one at a time, from the history list.
+/// The pages opened in the browser, on this phone: it stays out of device
+/// backups and enters Zen's data only while "Sync history" is on (see
+/// `HistorySyncService`). It is the phone's, not the account's, so signing out
+/// keeps it; entries go one at a time, from the history list.
 ///
 /// Android port: `BrowserHistory` in `data/BrowserHistory.kt`.
 @MainActor
 @Observable
 final class BrowserHistoryStore {
     static let shared = BrowserHistoryStore()
-    static let maxEntries = 5_000
+    nonisolated static let maxEntries = 5_000
 
     /// Newest first.
     private(set) var visits: [BrowserVisit]
@@ -93,7 +96,13 @@ final class BrowserHistoryStore {
             guard let address = address(of: URL(string: visit.url)) else { continue }
             guard let at = cleaned.firstIndex(where: { $0.url == address }) else {
                 cleaned.append(
-                    BrowserVisit(url: address, title: visit.title, lastVisited: visit.lastVisited, visits: visit.visits)
+                    BrowserVisit(
+                        url: address,
+                        title: visit.title,
+                        lastVisited: visit.lastVisited,
+                        visits: visit.visits,
+                        guid: visit.guid
+                    )
                 )
                 continue
             }
@@ -106,7 +115,8 @@ final class BrowserHistoryStore {
                 url: address,
                 title: newer.title.isEmpty ? older.title : newer.title,
                 lastVisited: newer.lastVisited,
-                visits: kept.visits + visit.visits
+                visits: kept.visits + visit.visits,
+                guid: kept.guid ?? visit.guid
             )
         }
         return cleaned == visits ? nil : cleaned
@@ -118,6 +128,7 @@ final class BrowserHistoryStore {
         if let index = visits.firstIndex(where: { $0.url == address }) {
             let earlier = visits.remove(at: index)
             visit.visits = earlier.visits + 1
+            visit.guid = earlier.guid
             if title.isEmpty { visit.title = earlier.title }
         }
         visits.insert(visit, at: 0)
@@ -133,6 +144,81 @@ final class BrowserHistoryStore {
               visits[index].title != title else { return }
         visits[index].title = title
         scheduleSave()
+    }
+
+    /// The desktop's history, read by a sync, folded into the list.
+    func mergeSynced(_ entries: [ZenHistory.Entry], deleted: Set<String>) {
+        visits = Self.withSyncedHistory(visits, entries: entries, deleted: deleted)
+        scheduleSave()
+    }
+
+    /// The record ids a sync wrote pages under, by address, so the next sync names the same records.
+    func assignGuids(_ guids: [String: String]) {
+        guard !guids.isEmpty else { return }
+        for index in visits.indices {
+            if let guid = guids[visits[index].url] { visits[index].guid = guid }
+        }
+        scheduleSave()
+    }
+
+    /// The ids belong to an account that is gone; a later account gets new ones.
+    func forgetGuids() {
+        guard visits.contains(where: { $0.guid != nil }) else { return }
+        for index in visits.indices { visits[index].guid = nil }
+        scheduleSave()
+    }
+
+    /// `visits` with the desktop's history folded in (SPEC §7.7, a list the apps
+    /// keep for themselves): a page the desktop knows is updated, one it does not
+    /// know is added, and a page whose record the desktop deleted goes. Counts take
+    /// the larger of the two, so reading the same record twice never adds a visit.
+    /// Newest first, the oldest over the limit gone.
+    nonisolated static func withSyncedHistory(
+        _ visits: [BrowserVisit],
+        entries: [ZenHistory.Entry],
+        deleted: Set<String>,
+        limit: Int = maxEntries
+    ) -> [BrowserVisit] {
+        var order: [String] = []
+        var byAddress: [String: BrowserVisit] = [:]
+        for visit in visits where !(visit.guid.map(deleted.contains) ?? false) {
+            if byAddress[visit.url] == nil { order.append(visit.url) }
+            byAddress[visit.url] = visit
+        }
+        for entry in entries {
+            guard let milliseconds = entry.lastVisitedMs,
+                  let address = address(of: URL(string: entry.url)) else { continue }
+            let last = Date(timeIntervalSince1970: TimeInterval(milliseconds) / 1000)
+            guard var local = byAddress[address] else {
+                order.append(address)
+                byAddress[address] = BrowserVisit(
+                    url: address,
+                    title: entry.title,
+                    lastVisited: last,
+                    visits: max(entry.visitCount, 1),
+                    guid: entry.id
+                )
+                continue
+            }
+            if last > local.lastVisited, !entry.title.isEmpty {
+                local.title = entry.title
+            } else if local.title.isEmpty {
+                local.title = entry.title
+            }
+            local.lastVisited = max(local.lastVisited, last)
+            local.visits = max(local.visits, entry.visitCount)
+            local.guid = local.guid ?? entry.id
+            byAddress[address] = local
+        }
+        let merged = order.enumerated().compactMap { index, address in
+            byAddress[address].map { (index: index, visit: $0) }
+        }
+        return merged
+            .sorted { a, b in
+                a.visit.lastVisited != b.visit.lastVisited ? a.visit.lastVisited > b.visit.lastVisited : a.index < b.index
+            }
+            .prefix(limit)
+            .map { $0.visit }
     }
 
     func remove(_ visit: BrowserVisit) {
@@ -242,5 +328,180 @@ final class BrowserHistoryStore {
     nonisolated static var defaultFileURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("browser-history.json")
+    }
+}
+
+/// The "Sync history" option and the point up to which pages were already
+/// written. Off until chosen; turning it on shares the pages opened from then
+/// on, never the history already on the phone.
+enum HistorySyncSettings {
+    static func isOn(_ preferences: PreferencesStoring) -> Bool {
+        preferences.bool(PreferenceKeys.syncHistory, scope: .standard)
+    }
+
+    static func setOn(_ on: Bool, _ preferences: PreferencesStoring, now: Date = Date()) {
+        let wasOn = isOn(preferences)
+        preferences.setBool(on, PreferenceKeys.syncHistory, scope: .standard)
+        if on, !wasOn { setUploadedThrough(milliseconds(now), preferences) }
+    }
+
+    /// The newest page (ms) the last sync had already written; later pages are still to go.
+    static func uploadedThrough(_ preferences: PreferencesStoring) -> Int64 {
+        preferences.string(PreferenceKeys.historyUploadedThrough, scope: .standard).flatMap { Int64($0) } ?? 0
+    }
+
+    static func setUploadedThrough(_ milliseconds: Int64, _ preferences: PreferencesStoring) {
+        preferences.setString(String(milliseconds), PreferenceKeys.historyUploadedThrough, scope: .standard)
+    }
+
+    static func milliseconds(_ date: Date) -> Int64 {
+        Int64((date.timeIntervalSince1970 * 1000).rounded())
+    }
+}
+
+/// Reads the desktop's browsing history into the phone's list and, while
+/// "Sync history" is on, writes the pages opened here to the Firefox Sync
+/// `history` collection (SPEC §7.7). Nothing leaves the phone with the option
+/// off, and turning it on shares only the pages opened from then on.
+///
+/// Android port: `HistorySyncService` in `sync/HistorySyncService.kt`.
+@MainActor
+final class HistorySyncService {
+    static let shared = HistorySyncService()
+
+    /// A sync that follows another one sooner than this is skipped, unless it is forced.
+    private static let minimumInterval: TimeInterval = 5 * 60
+
+    private let history: BrowserHistoryStore
+    private let preferences: PreferencesStoring
+    private var lastRun: Date?
+    private var running = false
+
+    init(history: BrowserHistoryStore = .shared, preferences: PreferencesStoring = AppServices.preferences) {
+        self.history = history
+        self.preferences = preferences
+    }
+
+    /// Whether the option is on and a real account is signed in.
+    private var isActive: Bool {
+        guard HistorySyncSettings.isOn(preferences), let account = AccountStore.load() else { return false }
+        return !account.isDemo
+    }
+
+    /// Starts a sync in the background when the option is on and one is due.
+    /// Cheap to call from anywhere: a closed option, a missing account and a
+    /// recent sync all return at once.
+    func requestSync(force: Bool = false) {
+        guard isActive, !running else { return }
+        if !force, let lastRun, Date().timeIntervalSince(lastRun) < Self.minimumInterval { return }
+        running = true
+        lastRun = Date()
+        Task {
+            defer { running = false }
+            // The next sync tries again; the list on the phone is untouched.
+            try? await AccountStore.withClient { client in try await self.sync(client: client) }
+        }
+    }
+
+    /// One sync: the desktop's newest records come in, the pages opened since the last one go out.
+    func sync(client: SyncClient) async throws {
+        let records = try await client.getRecentRecords(collection: ZenHistory.collection, limit: ZenHistory.readLimit)
+        var cleartexts: [[String: Any]] = []
+        for record in records {
+            guard let id = record["id"] as? String, !id.isEmpty,
+                  var cleartext = try? await client.decryptRecord(collection: ZenHistory.collection, record: record)
+            else { continue }
+            // The record id also rides on the envelope; the cleartext may leave it out.
+            if cleartext["id"] as? String == nil { cleartext["id"] = id }
+            cleartexts.append(cleartext)
+        }
+        var entries: [ZenHistory.Entry] = []
+        var deleted = Set<String>()
+        for cleartext in cleartexts {
+            switch ZenHistory.decode(cleartext) {
+            case .page(let entry): entries.append(entry)
+            case .tombstone(let id): deleted.insert(id)
+            case .dropped: break
+            }
+        }
+        // A sign-out or a switch-off while the read ran: nothing of it is kept.
+        guard isActive else { return }
+        history.mergeSynced(entries, deleted: deleted)
+        let meta = try await client.metaGlobalPayload()
+        guard ZenHistory.isWritable(metaGlobal: meta) else { return }
+        try await upload(client: client, entries: entries, remote: cleartexts)
+    }
+
+    private func upload(client: SyncClient, entries: [ZenHistory.Entry], remote: [[String: Any]]) async throws {
+        let through = HistorySyncSettings.uploadedThrough(preferences)
+        let candidates = history.visits.filter { HistorySyncSettings.milliseconds($0.lastVisited) > through }
+        guard !candidates.isEmpty else { return }
+        // A page the desktop read from this phone, or visited later itself, is already there.
+        var remoteLast: [String: Int64] = [:]
+        for entry in entries { remoteLast[entry.id] = entry.lastVisitedMs ?? 0 }
+        let pending = candidates
+            .filter { visit in
+                guard let guid = visit.guid else { return true }
+                return (remoteLast[guid] ?? -1) < HistorySyncSettings.milliseconds(visit.lastVisited)
+            }
+            .map {
+                ZenHistory.LocalPage(
+                    url: $0.url,
+                    title: $0.title,
+                    lastVisitedMs: HistorySyncSettings.milliseconds($0.lastVisited),
+                    guid: $0.guid
+                )
+            }
+        let plan = ZenHistory.uploadPlan(
+            local: pending,
+            watermarkMs: through,
+            remote: remote,
+            newID: BookmarksSyncService.randomBookmarkID
+        )
+        var everythingApplied = true
+        var written: [String: String] = [:]
+        for start in stride(from: 0, to: plan.count, by: ZenHistory.maxRecordsPerPost) {
+            let chunk = Array(plan[start..<min(start + ZenHistory.maxRecordsPerPost, plan.count)])
+            let records = chunk.map { SyncWriteRecord(id: $0["id"] as? String ?? "", cleartext: $0) }
+            let applied: Set<String>
+            switch try await client.postRecords(collection: ZenHistory.collection, records: records, ifUnmodifiedSince: nil) {
+            case .applied: applied = Set(records.map(\.id))
+            case .partialFailure(let succeeded, _): applied = Set(succeeded)
+            case .preconditionFailed: applied = []
+            }
+            if applied.count != records.count { everythingApplied = false }
+            for record in chunk {
+                if let id = record["id"] as? String, applied.contains(id), let url = record["histUri"] as? String {
+                    written[url] = id
+                }
+            }
+        }
+        guard isActive else { return }
+        // A retry names the records that did land by the same ids.
+        history.assignGuids(written)
+        if everythingApplied, let newest = candidates.map({ HistorySyncSettings.milliseconds($0.lastVisited) }).max() {
+            HistorySyncSettings.setUploadedThrough(newest, preferences)
+        }
+    }
+
+    /// A page deleted on the phone: the record it was written under is tombstoned, best effort.
+    func forget(guid: String?) {
+        guard let guid, isActive else { return }
+        Task {
+            // The page stays in the desktop's history; the phone's list is already clean.
+            try? await AccountStore.withClient { (client: SyncClient) async throws -> Void in
+                let meta = try await client.metaGlobalPayload()
+                guard ZenHistory.isWritable(metaGlobal: meta) else { return }
+                try await client.putTombstone(collection: ZenHistory.collection, id: guid)
+            }
+        }
+    }
+
+    /// The account is gone: its record ids go, and pages opened while signed out are never shared.
+    func accountEnded() {
+        if HistorySyncSettings.isOn(preferences) {
+            HistorySyncSettings.setUploadedThrough(HistorySyncSettings.milliseconds(Date()), preferences)
+        }
+        history.forgetGuids()
     }
 }

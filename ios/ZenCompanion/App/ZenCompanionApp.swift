@@ -28,6 +28,10 @@ struct ZenCompanionApp: App {
                 Color.clear
             } else {
                 HomeView()
+                    // Launch and every return to the foreground: the desktop's latest pages come in.
+                    .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                        HistorySyncService.shared.requestSync()
+                    }
                     .task {
                         // Loads the switches and lists, and starts the weekly download.
                         ContentBlocker.shared.start()

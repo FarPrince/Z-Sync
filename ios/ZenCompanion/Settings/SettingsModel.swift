@@ -162,6 +162,16 @@ final class SettingsModel {
     /// A tab tapped inside a space floats as a preview card over the spaces
     /// instead of opening in the browser. Off by default; read by the spaces
     /// screen.
+    /// The pages opened in the browser are shared with Zen's history. Off until
+    /// chosen; switching it on brings the desktop's history in at once.
+    var syncHistory: Bool {
+        didSet {
+            guard syncHistory != oldValue else { return }
+            HistorySyncSettings.setOn(syncHistory, preferences)
+            if syncHistory { HistorySyncService.shared.requestSync(force: true) }
+        }
+    }
+
     var peekSpaceTabs: Bool {
         didSet { preferences.setBool(peekSpaceTabs, PreferenceKeys.peekSpaceTabs, scope: .standard) }
     }
@@ -340,6 +350,7 @@ final class SettingsModel {
         self.bookmarksCustomEnabled = Self.loadBookmarkSwitch(.local, preferences)
         self.bookmarksZenEnabled = Self.loadBookmarkSwitch(.zen, preferences)
         self.peekSpaceTabs = preferences.bool(PreferenceKeys.peekSpaceTabs, scope: .standard)
+        self.syncHistory = HistorySyncSettings.isOn(preferences)
         self.launchDestination = LaunchDestination.stored(in: preferences)
         self.askBeforeOpeningApps = preferences.bool(PreferenceKeys.askBeforeOpeningApps, scope: .standard)
         self.keptPageLifetime = KeptPageLifetime.stored(in: preferences)

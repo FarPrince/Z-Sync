@@ -46,6 +46,8 @@ internal object FixtureLoader {
         "wire-folder-live-object",
         "wire-folder-live-shapes",
         "wire-folder-missing-folderid",
+        "wire-history-decode-table",
+        "wire-history-upload-plan",
         "wire-ignored-records",
         "wire-layout-basic",
         "wire-layout-essentials-dup-url",

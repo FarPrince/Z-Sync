@@ -1,0 +1,311 @@
+{
+  "contract": 1,
+  "id": "wire-history-decode-table",
+  "purpose": "One cleartext history record per case: tombstones, dropped records, non-web addresses, and how visit dates in microseconds become the last visit in milliseconds.",
+  "cases": [
+    {
+      "id": "entry-ok",
+      "input": {
+        "id": "h-ok",
+        "histUri": "https://example.com/a",
+        "title": "A",
+        "visits": [
+          {
+            "date": 1700000000000000,
+            "type": 1
+          },
+          {
+            "date": 1700000100000000,
+            "type": 2
+          }
+        ]
+      },
+      "expect": {
+        "decodesAs": "entry",
+        "id": "h-ok",
+        "url": "https://example.com/a",
+        "title": "A",
+        "lastVisitedMs": 1700000100000,
+        "visitCount": 2
+      }
+    },
+    {
+      "id": "tombstone",
+      "input": {
+        "id": "h-del",
+        "deleted": true
+      },
+      "expect": {
+        "decodesAs": "tombstone",
+        "id": "h-del"
+      }
+    },
+    {
+      "id": "tombstone-wins",
+      "input": {
+        "id": "h-del2",
+        "deleted": true,
+        "histUri": "https://example.com/a",
+        "title": "A",
+        "visits": [
+          {
+            "date": 1700000000000000,
+            "type": 1
+          }
+        ]
+      },
+      "expect": {
+        "decodesAs": "tombstone",
+        "id": "h-del2"
+      }
+    },
+    {
+      "id": "deleted-string",
+      "input": {
+        "id": "h-str",
+        "deleted": "true",
+        "histUri": "https://example.com/a",
+        "title": "A",
+        "visits": [
+          {
+            "date": 1700000000000000,
+            "type": 1
+          }
+        ]
+      },
+      "expect": {
+        "decodesAs": "entry",
+        "id": "h-str",
+        "url": "https://example.com/a",
+        "title": "A",
+        "lastVisitedMs": 1700000000000,
+        "visitCount": 1
+      }
+    },
+    {
+      "id": "missing-id",
+      "input": {
+        "histUri": "https://example.com/a",
+        "title": "A",
+        "visits": []
+      },
+      "expect": {
+        "decodesAs": "dropped",
+        "reason": "missingId"
+      }
+    },
+    {
+      "id": "empty-id",
+      "input": {
+        "id": "",
+        "histUri": "https://example.com/a",
+        "title": "A",
+        "visits": []
+      },
+      "expect": {
+        "decodesAs": "dropped",
+        "reason": "missingId"
+      }
+    },
+    {
+      "id": "missing-histUri",
+      "input": {
+        "id": "h-nouri",
+        "title": "A",
+        "visits": []
+      },
+      "expect": {
+        "decodesAs": "dropped",
+        "reason": "notWebPage"
+      }
+    },
+    {
+      "id": "place-uri",
+      "input": {
+        "id": "h-place",
+        "histUri": "place:sort=8&maxResults=10",
+        "title": "Recent",
+        "visits": []
+      },
+      "expect": {
+        "decodesAs": "dropped",
+        "reason": "notWebPage"
+      }
+    },
+    {
+      "id": "file-uri",
+      "input": {
+        "id": "h-file",
+        "histUri": "file:///etc/hosts",
+        "title": "hosts",
+        "visits": []
+      },
+      "expect": {
+        "decodesAs": "dropped",
+        "reason": "notWebPage"
+      }
+    },
+    {
+      "id": "uppercase-scheme",
+      "input": {
+        "id": "h-up",
+        "histUri": "HTTPS://Example.com/Up",
+        "title": "Up",
+        "visits": [
+          {
+            "date": 1700000000000000,
+            "type": 1
+          }
+        ]
+      },
+      "expect": {
+        "decodesAs": "entry",
+        "id": "h-up",
+        "url": "HTTPS://Example.com/Up",
+        "title": "Up",
+        "lastVisitedMs": 1700000000000,
+        "visitCount": 1
+      }
+    },
+    {
+      "id": "title-absent",
+      "input": {
+        "id": "h-nt",
+        "histUri": "https://example.com/a",
+        "visits": [
+          {
+            "date": 1700000000000000,
+            "type": 1
+          }
+        ]
+      },
+      "expect": {
+        "decodesAs": "entry",
+        "id": "h-nt",
+        "url": "https://example.com/a",
+        "title": "",
+        "lastVisitedMs": 1700000000000,
+        "visitCount": 1
+      }
+    },
+    {
+      "id": "title-not-string",
+      "input": {
+        "id": "h-ns",
+        "histUri": "https://example.com/a",
+        "title": 7,
+        "visits": []
+      },
+      "expect": {
+        "decodesAs": "entry",
+        "id": "h-ns",
+        "url": "https://example.com/a",
+        "title": "",
+        "lastVisitedMs": null,
+        "visitCount": 0
+      }
+    },
+    {
+      "id": "visits-absent",
+      "input": {
+        "id": "h-nv",
+        "histUri": "https://example.com/a",
+        "title": "A"
+      },
+      "expect": {
+        "decodesAs": "entry",
+        "id": "h-nv",
+        "url": "https://example.com/a",
+        "title": "A",
+        "lastVisitedMs": null,
+        "visitCount": 0
+      }
+    },
+    {
+      "id": "date-string",
+      "input": {
+        "id": "h-ds",
+        "histUri": "https://example.com/a",
+        "title": "A",
+        "visits": [
+          {
+            "date": "1700000000500000",
+            "type": 1
+          }
+        ]
+      },
+      "expect": {
+        "decodesAs": "entry",
+        "id": "h-ds",
+        "url": "https://example.com/a",
+        "title": "A",
+        "lastVisitedMs": 1700000000500,
+        "visitCount": 1
+      }
+    },
+    {
+      "id": "date-fractional",
+      "input": {
+        "id": "h-df",
+        "histUri": "https://example.com/a",
+        "title": "A",
+        "visits": [
+          {
+            "date": 1700000000123456.8,
+            "type": 1
+          }
+        ]
+      },
+      "expect": {
+        "decodesAs": "entry",
+        "id": "h-df",
+        "url": "https://example.com/a",
+        "title": "A",
+        "lastVisitedMs": 1700000000123,
+        "visitCount": 1
+      }
+    },
+    {
+      "id": "date-invalid",
+      "input": {
+        "id": "h-di",
+        "histUri": "https://example.com/a",
+        "title": "A",
+        "visits": [
+          {
+            "date": "soon",
+            "type": 1
+          },
+          {
+            "date": null,
+            "type": 1
+          },
+          {
+            "date": true,
+            "type": 1
+          },
+          {
+            "date": 0,
+            "type": 1
+          },
+          {
+            "date": -5,
+            "type": 1
+          },
+          {
+            "type": 1
+          },
+          "x"
+        ]
+      },
+      "expect": {
+        "decodesAs": "entry",
+        "id": "h-di",
+        "url": "https://example.com/a",
+        "title": "A",
+        "lastVisitedMs": null,
+        "visitCount": 0
+      }
+    }
+  ]
+}
