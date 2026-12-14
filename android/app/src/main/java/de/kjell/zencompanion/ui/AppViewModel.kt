@@ -241,6 +241,8 @@ data class PreferencesState(
     val requestDesktopSite: Boolean = false,
     /** Long-pressing a link shows a preview of the page. */
     val linkPreviews: Boolean = true,
+    /** The overview's dock button opens the history instead of the archive. */
+    val dockOpensHistory: Boolean = false,
 )
 
 /**
@@ -269,6 +271,7 @@ interface PreferencesRepository {
     fun setPageZoom(zoom: Int)
     fun setRequestDesktopSite(enabled: Boolean)
     fun setLinkPreviews(enabled: Boolean)
+    fun setDockOpensHistory(enabled: Boolean)
     fun syncSetupHintDismissed(): Boolean
     fun setSyncSetupHintDismissed(dismissed: Boolean)
     fun didRequestReview(): Boolean
@@ -303,6 +306,7 @@ internal class AndroidPreferencesRepository(private val context: Context) : Pref
         pageZoom = BrowserSettings.getPageZoom(context),
         requestDesktopSite = BrowserSettings.getRequestDesktopSite(context),
         linkPreviews = BrowserSettings.getLinkPreviews(context),
+        dockOpensHistory = BrowserSettings.getDockOpensHistory(context),
     )
 
     override fun setSearchEngine(engine: SearchEngine) = SearchEngines.set(context, engine)
@@ -360,6 +364,9 @@ internal class AndroidPreferencesRepository(private val context: Context) : Pref
 
     override fun setLinkPreviews(enabled: Boolean) =
         BrowserSettings.setLinkPreviews(context, enabled)
+
+    override fun setDockOpensHistory(enabled: Boolean) =
+        BrowserSettings.setDockOpensHistory(context, enabled)
 
     override fun syncSetupHintDismissed(): Boolean =
         onboardingPrefs().getBoolean(KEY_DISMISSED_SYNC_SETUP, false)
@@ -1150,6 +1157,11 @@ class AppViewModel(
     fun setLinkPreviews(enabled: Boolean) {
         preferencesRepository.setLinkPreviews(enabled)
         _preferences.value = _preferences.value.copy(linkPreviews = enabled)
+    }
+
+    fun setDockOpensHistory(enabled: Boolean) {
+        preferencesRepository.setDockOpensHistory(enabled)
+        _preferences.value = _preferences.value.copy(dockOpensHistory = enabled)
     }
 
     /**

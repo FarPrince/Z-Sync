@@ -65,6 +65,8 @@ enum PreferenceKeys {
     static let linkPreviews = "link_previews"
     /// A closed tab is written down in the archive to be reopened.
     static let saveClosedTabs = "save_closed_tabs"
+    /// The overview's dock button opens the history instead of the archive.
+    static let dockOpensHistory = "dock_opens_history"
     /// The language pages are translated into; empty is the phone's own.
     static let translationTargetLanguage = "translation_target_language"
     /// Pages are translated as they load, without a tap.

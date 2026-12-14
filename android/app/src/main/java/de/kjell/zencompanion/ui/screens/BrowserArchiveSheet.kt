@@ -46,6 +46,8 @@ internal fun BrowserArchiveSheet(
     /** The Zen archive's content; kept for when the archive returns to this sheet. */
     zenArchive: (@Composable (onOpenUrl: (String) -> Unit) -> Unit)? = null,
     onOpenUrl: (String) -> Unit,
+    /** Opens on the history, the closed tabs one Back away. */
+    startsOnHistory: Boolean = false,
     /** A page from "Closed Tabs", reopened as a page of its own. */
     onOpenClosed: (ClosedPage) -> Unit,
     /** When unused tabs are archived: the archive's top row, as in Settings. */
@@ -54,7 +56,9 @@ internal fun BrowserArchiveSheet(
     onClose: () -> Unit,
 ) {
     val zen = LocalZenColors.current
-    var view by rememberSaveable { mutableIntStateOf(CLOSED_VIEW) }
+    var view by rememberSaveable {
+        mutableIntStateOf(if (startsOnHistory) HISTORY_VIEW else CLOSED_VIEW)
+    }
     val showsHistory = view == HISTORY_VIEW
 
     // The sheet's own fill is the grouped ground: its shape stays the sheet's

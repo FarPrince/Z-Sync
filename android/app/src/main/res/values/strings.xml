@@ -172,6 +172,8 @@
     <string name="settings_request_desktop_site_subtitle">Loads the desktop version of a site when it has one.</string>
     <string name="settings_link_previews">Link previews</string>
     <string name="settings_link_previews_subtitle">Long-press a link to preview the page.</string>
+    <string name="settings_dock_opens_history">Open history from the dock</string>
+    <string name="settings_dock_opens_history_subtitle">The dock button in the tab overview opens your history instead of the archive.</string>
     <string name="settings_archive_inactive">Archive inactive tabs</string>
     <string name="settings_save_closed_tabs">Save closed tabs</string>
     <string name="settings_save_closed_tabs_subtitle">Keep closed tabs in the archive to reopen them.</string>

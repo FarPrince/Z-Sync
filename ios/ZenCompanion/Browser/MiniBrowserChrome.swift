@@ -219,6 +219,8 @@ struct MiniBrowserChrome<NavBar: View>: View {
     var onNewPage: () -> Void = {}
     /// Opens the browser's own history from the overview.
     var onOpenHistory: () -> Void = {}
+    /// The dock button opens the history, so it wears the history glyph.
+    var opensHistory = false
     /// Opens the list of downloads from the page menu.
     var onOpenDownloads: () -> Void = {}
     var onCloseAll: () -> Void = {}
@@ -720,14 +722,14 @@ struct MiniBrowserChrome<NavBar: View>: View {
             .accessibilityLabel(Text("browser.page_count \(count)"))
         } overview: {
             Button(action: onOpenHistory) {
-                Image(systemName: "archivebox")
+                Image(systemName: opensHistory ? "clock.arrow.circlepath" : "archivebox")
                     .font(.system(size: glyphSize, weight: .semibold))
                     .foregroundStyle(ink)
                     .frame(width: controlSide, height: controlSide)
                     .contentShape(Capsule())
             }
             .buttonStyle(GlassPressStyle())
-            .accessibilityLabel(Text("archive.title"))
+            .accessibilityLabel(Text(opensHistory ? "archive.history" : "archive.title"))
         }
         .floatingGlassCapsule()
     }

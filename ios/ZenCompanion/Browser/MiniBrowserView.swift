@@ -40,6 +40,9 @@ struct MiniBrowserView: View {
     /// the browser that is on screen. Nothing stored yet, the migrated older
     /// switch decides (see `BrowserControlsMode.stored`).
     @AppStorage(PreferenceKeys.browserControlsMode) private var controlsMode = ""
+    /// The overview's dock button opens the history rather than the archive.
+    /// Live, like the controls mode.
+    @AppStorage(PreferenceKeys.dockOpensHistory) private var dockOpensHistory = false
 
     private var minimalMode: Bool {
         (BrowserControlsMode(rawValue: controlsMode)
@@ -546,6 +549,7 @@ struct MiniBrowserView: View {
                 onSendToDevice: presentSendToDevice,
                 onNewPage: { overviewControls ? openNewPage() : openNewPageFromBar() },
                 onOpenHistory: openHistory,
+                opensHistory: dockOpensHistory,
                 onOpenDownloads: openDownloads,
                 onCloseAll: { confirmCloseAll = true },
                 onToggleMenu: toggleMenu,
@@ -910,6 +914,7 @@ struct MiniBrowserView: View {
                 allSpaces: allSpaces,
                 scheme: scheme,
                 canSave: canSave,
+                startsOnHistory: dockOpensHistory,
                 onOpen: openVisit,
                 onOpenClosed: openClosedPage,
                 onOpenURL: openArchiveURL
@@ -2548,6 +2553,7 @@ private struct BrowserArchivePresenter: ViewModifier {
     var allSpaces: [ZenSpace]
     var scheme: ColorScheme
     var canSave: Bool
+    var startsOnHistory: Bool
     var onOpen: (BrowserVisit) -> Void
     var onOpenClosed: (ClosedPage) -> Void
     var onOpenURL: (URL) -> Void
@@ -2558,6 +2564,7 @@ private struct BrowserArchivePresenter: ViewModifier {
                 allSpaces: allSpaces,
                 scheme: scheme,
                 canSave: canSave,
+                startsOnHistory: startsOnHistory,
                 onOpen: onOpen,
                 onOpenClosed: onOpenClosed,
                 onOpenURL: { url, _ in onOpenURL(url) }

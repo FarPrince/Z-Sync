@@ -329,6 +329,8 @@ fun MiniBrowserScreen(
     onOpenSettings: (() -> Unit)? = null,
     /** The Zen archive, its content handed to the history sheet; nil signed out. */
     zenArchive: (@Composable (onOpenUrl: (String) -> Unit) -> Unit)? = null,
+    /** The overview's dock button opens the history rather than the archive. */
+    dockOpensHistory: Boolean = false,
     /** When unused tabs are archived, shown and changed at the archive's top. */
     keptPageLifetime: KeptPageLifetime,
     onSetKeptPageLifetime: (KeptPageLifetime) -> Unit,
@@ -1262,6 +1264,7 @@ fun MiniBrowserScreen(
                     .align(Alignment.BottomCenter)
                     .zIndex(3f)
                     .graphicsLayer { alpha = dockAlpha },
+                opensHistory = dockOpensHistory,
                 onOpenHistory = { historyVisible = true },
                 onNewPage = ::openNewPage,
                 onPlusLongPress = { if (openPages.isNotEmpty()) plusMenuOpen = true },
@@ -1344,6 +1347,7 @@ fun MiniBrowserScreen(
         BrowserArchiveSheet(
             signedIn = signedIn,
             zenArchive = zenArchive,
+            startsOnHistory = dockOpensHistory,
             onOpenUrl = { url ->
                 historyVisible = false
                 openPageAddress(url)

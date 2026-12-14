@@ -1028,6 +1028,15 @@ private struct TabsSettingsPage: View {
                         isOn: $model.saveClosedTabs
                     )
                     .groupedCard(scheme)
+
+                    SettingsToggleRow(
+                        title: "settings.dock_opens_history",
+                        systemImage: "clock.arrow.circlepath",
+                        scheme: scheme,
+                        subtitle: "settings.dock_opens_history.subtitle",
+                        isOn: $model.dockOpensHistory
+                    )
+                    .groupedCard(scheme)
                 }
             }
 
