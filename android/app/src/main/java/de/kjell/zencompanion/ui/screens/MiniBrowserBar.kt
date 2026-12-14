@@ -367,7 +367,6 @@ internal fun MiniBrowserBar(
     pinAvailable: Boolean = false,
     onPickSuggestion: (String) -> Unit,
     onPickVisit: (BrowserVisit) -> Unit,
-    /** A space row of the list, picked. */
     onPickSpace: (AddressSuggestion) -> Unit,
     /** Backspace on an empty field: the scope pill goes. */
     onClearAddressScope: () -> Unit = {},

@@ -594,7 +594,6 @@ enum AddressScope: CaseIterable {
         }
     }
 
-    /// What the pill in the field says.
     var label: String {
         switch self {
         case .bookmarks: "Bookmarks"
