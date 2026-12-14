@@ -122,6 +122,61 @@ class ConflictSafeSyncTests {
     }
 
     @Test
+    fun addFolderPostsFolderPinnedTabsAndRewrittenSpace() {
+        val server = ConflictServer(keys, syncKeys)
+        server.seedSpace("space-1", children = listOf("existing-1"))
+
+        val folderId = runBlocking {
+            SpacesSyncService.addFolder(
+                client(server),
+                name = "Trip",
+                pages = listOf(
+                    SpacesSyncService.FolderPage("https://a.example/", "A"),
+                    SpacesSyncService.FolderPage("https://b.example/", "B"),
+                ),
+                spaceId = "space-1",
+            )
+        }
+
+        val post = server.requests.single { it.method == "POST" }
+        val batch = server.batch(post)
+        val tabIds = server.children(batch, folderId)
+        assertEquals(2, tabIds.size)
+        assertEquals(listOf(folderId) + tabIds + "space-1", batch.map { it.getString("id") })
+        val folderData = batch.first { it.getString("id") == folderId }.getJSONObject("data")
+        assertEquals("folder", batch.first { it.getString("id") == folderId }.getString("kind"))
+        assertEquals(folderId, folderData.getString("folderId"))
+        assertEquals("Trip", folderData.getString("name"))
+        assertEquals("space-1", folderData.getString("workspaceUuid"))
+        // The folder joins the space; its tabs belong to the folder alone.
+        assertEquals(listOf("existing-1", folderId), server.children(batch, "space-1"))
+        for ((index, tabId) in tabIds.withIndex()) {
+            val tabData = batch.first { it.getString("id") == tabId }.getJSONObject("data")
+            assertEquals(folderId, tabData.getString("folderId"))
+            assertEquals("space-1", tabData.getString("workspaceUuid"))
+            assertTrue(tabData.getBoolean("pinned"))
+            assertEquals(if (index == 0) "https://a.example/" else "https://b.example/", tabData.getString("url"))
+        }
+    }
+
+    @Test
+    fun addFolderRefusesWhenSpaceIsNotOnTheServer() {
+        val server = ConflictServer(keys, syncKeys)
+
+        assertThrows<SyncError.TargetMissing> {
+            runBlocking {
+                SpacesSyncService.addFolder(
+                    client(server),
+                    name = "Trip",
+                    pages = listOf(SpacesSyncService.FolderPage("https://a.example/", "A")),
+                    spaceId = "space-1",
+                )
+            }
+        }
+        assertTrue(server.requests.none { it.method == "POST" })
+    }
+
+    @Test
     fun addTabFallsBackToRootForFolderInAnotherSpace() {
         val server = ConflictServer(keys, syncKeys)
         server.seedSpace("space-1", children = emptyList())

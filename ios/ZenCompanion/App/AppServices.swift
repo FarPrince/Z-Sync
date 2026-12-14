@@ -59,6 +59,10 @@ enum PreferenceKeys {
     static let requestDesktopSite = "request_desktop_site"
     /// A long press on a link previews the page.
     static let linkPreviews = "link_previews"
+    /// A page stays in the tab view after it is pinned to a space.
+    static let keepPinnedTabs = "keep_pinned_tabs"
+    /// A closed tab goes to the archive.
+    static let saveClosedTabs = "save_closed_tabs"
     /// The language pages are translated into; empty is the phone's own.
     static let translationTargetLanguage = "translation_target_language"
     /// Pages are translated as they load, without a tap.
@@ -167,6 +171,14 @@ protocol PinWriting {
         folderId: String?,
         kind: SaveKind
     ) async throws -> AddTabOutcome
+
+    /// Saves a group of pages as one new folder, pinned, in a space.
+    @discardableResult
+    func addFolder(
+        name: String,
+        pages: [SpacesSyncService.FolderPage],
+        to spaceId: String
+    ) async throws -> String
 }
 
 struct LivePinWriter: PinWriting {
@@ -187,6 +199,15 @@ struct LivePinWriter: PinWriting {
             folderId: folderId,
             kind: kind
         )
+    }
+
+    @discardableResult
+    func addFolder(
+        name: String,
+        pages: [SpacesSyncService.FolderPage],
+        to spaceId: String
+    ) async throws -> String {
+        try await SpacesSyncService.addFolder(name: name, pages: pages, to: spaceId)
     }
 }
 

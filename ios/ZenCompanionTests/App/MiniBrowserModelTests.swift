@@ -1676,6 +1676,15 @@ private final class FakePinWriter: PinWriting {
         if let error { throw error }
         return result
     }
+
+    @discardableResult
+    func addFolder(
+        name: String,
+        pages: [ZenCompanion.SpacesSyncService.FolderPage],
+        to spaceId: String
+    ) async throws -> String {
+        "folder-id"
+    }
 }
 
 @MainActor

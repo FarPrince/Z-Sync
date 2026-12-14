@@ -297,6 +297,16 @@ struct OpenPagesOverview: View {
     /// A pull into the spaces is under way (see `DrawerDragCancellation`).
     @GestureState private var pullingDrawer = false
     @State private var pinError: String?
+    /// The group being renamed, and the name as typed so far.
+    @State private var renamingGroup: PageGroup?
+    @State private var groupNameDraft = ""
+    /// The group whose pages the grid shows. Like Chrome, a closed group is
+    /// one tile; opening it lists its pages under its name.
+    @State private var openGroupID: String?
+    /// The cell a dragged page is over, and each cell's width, which tells
+    /// the middle of a cell (a group) from its sides (before or after).
+    @State private var dropTargetKey: String?
+    @State private var cellWidths: [String: CGFloat] = [:]
     /// The card in focus; between two whole numbers while the deck moves.
     @State private var focus: CGFloat
     /// Page ids, least recently used first, fixed when the deck comes up: like
@@ -465,6 +475,17 @@ struct OpenPagesOverview: View {
             let last = CGFloat(max(0, visiblePages.count - 1))
             if focus > last { focus = last }
         }
+        .alert(Text("kept.group_rename_title"), isPresented: Binding(
+            get: { renamingGroup != nil },
+            set: { if !$0 { renamingGroup = nil } }
+        )) {
+            TextField("kept.group_name", text: $groupNameDraft)
+            Button("tabs.rename") {
+                if let renamingGroup { pages.renameGroup(renamingGroup.id, to: groupNameDraft) }
+                renamingGroup = nil
+            }
+            Button("common.cancel", role: .cancel) { renamingGroup = nil }
+        }
         .alert(
             Text("browser.pin_failed"),
             isPresented: Binding(get: { pinError != nil }, set: { if !$0 { pinError = nil } })
@@ -573,6 +594,12 @@ struct OpenPagesOverview: View {
     private func grid(width: CGFloat) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
+                if let group = shownGroup {
+                    groupHeader(group)
+                        .padding(.horizontal, 20)
+                        .padding(.top, topInset + 68)
+                        .opacity(Double(reveal))
+                }
                 LazyVGrid(
                     columns: [
                         GridItem(.flexible(), spacing: 14),
@@ -581,16 +608,24 @@ struct OpenPagesOverview: View {
                     alignment: .center,
                     spacing: 20
                 ) {
-                    ForEach(visiblePages) { page in
-                        gridCard(page, screenWidth: width)
-                            .opacity(Double(reveal))
-                            .id(page.id)
+                    ForEach(gridEntries) { entry in
+                        switch entry {
+                        case .page(let page):
+                            gridCard(page, screenWidth: width)
+                                .opacity(Double(reveal))
+                                .id(page.id)
+                        case .tile(let group, let members):
+                            groupTile(group, members: members)
+                                .opacity(Double(reveal))
+                                .id(entry.id)
+                        }
                     }
                 }
                 .padding(.horizontal, 20)
                 // The gear floats in the top corner over this scroll view: the
-                // first row starts under it, not behind it.
-                .padding(.top, topInset + 68)
+                // first row starts under it, not behind it. An open group's
+                // header already stands there.
+                .padding(.top, shownGroup == nil ? topInset + 68 : 12)
                 // Room for the dock at the end of the scroll, with air under
                 // the last row's title.
                 .padding(.bottom, bottomClearance + 32)
@@ -600,10 +635,251 @@ struct OpenPagesOverview: View {
             // Like Safari's tab grid, it opens on the tab the reader came
             // from, even when that is not one of the first cells.
             .onAppear {
+                // It opens on the page in use, so that page's cell is there
+                // for the page to land in.
+                openGroupID = pages.active?.group?.id
                 guard let activeID = pages.activeID else { return }
                 proxy.scrollTo(activeID, anchor: .center)
             }
         }
+    }
+
+    private enum GridEntry: Identifiable {
+        case page(OpenPage)
+        /// A closed group: one tile for all its pages.
+        case tile(PageGroup, [OpenPage])
+
+        var id: String {
+            switch self {
+            case .page(let page): page.id
+            case .tile(let group, _): "group-\(group.id)"
+            }
+        }
+    }
+
+    /// The group the grid has open, while it still has pages.
+    private var shownGroup: PageGroup? {
+        guard let openGroupID else { return nil }
+        return visiblePages.first { $0.group?.id == openGroupID }?.group
+    }
+
+    /// Every page on its own and each group as one tile, or, with a group
+    /// open, only its pages.
+    private var gridEntries: [GridEntry] {
+        // In the order the reader keeps the pages in, each group together,
+        // not by recency like the deck.
+        let pages = OpenPagesStore.clustered(self.pages.pages.filter { $0.id != excludedCardID })
+        if let shownGroup {
+            return pages.filter { $0.group?.id == shownGroup.id }.map { .page($0) }
+        }
+        var seen = Set<String>()
+        return pages.compactMap { page -> GridEntry? in
+            guard let group = page.group else { return .page(page) }
+            guard seen.insert(group.id).inserted else { return nil }
+            return .tile(group, pages.filter { $0.group?.id == group.id })
+        }
+    }
+
+    /// An open group's name above its pages, with the way back to all pages.
+    private func groupHeader(_ group: PageGroup) -> some View {
+        HStack(spacing: 10) {
+            Button {
+                withAnimation(.spring(duration: 0.3, bounce: 0)) { openGroupID = nil }
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color.primary)
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel(Text("kept.group_back"))
+
+            Button {
+                groupNameDraft = group.name
+                renamingGroup = group
+            } label: {
+                GroupChip(group: group, large: true)
+            }
+            .buttonStyle(.plain)
+
+            Text(String(localized: "kept.group_count \(pages.pages(in: group.id).count)"))
+                .font(.system(size: 13))
+                .foregroundStyle(Color.secondary)
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// A closed group in the grid, as in Chrome: its first pages in a colored
+    /// tile, its name and size under it. A tap opens the group; a long press
+    /// renames it, saves it to Zen, dissolves it or closes its pages.
+    private func groupTile(_ group: PageGroup, members: [OpenPage]) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Self.gridCorner, style: .continuous)
+        let count = String(localized: "kept.group_count \(members.count)")
+        return VStack(alignment: .leading, spacing: 8) {
+            Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+                ForEach(0..<2, id: \.self) { row in
+                    GridRow {
+                        ForEach(0..<2, id: \.self) { column in
+                            let index = row * 2 + column
+                            if index < members.count {
+                                groupThumb(members[index])
+                            } else {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(group.color.opacity(0.12))
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(8)
+            .aspectRatio(Self.gridCardAspect, contentMode: .fit)
+            .background(group.color.opacity(0.18), in: shape)
+            .overlay { shape.strokeBorder(group.color, lineWidth: 2) }
+            .contentShape(shape)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cellWidths["group-\(group.id)"] = $0 }
+            .overlay { dropHint(for: "group-\(group.id)") }
+            .dropDestination(for: String.self) { ids, location in
+                dropPage(ids, onGroup: group, members: members, at: location)
+            } isTargeted: { setDropTarget("group-\(group.id)", $0) }
+
+            HStack(spacing: 6) {
+                GroupChip(group: group)
+                Text(count)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 2)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            withAnimation(.spring(duration: 0.3, bounce: 0)) { openGroupID = group.id }
+        }
+        .contextMenu {
+            Button {
+                groupNameDraft = group.name
+                renamingGroup = group
+            } label: {
+                Label {
+                    Text("kept.group_rename")
+                } icon: {
+                    Image(systemName: "pencil")
+                }
+            }
+            if !spaces.isEmpty {
+                Menu {
+                    ForEach(spaces) { space in
+                        Button(space.name) { save(group, to: space) }
+                    }
+                } label: {
+                    Label {
+                        Text("kept.group_save")
+                    } icon: {
+                        Image(systemName: "folder.badge.plus")
+                    }
+                }
+            }
+            Button {
+                pages.ungroup(group.id)
+            } label: {
+                Label {
+                    Text("kept.group_ungroup")
+                } icon: {
+                    Image(systemName: "rectangle.stack.badge.minus")
+                }
+            }
+            Divider()
+            Button(role: .destructive) {
+                for page in members { close(page) }
+            } label: {
+                Label {
+                    Text("kept.group_close")
+                } icon: {
+                    Image(systemName: "xmark")
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(verbatim: "\(group.name), \(count)"))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHidden(spacesDrawer?.isOpen == true)
+    }
+
+    private func setDropTarget(_ key: String, _ hovering: Bool) {
+        if hovering {
+            dropTargetKey = key
+        } else if dropTargetKey == key {
+            dropTargetKey = nil
+        }
+    }
+
+    /// The cell a dragged page is over, lit up.
+    @ViewBuilder
+    private func dropHint(for key: String) -> some View {
+        if dropTargetKey == key {
+            RoundedRectangle(cornerRadius: Self.gridCorner, style: .continuous)
+                .fill(Color.accentColor.opacity(0.18))
+                .overlay {
+                    RoundedRectangle(cornerRadius: Self.gridCorner, style: .continuous)
+                        .strokeBorder(Color.accentColor, lineWidth: 3)
+                }
+                .allowsHitTesting(false)
+        }
+    }
+
+    /// Which part of a cell a drop landed on: the left or right quarter goes
+    /// before or after it, the middle puts the pages in a group. Inside an
+    /// open group there is no group to make, so the halves reorder.
+    private enum DropPlace { case before, after, join }
+
+    private func dropPlace(key: String, at location: CGPoint) -> DropPlace {
+        let fraction = location.x / max(1, cellWidths[key] ?? 1)
+        if shownGroup != nil { return fraction < 0.5 ? .before : .after }
+        if fraction < 0.25 { return .before }
+        if fraction > 0.75 { return .after }
+        return .join
+    }
+
+    private func dropPage(_ ids: [String], onPage target: OpenPage, at location: CGPoint) -> Bool {
+        guard let id = ids.first, id != target.id, pages.page(id) != nil else { return false }
+        withAnimation(.spring(duration: 0.3, bounce: 0)) {
+            switch dropPlace(key: target.id, at: location) {
+            case .before: pages.reorder(id, anchor: target.id, after: false)
+            case .after: pages.reorder(id, anchor: target.id, after: true)
+            case .join:
+                let name = String(localized: "kept.group_default_name \(pages.groups.count + 1)")
+                pages.group(id, with: target.id, name: name, colorCount: PageGroup.palette.count)
+            }
+        }
+        return true
+    }
+
+    private func dropPage(_ ids: [String], onGroup group: PageGroup, members: [OpenPage], at location: CGPoint) -> Bool {
+        guard let id = ids.first, pages.page(id) != nil, let first = members.first, let last = members.last else {
+            return false
+        }
+        withAnimation(.spring(duration: 0.3, bounce: 0)) {
+            switch dropPlace(key: "group-\(group.id)", at: location) {
+            case .before: pages.reorder(id, anchor: first.id, after: false)
+            case .after: pages.reorder(id, anchor: last.id, after: true)
+            case .join: pages.add(id, to: group)
+            }
+        }
+        return true
+    }
+
+    /// One of a tile's four pictures.
+    private func groupThumb(_ page: OpenPage) -> some View {
+        Group {
+            if page.model.isPrivate {
+                PrivatePageCover()
+            } else {
+                OpenPageShot(page: page, store: pages)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .task { await pages.loadShot(of: page) }
     }
 
     private func gridCard(_ page: OpenPage, screenWidth: CGFloat) -> some View {
@@ -622,6 +898,13 @@ struct OpenPagesOverview: View {
                 RoundedRectangle(cornerRadius: Self.gridCorner, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
             }
+            // A grouped page wears its group's color on its edge.
+            .overlay {
+                if let group = page.group {
+                    RoundedRectangle(cornerRadius: Self.gridCorner, style: .continuous)
+                        .strokeBorder(group.color, lineWidth: 2)
+                }
+            }
             // The page flies into this picture and grows back out of it, so
             // the browser has to know where it is; the page itself stands
             // in for it while it is on its way.
@@ -629,6 +912,13 @@ struct OpenPagesOverview: View {
                 gridFrames.frames[page.id] = $0
             }
             .opacity(page.id == hiddenCardID || page.id == expandingCardID ? 0 : 1)
+            // Another page dropped here joins it in a group (middle) or goes
+            // before or after it (sides).
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cellWidths[page.id] = $0 }
+            .overlay { dropHint(for: page.id) }
+            .dropDestination(for: String.self) { ids, location in
+                dropPage(ids, onPage: page, at: location)
+            } isTargeted: { setDropTarget(page.id, $0) }
 
             HStack(spacing: 6) {
                 if page.model.isPrivate {
@@ -639,6 +929,9 @@ struct OpenPagesOverview: View {
                         .frame(width: 14, height: 11)
                 } else if let url = page.url {
                     Favicon(urlString: url.absoluteString, size: 14)
+                }
+                if let group = page.group {
+                    GroupChip(group: group)
                 }
                 Text(gridTitle(page))
                     .font(.system(size: 13, weight: .semibold))
@@ -660,6 +953,8 @@ struct OpenPagesOverview: View {
         .opacity(1 - Double(min(0.7, swipe / max(screenWidth, 1))))
         .simultaneousGesture(gridSwipeGesture(page, screenWidth: screenWidth))
         .contextMenu { menu(for: page) }
+        // Held and moved, the card is picked up; dropped, it is reordered.
+        .draggable(page.id)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: gridTitle(page)))
         .accessibilityAddTraits(.isButton)
@@ -1090,6 +1385,10 @@ struct OpenPagesOverview: View {
 
         Divider()
 
+        groupMenu(for: page)
+
+        Divider()
+
         Button(role: .destructive) {
             close(page)
         } label: {
@@ -1101,7 +1400,101 @@ struct OpenPagesOverview: View {
         }
     }
 
+    /// Groups: a page joins a new or an existing group; a grouped page can
+    /// leave it, and the group can be renamed, saved to Zen or dissolved.
+    @ViewBuilder
+    private func groupMenu(for page: OpenPage) -> some View {
+        Menu {
+            Button {
+                let name = String(localized: "kept.group_default_name \(pages.groups.count + 1)")
+                pages.createGroup(with: page.id, name: name, colorCount: PageGroup.palette.count)
+            } label: {
+                Label {
+                    Text("kept.group_new")
+                } icon: {
+                    Image(systemName: "plus")
+                }
+            }
+            ForEach(pages.groups.filter { $0.id != page.group?.id }) { group in
+                Button(group.name) { pages.add(page.id, to: group) }
+            }
+        } label: {
+            Label {
+                Text("kept.group_add")
+            } icon: {
+                Image(systemName: "square.stack")
+            }
+        }
+
+        if let group = page.group {
+            Button {
+                pages.removeFromGroup(page.id)
+            } label: {
+                Label {
+                    Text("kept.group_remove")
+                } icon: {
+                    Image(systemName: "minus.circle")
+                }
+            }
+
+            Button {
+                groupNameDraft = group.name
+                renamingGroup = group
+            } label: {
+                Label {
+                    Text("kept.group_rename")
+                } icon: {
+                    Image(systemName: "pencil")
+                }
+            }
+
+            if !spaces.isEmpty {
+                Menu {
+                    ForEach(spaces) { space in
+                        Button(space.name) { save(group, to: space) }
+                    }
+                } label: {
+                    Label {
+                        Text("kept.group_save")
+                    } icon: {
+                        Image(systemName: "folder.badge.plus")
+                    }
+                }
+            }
+
+            Button {
+                pages.ungroup(group.id)
+            } label: {
+                Label {
+                    Text("kept.group_ungroup")
+                } icon: {
+                    Image(systemName: "rectangle.stack.badge.minus")
+                }
+            }
+        }
+    }
+
     // MARK: - Actions
+
+    /// The group's pages become one new folder at the top of the space and
+    /// leave the list, as a pinned page does; a failed write leaves them
+    /// where they were.
+    private func save(_ group: PageGroup, to space: ZenSpace) {
+        let saved = pages.savablePages(in: group.id)
+        let items = saved.compactMap { page in
+            page.url.map { SpacesSyncService.FolderPage(url: $0, title: page.title) }
+        }
+        guard !items.isEmpty else { return }
+        Task { @MainActor in
+            do {
+                try await AppServices.pinWriter.addFolder(name: group.name, pages: items, to: space.id)
+                AppServices.haptics.pinSucceeded()
+                if !KeepPinnedTabsSetting.enabled(in: AppServices.preferences) { for page in saved { close(page) } }
+            } catch {
+                pinError = error.zenUserMessage
+            }
+        }
+    }
 
     /// The cards close the gap: the next one slides in from the right, the
     /// last one hands the focus to the card before it.
@@ -1126,8 +1519,8 @@ struct OpenPagesOverview: View {
         return min(CGFloat(max(0, count - 2)), max(0, target))
     }
 
-    /// Once the page belongs to a space it leaves the list; a failed write
-    /// leaves it where it was.
+    /// Once the page belongs to a space it leaves the list, unless "Keep tabs
+    /// after pinning" is on; a failed write leaves it where it was.
     private func pin(_ page: OpenPage, url: URL, to destination: PinDestination) {
         let kind = saveKind
         Task { @MainActor in
@@ -1141,7 +1534,8 @@ struct OpenPagesOverview: View {
                     kind: kind
                 )
                 AppServices.haptics.pinSucceeded()
-                close(page)
+                // With "Keep tabs after pinning" on, the page stays in the tab view.
+                if !KeepPinnedTabsSetting.enabled(in: AppServices.preferences) { close(page) }
             } catch {
                 pinError = error.zenUserMessage
             }
@@ -1198,7 +1592,8 @@ private struct OpenPageCard<Menu: View>: View {
     /// Up to the icon of the card lying on top.
     private var nameWidth: CGFloat {
         let room = isFrontCard ? size.width - headerInset * 2 : size.width * 0.727 - 12
-        return max(0, room - iconSide - iconGap)
+        let chip = page.group == nil ? 0 : GroupChip.maxWidth + 28
+        return max(0, room - iconSide - iconGap - chip)
     }
 
     /// A private page keeps its site to itself: one name for all of them.
@@ -1227,6 +1622,14 @@ private struct OpenPageCard<Menu: View>: View {
                 if scheme == .dark && !isExpanding {
                     shape
                         .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+                        .allowsHitTesting(false)
+                }
+            }
+            // A grouped page wears its group's color on its edge.
+            .overlay {
+                if let group = page.group, !isExpanding {
+                    shape
+                        .strokeBorder(group.color, lineWidth: 2)
                         .allowsHitTesting(false)
                 }
             }
@@ -1265,6 +1668,10 @@ private struct OpenPageCard<Menu: View>: View {
         HStack(spacing: iconGap) {
             icon
                 .modifier(DeckHeaderFade(offset: offset, reveal: reveal, isName: false))
+            if let group = page.group {
+                GroupChip(group: group)
+                    .modifier(DeckHeaderFade(offset: offset, reveal: reveal, isName: true))
+            }
             Text(cardTitle)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Color.primary)
@@ -1296,6 +1703,47 @@ private struct OpenPageCard<Menu: View>: View {
                         .foregroundStyle(Color.secondary)
                 }
         }
+    }
+}
+
+extension PageGroup {
+    /// The colors a group can wear, in the order new groups take them.
+    static let palette: [Color] = [
+        Color(red: 0.31, green: 0.56, blue: 0.97),
+        Color(red: 0.95, green: 0.60, blue: 0.29),
+        Color(red: 0.20, green: 0.66, blue: 0.33),
+        Color(red: 0.90, green: 0.28, blue: 0.30),
+        Color(red: 0.61, green: 0.42, blue: 0.95),
+        Color(red: 0.08, green: 0.72, blue: 0.65),
+        Color(red: 0.90, green: 0.33, blue: 0.63),
+        Color(red: 0.83, green: 0.63, blue: 0.09)
+    ]
+
+    var color: Color { Self.palette[colorIndex % Self.palette.count] }
+}
+
+/// The group's color and name, small, beside a card's own name.
+private struct GroupChip: View {
+    /// How much of a card's name row a group's name may take.
+    static let maxWidth: CGFloat = 80
+
+    let group: PageGroup
+    var large = false
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(group.color)
+                .frame(width: large ? 10 : 8, height: large ? 10 : 8)
+            Text(group.name)
+                .font(.system(size: large ? 15 : 11, weight: large ? .semibold : .medium))
+                .foregroundStyle(Color.primary)
+                .lineLimit(1)
+                .frame(maxWidth: Self.maxWidth, alignment: .leading)
+        }
+        .padding(.horizontal, large ? 12 : 8)
+        .padding(.vertical, large ? 6 : 2)
+        .background(group.color.opacity(0.2), in: Capsule())
     }
 }
 
