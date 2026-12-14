@@ -334,7 +334,6 @@ fun MiniBrowserScreen(
     /** When unused tabs are archived, shown and changed at the archive's top. */
     keptPageLifetime: KeptPageLifetime,
     onSetKeptPageLifetime: (KeptPageLifetime) -> Unit,
-    /** A space picked from the address field: the app selects it. */
     onSelectSpace: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -1557,7 +1556,6 @@ private fun BrowserPageScreen(
     onShowOverview: () -> Unit,
     /** The downloads sheet, shown over the browser, not over a page. */
     onOpenDownloads: () -> Unit,
-    /** A space picked from the address field: the app selects it. */
     onSelectSpace: (Int) -> Unit,
     /** The way out of the browser; with the spaces behind it the page closes instead. */
     onLeave: () -> Unit,

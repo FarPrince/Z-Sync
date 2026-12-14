@@ -206,7 +206,6 @@ struct MiniBrowserChrome<NavBar: View>: View {
     var onPickAddress: (String) -> Void = { _ in }
     /// A page from the history, picked from the list.
     var onPickVisit: (BrowserVisit) -> Void
-    /// A space, picked from the list.
     var onPickSpace: (AddressSuggestion) -> Void = { _ in }
     /// Opens the overview of the open pages.
     var onOpenPages: () -> Void
