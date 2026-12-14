@@ -318,6 +318,29 @@ final class BrowserSessionCookies: NSObject, WKHTTPCookieStoreObserver {
     }
 }
 
+extension BrowserSessionCookies {
+    /// Empties the store of what websites saved since [date] and brings the
+    /// backup in line with what is left. Like `clear()`, no checkpoint runs
+    /// until the store is done, so a removed sign-in cannot be written back.
+    func clear(since date: Date) async {
+        revision += 1
+        isClearing = true
+        scheduledCheckpoint?.cancel()
+        scheduledCheckpoint = nil
+        if let restoreTask { await restoreTask.value }
+        if let checkpointTask { await checkpointTask.value }
+        await withCheckedContinuation { continuation in
+            store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: date) {
+                continuation.resume()
+            }
+        }
+        isClearing = false
+        // The backup holds the session cookies the store had before: a full
+        // snapshot of what remains replaces it.
+        await checkpointNow()
+    }
+}
+
 extension WKHTTPCookieStore {
     fileprivate func allCookies() async -> [HTTPCookie] {
         await withCheckedContinuation { continuation in

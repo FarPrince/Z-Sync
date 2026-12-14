@@ -5223,6 +5223,56 @@
           }
         }
       }
+    },
+    "settings.clear_recent_data": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Recent Data"
+          }
+        }
+      }
+    },
+    "settings.clear_recent_data.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removes the browsing history of the chosen time, and the cookies and site storage saved in it. You will be signed out of sites you signed into. Open pages and your Zen data stay."
+          }
+        }
+      }
+    },
+    "settings.clear_recent_data.minutes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last %d minutes"
+          }
+        }
+      }
+    },
+    "settings.clear_recent_data.hour": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last hour"
+          }
+        }
+      }
+    },
+    "settings.clear_recent_data.day": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last 24 hours"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

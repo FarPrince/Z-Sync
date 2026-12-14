@@ -459,6 +459,11 @@
     <string name="site_permission_allow">Allow</string>
     <string name="site_permission_block">Block</string>
     <string name="settings_clear_website_data">Clear Website Data</string>
+    <string name="settings_clear_recent_data">Clear Recent Data</string>
+    <string name="settings_clear_recent_data_message">Removes the browsing history of the chosen time, and the cookies and site storage of every site you opened in it. You will be signed out of those sites. Open pages and your Zen data stay.</string>
+    <string name="settings_clear_recent_data_minutes">Last %1$d minutes</string>
+    <string name="settings_clear_recent_data_hour">Last hour</string>
+    <string name="settings_clear_recent_data_day">Last 24 hours</string>
     <string name="settings_clear_website_data_message">Removes cookies, site storage and site permissions. You will be signed out of websites. Open pages and your Zen data stay.</string>
 
     <!-- Playback that outlasts the app's screen -->
