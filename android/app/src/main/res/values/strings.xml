@@ -308,6 +308,20 @@
     <string name="kept_pin_to_space">Pin to space</string>
     <string name="kept_copy_link">Copy link</string>
     <string name="kept_close_page">Close page</string>
+    <string name="kept_group_back">Back to all pages</string>
+    <string name="kept_group_close">Close group</string>
+    <plurals name="kept_group_count">
+        <item quantity="one">%d page</item>
+        <item quantity="other">%d pages</item>
+    </plurals>
+    <string name="kept_group_add">Add to group</string>
+    <string name="kept_group_new">New group</string>
+    <string name="kept_group_default_name">Group %1$d</string>
+    <string name="kept_group_remove">Remove from group</string>
+    <string name="kept_group_rename">Rename group</string>
+    <string name="kept_group_rename_title">Rename group</string>
+    <string name="kept_group_save">Save group to Zen</string>
+    <string name="kept_group_ungroup">Ungroup</string>
     <string name="kept_current_page">Current page</string>
     <string name="browser_copy_link">Copy Link</string>
     <string name="browser_copied">Copied</string>

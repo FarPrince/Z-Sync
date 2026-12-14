@@ -696,6 +696,117 @@ final class OpenPagesTests: XCTestCase {
         XCTAssertFalse(PrivateBrowsing.holds(id), "The store went with the preview")
     }
 
+    // MARK: - Groups
+
+    func testGroupIsThePagesThatShareIt() throws {
+        let pages = store()
+        let first = pages.open(url: a, title: "A")
+        let second = pages.open(url: b, title: "B")
+        let group = try XCTUnwrap(pages.createGroup(with: first.id, name: "Trip", colorCount: 8))
+        pages.add(second.id, to: group)
+
+        XCTAssertEqual(pages.pages(in: group.id).map(\.id), [first.id, second.id])
+        XCTAssertEqual(pages.groups, [group])
+    }
+
+    func testNewGroupTakesAColorNoOtherGroupWears() throws {
+        let pages = store()
+        let first = try XCTUnwrap(pages.createGroup(with: pages.open(url: a, title: "A").id, name: "One", colorCount: 8))
+        let second = try XCTUnwrap(pages.createGroup(with: pages.open(url: b, title: "B").id, name: "Two", colorCount: 8))
+
+        XCTAssertEqual(first.colorIndex, 0)
+        XCTAssertEqual(second.colorIndex, 1)
+    }
+
+    func testRenamingChangesEveryPageAndIgnoresABlankName() throws {
+        let pages = store()
+        let first = pages.open(url: a, title: "A")
+        let second = pages.open(url: b, title: "B")
+        let group = try XCTUnwrap(pages.createGroup(with: first.id, name: "Trip", colorCount: 8))
+        pages.add(second.id, to: group)
+
+        pages.renameGroup(group.id, to: "  Rome  ")
+        pages.renameGroup(group.id, to: "   ")
+
+        XCTAssertEqual(pages.pages(in: group.id).map { $0.group?.name }, ["Rome", "Rome"])
+    }
+
+    func testGroupGoesWithItsLastPage() throws {
+        let pages = store()
+        let first = pages.open(url: a, title: "A")
+        let second = pages.open(url: b, title: "B")
+        let group = try XCTUnwrap(pages.createGroup(with: first.id, name: "Trip", colorCount: 8))
+        pages.add(second.id, to: group)
+
+        pages.removeFromGroup(first.id)
+        XCTAssertEqual(pages.groups, [group])
+        pages.close(second.id)
+        XCTAssertTrue(pages.groups.isEmpty)
+        XCTAssertNil(first.group)
+    }
+
+    func testUngroupingKeepsThePagesOpen() throws {
+        let pages = store()
+        let first = pages.open(url: a, title: "A")
+        let group = try XCTUnwrap(pages.createGroup(with: first.id, name: "Trip", colorCount: 8))
+
+        pages.ungroup(group.id)
+
+        XCTAssertEqual(pages.pages.count, 1)
+        XCTAssertTrue(pages.groups.isEmpty)
+    }
+
+    func testDeckKeepsAGroupTogetherAtItsNewestPage() throws {
+        var clock = Date(timeIntervalSince1970: 1_000_000)
+        let pages = store(now: { clock })
+        let first = pages.open(url: a, title: "A")
+        clock += 1
+        let loose = pages.open(url: b, title: "B")
+        clock += 1
+        let third = pages.open(url: c, title: "C")
+        let group = try XCTUnwrap(pages.createGroup(with: first.id, name: "Trip", colorCount: 8))
+        pages.add(third.id, to: group)
+
+        // Used oldest first: first, loose, third (on screen). The group sits at third.
+        XCTAssertEqual(pages.recencyOrder.map(\.id), [loose.id, first.id, third.id])
+    }
+
+    func testGroupSurvivesARestartOnItsKeptPages() throws {
+        let directory = tempDirectory()
+        let pages = store(directory: directory)
+        let first = pages.open(url: a, title: "A")
+        let second = pages.open(url: b, title: "B")
+        let group = try XCTUnwrap(pages.createGroup(with: first.id, name: "Trip", colorCount: 8))
+        pages.add(second.id, to: group)
+        pages.pageDidFinishLoading(first.model)
+        pages.pageDidFinishLoading(second.model)
+        pages.renameGroup(group.id, to: "Rome")
+
+        let reopened = store(directory: directory).pages
+        XCTAssertEqual(reopened.map { $0.group?.name }, ["Rome", "Rome"])
+        XCTAssertEqual(Set(reopened.compactMap { $0.group?.id }).count, 1)
+    }
+
+    func testOnlyWebPagesOutsidePrivateBrowsingGoToZen() throws {
+        let pages = store()
+        let web = pages.open(url: a, title: "A")
+        let blank = pages.open(url: nil)
+        let group = try XCTUnwrap(pages.createGroup(with: web.id, name: "Trip", colorCount: 8))
+        pages.add(blank.id, to: group)
+
+        XCTAssertEqual(pages.savablePages(in: group.id).map(\.id), [web.id])
+    }
+
+    func testNewFolderJoinsTheSpacesPinnedTabs() {
+        let old = ZenTab(id: "old", url: b.absoluteString, title: "B", iconURL: nil, icon: nil, hasStaticIcon: false)
+        let tab = ZenTab(id: "t1", url: a.absoluteString, title: "A", iconURL: nil, icon: nil, hasStaticIcon: false)
+        let folder = ZenFolder(id: "f1", name: "Trip", tabs: [tab])
+
+        let next = SpacesSyncEdits.insertingFolder(folder, into: [.tab(old)])
+
+        XCTAssertEqual(next.map(\.id), ["old", "f1"])
+    }
+
     /// The X on a new tab drops the keyboard before the slide starts. The
     /// reverse order is what left the keyboard up until the slide finished.
     func testTheKeyboardLetsGoBeforeThePageSlidesBack() {

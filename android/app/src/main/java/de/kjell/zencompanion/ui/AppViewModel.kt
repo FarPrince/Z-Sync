@@ -136,6 +136,8 @@ interface BrowserRepository {
         folderId: String?,
         kind: SaveKind = SaveKind.PINNED,
     ): SpacesSyncService.AddTabOutcome
+    /** Saves a group of pages as one new folder, pinned, in a space. */
+    suspend fun addFolder(name: String, pages: List<SpacesSyncService.FolderPage>, spaceId: String): String
     suspend fun deleteTab(id: String)
     suspend fun renameTab(id: String, label: String)
     suspend fun moveTab(id: String, spaceId: String, folderId: String?)
@@ -164,6 +166,15 @@ internal class AndroidBrowserRepository(private val context: Context) : BrowserR
     ): SpacesSyncService.AddTabOutcome =
         withContext(Dispatchers.IO) {
             SpacesSyncService.addTab(context, url, title, spaceId, folderId, kind)
+        }
+
+    override suspend fun addFolder(
+        name: String,
+        pages: List<SpacesSyncService.FolderPage>,
+        spaceId: String,
+    ): String =
+        withContext(Dispatchers.IO) {
+            SpacesSyncService.addFolder(context, name, pages, spaceId)
         }
 
     override suspend fun deleteTab(id: String) = withContext(Dispatchers.IO) {
