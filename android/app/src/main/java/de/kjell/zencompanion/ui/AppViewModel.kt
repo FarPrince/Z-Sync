@@ -17,6 +17,7 @@ import de.kjell.zencompanion.data.DemoCatalog
 import de.kjell.zencompanion.data.EssentialsColumns
 import de.kjell.zencompanion.data.ForceDarkSchedule
 import de.kjell.zencompanion.data.LaunchDestination
+import de.kjell.zencompanion.widget.LauncherAction
 import de.kjell.zencompanion.data.OnboardingChoices
 import de.kjell.zencompanion.data.SaveKind
 import de.kjell.zencompanion.data.SearchEngine
@@ -442,6 +443,11 @@ class AppViewModel(
     // soon as it is up — signed in or not. Never kept for a later sign-in.
     private val _incomingLink = MutableStateFlow<String?>(null)
     val incomingLink: StateFlow<String?> = _incomingLink
+
+    // What a home screen widget or launcher shortcut asked for, opened by the
+    // spaces screen as soon as it is up. Never kept for a later sign-in.
+    private val _launcherAction = MutableStateFlow<LauncherAction?>(null)
+    val launcherAction: StateFlow<LauncherAction?> = _launcherAction
 
     private var reloadJob: Job? = null
     /** A reload asked for while one was running; it runs right after. */
@@ -1154,6 +1160,15 @@ class AppViewModel(
     /** The spaces screen took the link: it opens exactly once. */
     fun consumeIncomingLink() {
         _incomingLink.value = null
+    }
+
+    /** Takes what a widget or shortcut asked for, to be opened once the spaces screen is up. */
+    fun openLauncherAction(action: LauncherAction) {
+        _launcherAction.value = action
+    }
+
+    fun consumeLauncherAction() {
+        _launcherAction.value = null
     }
 
     /** Loads (or retries) the synced browsing history into [activity]. */

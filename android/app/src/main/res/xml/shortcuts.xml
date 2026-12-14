@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_tab"
+        android:enabled="true"
+        android:icon="@drawable/ic_widget_search"
+        android:shortcutShortLabel="@string/shortcut_new_tab">
+        <intent
+            android:action="de.kjell.zencompanion.action.NEW_TAB"
+            android:targetClass="de.kjell.zencompanion.MainActivity"
+            android:targetPackage="de.kjell.zencompanion" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="new_private_tab"
+        android:enabled="true"
+        android:icon="@drawable/ic_widget_private"
+        android:shortcutShortLabel="@string/shortcut_new_private_tab">
+        <intent
+            android:action="de.kjell.zencompanion.action.NEW_PRIVATE_TAB"
+            android:targetClass="de.kjell.zencompanion.MainActivity"
+            android:targetPackage="de.kjell.zencompanion" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="spaces"
+        android:enabled="true"
+        android:icon="@drawable/ic_tab_stack"
+        android:shortcutShortLabel="@string/shortcut_spaces">
+        <intent
+            android:action="de.kjell.zencompanion.action.SPACES"
+            android:targetClass="de.kjell.zencompanion.MainActivity"
+            android:targetPackage="de.kjell.zencompanion" />
+    </shortcut>
+</shortcuts>
