@@ -655,10 +655,13 @@ struct MiniBrowserChrome<NavBar: View>: View {
     /// the answer, so the answer arriving can only add a row: a page from the
     /// history keeps its place at the top, and a row that stays is not rebuilt
     /// when the rows around it change.
+    ///
+    /// The bar sits at the bottom, so the list is laid out bottom-up: the best
+    /// match is the row right above the bar, within reach of the thumb.
     private var suggestionList: some View {
         VStack(spacing: 0) {
-            ForEach(Array(model.suggestionRows.enumerated()), id: \.element.id) { index, row in
-                suggestionRow(row, last: index == model.suggestionRows.count - 1)
+            ForEach(Array(model.suggestionRows.enumerated().reversed()), id: \.element.id) { index, row in
+                suggestionRow(row, last: index == 0)
                     // Only the rows that come or go fade; the rest stay still.
                     .transition(.opacity)
             }
