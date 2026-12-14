@@ -1154,7 +1154,6 @@ class AppViewModel(
         _launcherAction.value = action
     }
 
-    /** The spaces screen took the action: it runs exactly once. */
     fun consumeLauncherAction() {
         _launcherAction.value = null
     }

@@ -16,7 +16,6 @@ enum class LauncherAction(val intentAction: String) {
     /** A new tab with the address field focused. */
     NEW_TAB("de.kjell.zencompanion.action.NEW_TAB"),
 
-    /** A new private tab. */
     NEW_PRIVATE_TAB("de.kjell.zencompanion.action.NEW_PRIVATE_TAB"),
 
     /** The spaces, when signed in. */
