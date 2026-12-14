@@ -176,6 +176,7 @@ import de.kjell.zencompanion.sync.BookmarksSyncService
 import de.kjell.zencompanion.sync.BookmarkNode
 import de.kjell.zencompanion.sync.ZenSpaces
 import de.kjell.zencompanion.sync.SendTabProvider
+import de.kjell.zencompanion.sync.SpacesSyncService
 import de.kjell.zencompanion.ui.BrowserRepository
 import de.kjell.zencompanion.ui.browser.BrowserDownload
 import de.kjell.zencompanion.ui.browser.AddressEditClose
@@ -1177,6 +1178,34 @@ fun MiniBrowserScreen(
                                     }
                                     Haptics.perform(context, Haptics.Kind.CONFIRM)
                                     pages.close(page.id)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    pinErrorRes = FriendlyError.messageRes(e)
+                                }
+                            }
+                        },
+                        onSaveGroup = { group, space ->
+                            scope.launch {
+                                val saved = pages.store.savablePagesIn(group.id)
+                                if (saved.isEmpty()) return@launch
+                                try {
+                                    // Leaving the browser must not cut the write off.
+                                    withContext(NonCancellable) {
+                                        browserRepository.addFolder(
+                                            name = group.name,
+                                            pages = saved.map {
+                                                SpacesSyncService.FolderPage(
+                                                    url = it.url,
+                                                    title = PageTitle.headline(it.title, it.url),
+                                                )
+                                            },
+                                            spaceId = space.id,
+                                        )
+                                    }
+                                    Haptics.perform(context, Haptics.Kind.CONFIRM)
+                                    // They belong to the space now, as a pinned page does.
+                                    saved.forEach { pages.close(it.id) }
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {

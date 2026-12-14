@@ -297,6 +297,9 @@ struct OpenPagesOverview: View {
     /// A pull into the spaces is under way (see `DrawerDragCancellation`).
     @GestureState private var pullingDrawer = false
     @State private var pinError: String?
+    /// The group being renamed, and the name as typed so far.
+    @State private var renamingGroup: PageGroup?
+    @State private var groupNameDraft = ""
     /// The card in focus; between two whole numbers while the deck moves.
     @State private var focus: CGFloat
     /// Page ids, least recently used first, fixed when the deck comes up: like
@@ -465,6 +468,17 @@ struct OpenPagesOverview: View {
             let last = CGFloat(max(0, visiblePages.count - 1))
             if focus > last { focus = last }
         }
+        .alert(Text("kept.group_rename_title"), isPresented: Binding(
+            get: { renamingGroup != nil },
+            set: { if !$0 { renamingGroup = nil } }
+        )) {
+            TextField("kept.group_name", text: $groupNameDraft)
+            Button("tabs.rename") {
+                if let renamingGroup { pages.renameGroup(renamingGroup.id, to: groupNameDraft) }
+                renamingGroup = nil
+            }
+            Button("common.cancel", role: .cancel) { renamingGroup = nil }
+        }
         .alert(
             Text("browser.pin_failed"),
             isPresented: Binding(get: { pinError != nil }, set: { if !$0 { pinError = nil } })
@@ -622,6 +636,13 @@ struct OpenPagesOverview: View {
                 RoundedRectangle(cornerRadius: Self.gridCorner, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
             }
+            // A grouped page wears its group's color on its edge.
+            .overlay {
+                if let group = page.group {
+                    RoundedRectangle(cornerRadius: Self.gridCorner, style: .continuous)
+                        .strokeBorder(group.color, lineWidth: 2)
+                }
+            }
             // The page flies into this picture and grows back out of it, so
             // the browser has to know where it is; the page itself stands
             // in for it while it is on its way.
@@ -639,6 +660,9 @@ struct OpenPagesOverview: View {
                         .frame(width: 14, height: 11)
                 } else if let url = page.url {
                     Favicon(urlString: url.absoluteString, size: 14)
+                }
+                if let group = page.group {
+                    GroupChip(group: group)
                 }
                 Text(gridTitle(page))
                     .font(.system(size: 13, weight: .semibold))
@@ -1090,6 +1114,10 @@ struct OpenPagesOverview: View {
 
         Divider()
 
+        groupMenu(for: page)
+
+        Divider()
+
         Button(role: .destructive) {
             close(page)
         } label: {
@@ -1101,7 +1129,101 @@ struct OpenPagesOverview: View {
         }
     }
 
+    /// Groups: a page joins a new or an existing group; a grouped page can
+    /// leave it, and the group can be renamed, saved to Zen or dissolved.
+    @ViewBuilder
+    private func groupMenu(for page: OpenPage) -> some View {
+        Menu {
+            Button {
+                let name = String(localized: "kept.group_default_name \(pages.groups.count + 1)")
+                pages.createGroup(with: page.id, name: name, colorCount: PageGroup.palette.count)
+            } label: {
+                Label {
+                    Text("kept.group_new")
+                } icon: {
+                    Image(systemName: "plus")
+                }
+            }
+            ForEach(pages.groups.filter { $0.id != page.group?.id }) { group in
+                Button(group.name) { pages.add(page.id, to: group) }
+            }
+        } label: {
+            Label {
+                Text("kept.group_add")
+            } icon: {
+                Image(systemName: "square.stack")
+            }
+        }
+
+        if let group = page.group {
+            Button {
+                pages.removeFromGroup(page.id)
+            } label: {
+                Label {
+                    Text("kept.group_remove")
+                } icon: {
+                    Image(systemName: "minus.circle")
+                }
+            }
+
+            Button {
+                groupNameDraft = group.name
+                renamingGroup = group
+            } label: {
+                Label {
+                    Text("kept.group_rename")
+                } icon: {
+                    Image(systemName: "pencil")
+                }
+            }
+
+            if !spaces.isEmpty {
+                Menu {
+                    ForEach(spaces) { space in
+                        Button(space.name) { save(group, to: space) }
+                    }
+                } label: {
+                    Label {
+                        Text("kept.group_save")
+                    } icon: {
+                        Image(systemName: "folder.badge.plus")
+                    }
+                }
+            }
+
+            Button {
+                pages.ungroup(group.id)
+            } label: {
+                Label {
+                    Text("kept.group_ungroup")
+                } icon: {
+                    Image(systemName: "rectangle.stack.badge.minus")
+                }
+            }
+        }
+    }
+
     // MARK: - Actions
+
+    /// The group's pages become one new folder at the top of the space and
+    /// leave the list, as a pinned page does; a failed write leaves them
+    /// where they were.
+    private func save(_ group: PageGroup, to space: ZenSpace) {
+        let saved = pages.savablePages(in: group.id)
+        let items = saved.compactMap { page in
+            page.url.map { SpacesSyncService.FolderPage(url: $0, title: page.title) }
+        }
+        guard !items.isEmpty else { return }
+        Task { @MainActor in
+            do {
+                try await AppServices.pinWriter.addFolder(name: group.name, pages: items, to: space.id)
+                AppServices.haptics.pinSucceeded()
+                for page in saved { close(page) }
+            } catch {
+                pinError = error.zenUserMessage
+            }
+        }
+    }
 
     /// The cards close the gap: the next one slides in from the right, the
     /// last one hands the focus to the card before it.
@@ -1198,7 +1320,8 @@ private struct OpenPageCard<Menu: View>: View {
     /// Up to the icon of the card lying on top.
     private var nameWidth: CGFloat {
         let room = isFrontCard ? size.width - headerInset * 2 : size.width * 0.727 - 12
-        return max(0, room - iconSide - iconGap)
+        let chip = page.group == nil ? 0 : GroupChip.maxWidth + 28
+        return max(0, room - iconSide - iconGap - chip)
     }
 
     /// A private page keeps its site to itself: one name for all of them.
@@ -1227,6 +1350,14 @@ private struct OpenPageCard<Menu: View>: View {
                 if scheme == .dark && !isExpanding {
                     shape
                         .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+                        .allowsHitTesting(false)
+                }
+            }
+            // A grouped page wears its group's color on its edge.
+            .overlay {
+                if let group = page.group, !isExpanding {
+                    shape
+                        .strokeBorder(group.color, lineWidth: 2)
                         .allowsHitTesting(false)
                 }
             }
@@ -1265,6 +1396,10 @@ private struct OpenPageCard<Menu: View>: View {
         HStack(spacing: iconGap) {
             icon
                 .modifier(DeckHeaderFade(offset: offset, reveal: reveal, isName: false))
+            if let group = page.group {
+                GroupChip(group: group)
+                    .modifier(DeckHeaderFade(offset: offset, reveal: reveal, isName: true))
+            }
             Text(cardTitle)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Color.primary)
@@ -1296,6 +1431,46 @@ private struct OpenPageCard<Menu: View>: View {
                         .foregroundStyle(Color.secondary)
                 }
         }
+    }
+}
+
+extension PageGroup {
+    /// The colors a group can wear, in the order new groups take them.
+    static let palette: [Color] = [
+        Color(red: 0.31, green: 0.56, blue: 0.97),
+        Color(red: 0.95, green: 0.60, blue: 0.29),
+        Color(red: 0.20, green: 0.66, blue: 0.33),
+        Color(red: 0.90, green: 0.28, blue: 0.30),
+        Color(red: 0.61, green: 0.42, blue: 0.95),
+        Color(red: 0.08, green: 0.72, blue: 0.65),
+        Color(red: 0.90, green: 0.33, blue: 0.63),
+        Color(red: 0.83, green: 0.63, blue: 0.09)
+    ]
+
+    var color: Color { Self.palette[colorIndex % Self.palette.count] }
+}
+
+/// The group's color and name, small, beside a card's own name.
+private struct GroupChip: View {
+    /// How much of a card's name row a group's name may take.
+    static let maxWidth: CGFloat = 80
+
+    let group: PageGroup
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(group.color)
+                .frame(width: 8, height: 8)
+            Text(group.name)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Color.primary)
+                .lineLimit(1)
+                .frame(maxWidth: Self.maxWidth, alignment: .leading)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 2)
+        .background(group.color.opacity(0.2), in: Capsule())
     }
 }
 
