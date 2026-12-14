@@ -71,6 +71,8 @@ data class ContentBlockingSettings(
      * boxes ads leave behind. Follows the ads switch.
      */
     val cosmetic: Boolean = true,
+    /** The web tracking protections that are on (see [WebProtection]). */
+    val protections: Set<WebProtection> = WebProtection.defaults,
     val offForSites: Map<BlockCategory, Set<String>> = emptyMap(),
 ) {
     fun isOn(category: BlockCategory): Boolean = when (category) {
@@ -103,6 +105,20 @@ data class ContentBlockingSettings(
         return active.isNotEmpty() && active.none { isOn(it, host) }
     }
 
+    fun protects(protection: WebProtection): Boolean = protection in protections
+
+    /**
+     * On in Settings and not turned off for [host]. A site's "Block ads and
+     * trackers" switch is its switch for the protections too.
+     */
+    fun protects(protection: WebProtection, host: String?): Boolean =
+        protects(protection) && (host == null || blockingSiteKey(host) !in protectionSitesOff())
+
+    fun withProtection(protection: WebProtection, on: Boolean): ContentBlockingSettings =
+        copy(protections = if (on) protections + protection else protections - protection)
+
+    fun protectionSitesOff(): Set<String> = offForSites[BlockCategory.TRACKERS].orEmpty()
+
     /** The sites where cookie banners are left alone. */
     fun cookieBannerSitesOff(): Set<String> = offForSites[BlockCategory.COOKIE_BANNERS].orEmpty()
 }
@@ -119,6 +135,7 @@ internal class ContentBlockingStore(context: Context) {
             legacySwitch = key(BlockCategory.COOKIE_BANNERS).takeIf(prefs::contains)?.let { prefs.getBoolean(it, true) },
         ),
         cosmetic = prefs.getBoolean(KEY_COSMETIC, true),
+        protections = WebProtection.fromStorage(prefs.getStringSet(KEY_PROTECTIONS, null)),
         offForSites = BlockCategory.entries.associateWith { category ->
             prefs.getStringSet(siteKey(category), emptySet()).orEmpty().toSet()
         },
@@ -127,6 +144,7 @@ internal class ContentBlockingStore(context: Context) {
     fun save(settings: ContentBlockingSettings) {
         prefs.edit().apply {
             putBoolean(KEY_COSMETIC, settings.cosmetic)
+            putStringSet(KEY_PROTECTIONS, settings.protections.map { it.storageKey }.toSet())
             putString(KEY_COOKIE_MODE, settings.cookieBannerMode.storageValue)
             BlockCategory.entries.forEach { category ->
                 putBoolean(key(category), settings.isOn(category))
@@ -160,6 +178,7 @@ internal class ContentBlockingStore(context: Context) {
         const val PREFS = "content_blocking"
         const val KEY_COSMETIC = "cosmetic"
         const val KEY_COOKIE_MODE = "cookie_banner_mode"
+        const val KEY_PROTECTIONS = "web_protections"
     }
 }
 
@@ -213,7 +232,20 @@ internal class FilterList(
             assetName = null,
             category = BlockCategory.ADS,
         )
-        val all = listOf(EASYLIST, EASYPRIVACY, PETER_LOWE, HAGEZI_LIGHT)
+
+        /**
+         * The trackers that sit on a site's own subdomain and answer through a
+         * CNAME to an ad network. A request filter can't see the CNAME, so the
+         * known cloaked names are blocked as they are; AdGuard's list of the
+         * ones that serve ads. Fetched only, like the two above.
+         */
+        val CNAME_CLOAKED_ADS = FilterList(
+            id = "adguard-cname-ads",
+            url = "https://raw.githubusercontent.com/AdguardTeam/cname-trackers/master/data/combined_disguised_ads.txt",
+            assetName = null,
+            category = BlockCategory.ADS,
+        )
+        val all = listOf(EASYLIST, EASYPRIVACY, PETER_LOWE, HAGEZI_LIGHT, CNAME_CLOAKED_ADS)
         val byId: Map<String, FilterList> = all.associateBy { it.id }
     }
 }
