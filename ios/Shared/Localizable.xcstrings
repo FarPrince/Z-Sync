@@ -3222,6 +3222,26 @@
         }
       }
     },
+    "settings.sync_history": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync history"
+          }
+        }
+      }
+    },
+    "settings.sync_history.subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share the pages you open here with your Zen history and see the pages you open in Zen. Pages already on this phone stay private."
+          }
+        }
+      }
+    },
     "settings.spaces": {
       "localizations": {
         "en": {

@@ -24,6 +24,7 @@ import de.kjell.zencompanion.data.BrowserHistory
 import de.kjell.zencompanion.data.BrowserSettings
 import de.kjell.zencompanion.data.InMemorySiteTranslationRules
 import de.kjell.zencompanion.data.KeptPageLifetime
+import de.kjell.zencompanion.sync.HistorySyncService
 import de.kjell.zencompanion.data.OpenPage
 import de.kjell.zencompanion.data.OpenPagesStore
 import de.kjell.zencompanion.data.SitePermissionStore
@@ -969,6 +970,7 @@ class BrowserPages(
         if (state.pageError != null || address == session.lastVisit) return
         session.lastVisit = address
         BrowserHistory.record(address, state.currentTitle)
+        HistorySyncService.requestSync(context)
     }
 
     /** Titles often arrive after the page has finished. */
