@@ -7,4 +7,7 @@
     <color name="ink_dark">#FFFFFF</color>
     <color name="zen_icon_fill">#FF000000</color>
     <color name="ic_launcher_background">#264540</color>
+    <!-- Home screen widget: a pill on the wallpaper, readable on light and dark. -->
+    <color name="widget_background">#F2F8F9F8</color>
+    <color name="widget_ink">#1A1D1B</color>
 </resources>
