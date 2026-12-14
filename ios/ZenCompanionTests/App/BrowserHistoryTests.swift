@@ -265,5 +265,93 @@ final class BrowserHistoryTests: XCTestCase {
         store.record(url("https://new.example"), title: "New", at: now)
         store.removeSince(now.addingTimeInterval(-600))
         XCTAssertEqual(store.visits.map(\.title), ["Old"])
+    // MARK: - Sync history
+
+    private func entry(_ id: String, _ address: String, _ milliseconds: Int64?, count: Int = 1, title: String = "") -> ZenHistory.Entry {
+        ZenHistory.Entry(id: id, url: address, title: title, lastVisitedMs: milliseconds, visitCount: count)
+    }
+
+    func testAPageTheDesktopKnowsIsAddedAndAKnownOneUpdated() {
+        let local = [BrowserVisit(url: "https://a.example/", title: "Old", lastVisited: date(1), visits: 2, guid: "g1")]
+        let merged = BrowserHistoryStore.withSyncedHistory(
+            local,
+            entries: [
+                entry("g1", "https://a.example/", 5_000, count: 3, title: "New"),
+                entry("g2", "https://b.example/", 2_000, count: 4, title: "B"),
+            ],
+            deleted: []
+        )
+        XCTAssertEqual(merged, [
+            BrowserVisit(url: "https://a.example/", title: "New", lastVisited: date(5), visits: 3, guid: "g1"),
+            BrowserVisit(url: "https://b.example/", title: "B", lastVisited: date(2), visits: 4, guid: "g2"),
+        ])
+    }
+
+    func testReadingTheSameRecordTwiceNeverAddsAVisit() {
+        let entries = [entry("g1", "https://a.example/", 5_000, count: 3)]
+        let once = BrowserHistoryStore.withSyncedHistory([], entries: entries, deleted: [])
+        XCTAssertEqual(BrowserHistoryStore.withSyncedHistory(once, entries: entries, deleted: []), once)
+    }
+
+    func testTheLocalPageKeepsItsTitleAndNewerTime() {
+        let local = [BrowserVisit(url: "https://a.example/", title: "Mine", lastVisited: date(9), visits: 5)]
+        let merged = BrowserHistoryStore.withSyncedHistory(
+            local,
+            entries: [entry("g1", "https://a.example/", 4_000, count: 2, title: "Theirs")],
+            deleted: []
+        )
+        XCTAssertEqual(merged, [BrowserVisit(url: "https://a.example/", title: "Mine", lastVisited: date(9), visits: 5, guid: "g1")])
+    }
+
+    func testADeletedRecordRemovesItsPageAndOthersStay() {
+        let local = [
+            BrowserVisit(url: "https://a.example/", title: "A", lastVisited: date(3), visits: 1, guid: "g1"),
+            BrowserVisit(url: "https://b.example/", title: "B", lastVisited: date(2), visits: 1),
+        ]
+        XCTAssertEqual(
+            BrowserHistoryStore.withSyncedHistory(local, entries: [], deleted: ["g1"]).map(\.url),
+            ["https://b.example/"]
+        )
+    }
+
+    func testAnEntryWithoutAVisitOrAWebAddressIsSkipped() {
+        let merged = BrowserHistoryStore.withSyncedHistory(
+            [],
+            entries: [entry("g1", "https://a.example/", nil, count: 0), entry("g2", "ftp://b.example/", 1_000)],
+            deleted: []
+        )
+        XCTAssertTrue(merged.isEmpty)
+    }
+
+    func testTheRecordIdSurvivesARevisitAndARelaunch() {
+        let file = makeFile()
+        let store = makeStore(file: file)
+        store.record(url("https://a.example"), title: "A")
+        store.assignGuids(["https://a.example": "g1"])
+        store.record(url("https://a.example"), title: "A")
+        XCTAssertEqual(store.visits.first?.guid, "g1")
+        store.saveNow()
+        XCTAssertEqual(makeStore(file: file).visits.first?.guid, "g1")
+        store.forgetGuids()
+        XCTAssertNil(store.visits.first?.guid)
+    }
+
+    func testSyncHistoryIsOffUntilChosenAndStartsAtNow() {
+        let preferences = FakePreferences()
+        XCTAssertFalse(HistorySyncSettings.isOn(preferences))
+        HistorySyncSettings.setOn(true, preferences, now: date(5))
+        XCTAssertTrue(HistorySyncSettings.isOn(preferences))
+        XCTAssertEqual(HistorySyncSettings.uploadedThrough(preferences), 5_000)
+    }
+
+    func testAnOptionThatIsAlreadyOnKeepsItsWatermark() {
+        let preferences = FakePreferences()
+        HistorySyncSettings.setOn(true, preferences, now: date(5))
+        HistorySyncSettings.setUploadedThrough(9_000, preferences)
+        HistorySyncSettings.setOn(true, preferences, now: date(20))
+        XCTAssertEqual(HistorySyncSettings.uploadedThrough(preferences), 9_000)
+        HistorySyncSettings.setOn(false, preferences, now: date(25))
+        HistorySyncSettings.setOn(true, preferences, now: date(30))
+        XCTAssertEqual(HistorySyncSettings.uploadedThrough(preferences), 30_000)
     }
 }

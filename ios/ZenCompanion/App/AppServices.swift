@@ -19,6 +19,9 @@ enum PreferenceKeys {
     static let openSpaceLinksExternally = "open_space_links_externally"
     /// A tab tapped inside a space floats as a preview card over the spaces.
     static let peekSpaceTabs = "peek_space_tabs"
+    static let syncHistory = "sync_history"
+    /// The newest page (ms, as text) the last history sync had already written.
+    static let historyUploadedThrough = "history_uploaded_through"
     /// Private tabs open only after Face ID (or the device passcode).
     static let lockPrivateTabs = "lock_private_tabs"
     static let unlockPrivateTabsManually = "unlock_private_tabs_manually"
@@ -340,6 +343,12 @@ struct LiveSessionSigningOut: SessionSigningOut {
         // The browser's pages and history stay; they are written down now so
         // nothing of them waits on a save that may not come.
         pages().writeKeptPages()
+        // Its record ids belong to the account that left, and pages opened while
+        // signed out are not shared with the next one.
+        if HistorySyncSettings.isOn(AppServices.preferences) {
+            HistorySyncSettings.setUploadedThrough(HistorySyncSettings.milliseconds(Date()), AppServices.preferences)
+        }
+        history().forgetGuids()
         history().saveNow()
         notifications.post(name: .zenCompanionSignedOut, object: nil)
     }

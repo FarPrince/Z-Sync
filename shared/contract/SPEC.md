@@ -47,7 +47,8 @@ carries `zen.spaces-sync.normal-tabs`, the `meta/global` write gate (§7.5), the
 `crypto/keys` collection-key bootstrap, the
 PICL/FxA key derivations behind them, Hawk authentication for Sync storage requests,
 BSO id/URL encoding, and reading and writing the Firefox Sync `bookmarks` collection
-behind the Zen bookmark source (§7.6).
+behind the Zen bookmark source (§7.6), and reading and writing the Firefox Sync
+`history` collection behind the opt-in history sync (§7.7).
 
 Not in scope (see §8): the local snapshot cache file format, UI strings, demo content,
 favicon handling, threading and log wording.
@@ -1065,6 +1066,75 @@ vectors; they are not platform models.
   `[B,C]`, the fresh read is `[C,B]`, and the POST writes `[A,C,B]`) and
   `start-empty-folder` (an initially empty destination receives the id at index 0).
 
+### 7.7 History collection
+
+The Firefox Sync `history` collection holds one record per visited address. Both
+apps read it to show the desktop's history and, only when the user turns "Sync
+history" on, write the pages opened in the in-app browser into it. The option is off
+by default: until it is on, no request touches this collection from the write side and
+the local history stays on the device. Records are cleartext JSON like every other
+record (§2); the fixtures `wire-history-decode-table` and `wire-history-upload-plan`
+are cleartext.
+
+**Record.** `{id, histUri, title, visits: [{date, type}]}`. `date` is microseconds
+since the Unix epoch, `type` is the Places transition type (`1`, a followed link, is
+what this client writes). A tombstone is `{id, deleted: true}`.
+
+**Decoding one record** (`wire-history-decode-table`). The checks apply in this order:
+
+1. `deleted` is the JSON boolean `true` → **tombstone** of `id`. It wins over every
+   other field. Any other `deleted` value (`"true"`, `1`) does not make one
+   (`deleted-string`).
+2. `id` MUST be a non-empty string, otherwise the record is dropped (`missingId`).
+3. `histUri` MUST be a string whose scheme, the text before its first `:`, is `http`
+   or `https`, compared without regard to case; anything else (`place:`, `file:`, `about:`, an absent field) is
+   dropped (`notWebPage`). The address is kept verbatim.
+4. `title` defaults to `""`; a non-string decodes as absent.
+5. A visit counts when it is an object whose `date` is a JSON number, or a string
+   that parses as one, that is finite and greater than `0`. Its value is truncated
+   toward zero to whole milliseconds after dividing by `1000`. Every other visit
+   (missing, `null`, boolean, non-numeric text, zero, negative, a non-object) is
+   ignored without dropping the record. `visitCount` is the number of counted visits
+   and `lastVisitedMs` the largest counted date, or `null` when none counts.
+
+**Reading.** One request, `GET /storage/history?full=1&sort=newest&limit=<n>`,
+without pagination: the collection is large and only the newest page matters. A
+record that does not decrypt is skipped. A tombstone in the page removes the
+local page that was written under that id (see **Local list**).
+
+**Writes.** A write needs `engines.history.version == 1` in `meta/global` inside a
+`storageVersion` 5 payload, strictly like §7.6: meta/global absent, unparseable, without a `history` engine or with another
+version makes the collection read-only and no request is sent. Writes are plain
+unconditional `POST /storage/history` batches of at most 100 records and
+`PUT`s of a tombstone; a failed record is retried by the next sync, never in a loop.
+
+**Upload plan** (`wire-history-upload-plan`). Input: the local pages (newest first,
+each `{url, title, lastVisitedMs, guid?}`), the `watermarkMs` of the last completed
+upload, the decrypted `remote` records of the read above, and the new ids to hand out.
+For each local page whose `lastVisitedMs` is strictly greater than `watermarkMs`, in
+the given order, the plan emits one record:
+
+1. **Id.** The page's `guid`, otherwise the id of a remote record that is not a
+   tombstone and whose `histUri` equals the page's `url` exactly, otherwise the next
+   new id (12 characters from the base64url alphabet).
+2. **Base.** The remote record that is not a tombstone and has that id, if any; the
+   emitted record is that record with `histUri`, `title` and `visits` replaced, so
+   unknown fields are written back unchanged. Without one, a fresh
+   `{id, histUri, title, visits}`.
+3. **Title.** The page's title unless it is empty, then the base's title, then `""`.
+4. **Visits.** The base's visits that have a counted date, plus one new visit
+   `{date: lastVisitedMs * 1000, type: 1}` unless a visit with that exact `date` is
+   already there; ordered newest first, at most 20 (Firefox's own cap), keeping the
+   newest.
+
+A page that is not newer than the watermark emits nothing (`already-uploaded`).
+
+**Local list.** How a client merges the decoded entries into its own list, the
+watermark's storage, when a sync runs, and how a page deleted on the phone is
+tombstoned are app behavior (§8). The only wire rules: a page deleted on the phone
+whose record id is known is tombstoned with an encrypted `{id, deleted: true}`, and a
+delete never touches records this client did not write or read.
+
 ---
 
 ### 7.5.1 Creating a folder
@@ -1156,6 +1226,13 @@ fixtures, but fixtures do not pin them and future work SHOULD remove them:
   space's `children` rewritten, in one batch. Contract-Version stays 1: no field,
   type or existing behavior changes. No new fixture; both apps cover the batch in
   their conflict-safe sync tests.
+- **2026-12-14 — History collection.** Added §7.7: the Firefox Sync `history`
+  collection — record decoding (tombstones, web addresses only, visit dates in
+  microseconds), the version-1-gated writes behind the opt-in "Sync history" option and
+  the upload plan (record ids, preserved remote fields, visit merge capped at 20).
+  Added fixtures `wire-history-decode-table` and `wire-history-upload-plan`.
+  Contract-Version stays 1: a new collection only, no change to the existing wire
+  formats.
 
 - **2026-12-08 — A synthetic `unfiled` root is never a destination; "alone" is the
   target record.** §7.6 tree rule 3 now requires the display-only `unfiled` root to
