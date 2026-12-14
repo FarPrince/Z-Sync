@@ -883,6 +883,16 @@ class AppViewModel(
     }
 
     fun deleteTab(id: String) {
+        // Optimistic: the row leaves the on-screen snapshot right away, so the
+        // list can animate it out instead of waiting for the write and the
+        // follow-up reload. A failed write puts it back with a reload.
+        _browser.value = _browser.value.copy(
+            snapshot = SpacesSyncCacheOps.removeTab(
+                _browser.value.snapshot,
+                id,
+                System.currentTimeMillis(),
+            ),
+        )
         viewModelScope.launch {
             try {
                 browserRepository.deleteTab(id)
@@ -891,6 +901,7 @@ class AppViewModel(
             } catch (e: Exception) {
                 android.util.Log.e("SpacesSync", "delete failed: $e")
                 showDeleteError(FriendlyError.messageRes(e))
+                reload()
             }
         }
     }
