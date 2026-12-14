@@ -5203,6 +5203,156 @@
           }
         }
       }
+    },
+    "protection.section": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web tracking protection"
+          }
+        }
+      }
+    },
+    "protection.link_tracking": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link tracking"
+          }
+        }
+      }
+    },
+    "protection.link_tracking_detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removes tracking parameters and redirect wrappers from links."
+          }
+        }
+      }
+    },
+    "protection.amp": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AMP pages"
+          }
+        }
+      }
+    },
+    "protection.amp_detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the original page instead of its AMP copy."
+          }
+        }
+      }
+    },
+    "protection.fingerprinting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fingerprint protection"
+          }
+        }
+      }
+    },
+    "protection.fingerprinting_detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hides details that tell your phone apart from others."
+          }
+        }
+      }
+    },
+    "protection.cookie_expiry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expire site cookies"
+          }
+        }
+      }
+    },
+    "protection.cookie_expiry_detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cookies a page sets itself last a week at most."
+          }
+        }
+      }
+    },
+    "protection.google_sign_in": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google sign-in pop-ups"
+          }
+        }
+      }
+    },
+    "protection.google_sign_in_detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocks the prompt that appears over a page. The Sign in with Google button still works."
+          }
+        }
+      }
+    },
+    "protection.gpc": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Global Privacy Control"
+          }
+        }
+      }
+    },
+    "protection.gpc_detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tells sites not to sell or share your data."
+          }
+        }
+      }
+    },
+    "protection.referrer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Referrer protection"
+          }
+        }
+      }
+    },
+    "protection.referrer_detail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stops a page from sending its full address to other sites."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

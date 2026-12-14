@@ -157,6 +157,83 @@ private struct BlockingSwitches: View {
     }
 }
 
+private extension WebProtection {
+    var symbol: String {
+        switch self {
+        case .linkTracking: return "link"
+        case .amp: return "bolt"
+        case .fingerprinting: return "touchid"
+        case .cookieExpiry: return "clock"
+        case .googleSignInPrompts: return "person.crop.circle"
+        case .globalPrivacyControl: return "shield"
+        case .referrer: return "globe"
+        }
+    }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .linkTracking: return "protection.link_tracking"
+        case .amp: return "protection.amp"
+        case .fingerprinting: return "protection.fingerprinting"
+        case .cookieExpiry: return "protection.cookie_expiry"
+        case .googleSignInPrompts: return "protection.google_sign_in"
+        case .globalPrivacyControl: return "protection.gpc"
+        case .referrer: return "protection.referrer"
+        }
+    }
+
+    var detail: LocalizedStringKey {
+        switch self {
+        case .linkTracking: return "protection.link_tracking_detail"
+        case .amp: return "protection.amp_detail"
+        case .fingerprinting: return "protection.fingerprinting_detail"
+        case .cookieExpiry: return "protection.cookie_expiry_detail"
+        case .googleSignInPrompts: return "protection.google_sign_in_detail"
+        case .globalPrivacyControl: return "protection.gpc_detail"
+        case .referrer: return "protection.referrer_detail"
+        }
+    }
+}
+
+/// The web tracking protections, one switch each, in the card style of the
+/// settings sheet.
+private struct WebProtectionSwitches: View {
+    let scheme: ColorScheme
+    let isOn: (WebProtection) -> Bool
+    let onChange: (WebProtection, Bool) -> Void
+    let fill: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("protection.section")
+                .zenFont(12, weight: .semibold, design: .rounded)
+                .tracking(0.8)
+                .foregroundStyle(Palette.ink(scheme).opacity(0.62))
+                .padding(.horizontal, 4)
+                .padding(.top, 16)
+            VStack(spacing: 0) {
+                ForEach(Array(WebProtection.allCases.enumerated()), id: \.element) { index, protection in
+                    if index > 0 {
+                        Rectangle()
+                            .fill(Palette.separator(scheme))
+                            .frame(height: 0.5)
+                            .padding(.leading, ListRowMetrics.hairlineLeading)
+                    }
+                    ListToggleRow(
+                        title: Text(protection.title),
+                        systemImage: protection.symbol,
+                        subtitle: Text(protection.detail),
+                        tint: Palette.ink(scheme),
+                        secondary: Palette.ink(scheme).opacity(0.5),
+                        isOn: Binding(get: { isOn(protection) }, set: { onChange(protection, $0) })
+                    )
+                }
+            }
+            .groupedCard(scheme, fill: fill)
+        }
+    }
+}
+
 /// The body of the "Content blocking" settings page: the switches for every
 /// site and what feeds them. The page title names it, so no header here.
 struct ContentBlockingSettingsView: View {
@@ -176,6 +253,12 @@ struct ContentBlockingSettingsView: View {
                 cosmeticOn: blocker.settings.cosmetic,
                 cosmeticEnabled: blocker.settings.ads,
                 onCosmeticChange: { blocker.update(blocker.settings.withCosmetic(on: $0)) },
+                fill: Palette.cell(scheme)
+            )
+            WebProtectionSwitches(
+                scheme: scheme,
+                isOn: { blocker.settings.protects($0) },
+                onChange: { protection, on in blocker.update(blocker.settings.withProtection(protection, on: on)) },
                 fill: Palette.cell(scheme)
             )
         }

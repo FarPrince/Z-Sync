@@ -52,6 +52,8 @@ struct ContentBlockingSettings: Equatable, Sendable {
     /// Hides the page elements EasyList names, not just the requests: the
     /// empty boxes ads leave behind. Follows the ads switch.
     var cosmetic = true
+    /// The web tracking protections that are on (see `WebProtection`).
+    var protections = WebProtection.defaults
     var offForSites: [BlockCategory: Set<String>] = [:]
 
     func isOn(_ category: BlockCategory) -> Bool {
@@ -101,6 +103,25 @@ struct ContentBlockingSettings: Equatable, Sendable {
     }
 
     var cookieBannerSitesOff: Set<String> { offForSites[.cookieBanners] ?? [] }
+
+    func protects(_ protection: WebProtection) -> Bool { protections.contains(protection) }
+
+    /// On in Settings and not turned off for `host`. A site's "Block ads and
+    /// trackers" switch is its switch for the protections too.
+    func protects(_ protection: WebProtection, host: String?) -> Bool {
+        guard protects(protection) else { return false }
+        guard let host else { return true }
+        return !protectionSitesOff.contains(blockingSiteKey(host))
+    }
+
+    func withProtection(_ protection: WebProtection, on: Bool) -> ContentBlockingSettings {
+        var copy = self
+        if on { copy.protections.insert(protection) } else { copy.protections.remove(protection) }
+        return copy
+    }
+
+    /// The sites that skip the protections.
+    var protectionSitesOff: Set<String> { offForSites[.trackers] ?? [] }
 }
 
 /// One filter list, as shipped in the app and as downloaded. The table is a
@@ -151,7 +172,18 @@ struct FilterList: Hashable, Sendable {
         category: .ads
     )
 
-    static let all: [FilterList] = [.easylist, .easyprivacy, .peterLowe, .hageziLight]
+    /// The trackers that sit on a site's own subdomain and answer through a
+    /// CNAME to an ad network. A request filter can't see the CNAME, so the
+    /// known cloaked names are blocked as they are; AdGuard's list of the ones
+    /// that serve ads. Fetched only, like the two above.
+    static let cnameCloakedAds = FilterList(
+        id: "adguard-cname-ads",
+        url: URL(string: "https://raw.githubusercontent.com/AdguardTeam/cname-trackers/master/data/combined_disguised_ads.txt")!,
+        assetName: nil,
+        category: .ads
+    )
+
+    static let all: [FilterList] = [.easylist, .easyprivacy, .peterLowe, .hageziLight, .cnameCloakedAds]
 }
 
 /// When to download fresh lists, and which downloads to trust.
@@ -294,6 +326,8 @@ struct BlockingConfiguration: Equatable {
     var ruleLists: [String]
     var consentMode: CookieBannerMode = .decline
     var consentSkip: Set<String>?
+    /// The page script for the protections that run in the page (nil: none).
+    var protectionScript: String?
 }
 
 /// The app's content blocker: the switches, the parsed lists and their
@@ -314,6 +348,8 @@ final class ContentBlocker {
     /// The element-hiding rules compiled from the ad list, separate from the
     /// request rules so a failure in it never costs network blocking.
     @ObservationIgnored private var cosmeticRuleList: WKContentRuleList?
+    /// The rule that keeps Google's sign-in prompt from loading, compiled once.
+    @ObservationIgnored private var protectionRuleList: WKContentRuleList?
     @ObservationIgnored private var consentBundle: String?
     @ObservationIgnored private let preferences: PreferencesStoring
     @ObservationIgnored private var started = false
@@ -337,6 +373,7 @@ final class ContentBlocker {
         consentBundle = Bundle.main.url(forResource: "autoconsent", withExtension: "js")
             .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
         Task {
+            protectionRuleList = await Self.compileProtectionRules()
             // The lists compiled last time, at once: pages are protected from
             // the first moment, while the current texts are read and checked.
             await restoreCompiledLists()
@@ -435,11 +472,15 @@ final class ContentBlocker {
         if settings.cosmetic, settings.isOn(.ads, host: host), let cosmetic = cosmeticRuleList {
             wanted.append(cosmetic.identifier)
         }
+        if settings.protects(.googleSignInPrompts, host: host), let prompt = protectionRuleList {
+            wanted.append(prompt.identifier)
+        }
         let skip = settings.isOn(.cookieBanners) && consentBundle != nil ? settings.cookieBannerSitesOff : nil
         return BlockingConfiguration(
             ruleLists: wanted,
             consentMode: settings.cookieBannerMode,
-            consentSkip: skip
+            consentSkip: skip,
+            protectionScript: ProtectionScript.source(settings: settings, host: host)
         )
     }
 
@@ -471,12 +512,21 @@ final class ContentBlocker {
                 in: .page
             ))
         }
+        if let protectionScript = configuration.protectionScript {
+            controller.addUserScript(WKUserScript(
+                source: protectionScript,
+                injectionTime: .atDocumentStart,
+                forMainFrameOnly: false,
+                in: .page
+            ))
+        }
     }
 
     /// A compiled list by its identifier: one of the filter lists, or the
     /// element-hiding list.
     private func ruleList(identifier: String) -> WKContentRuleList? {
         if let match = ruleLists.values.first(where: { $0.identifier == identifier }) { return match }
+        if protectionRuleList?.identifier == identifier { return protectionRuleList }
         return cosmeticRuleList?.identifier == identifier ? cosmeticRuleList : nil
     }
 
@@ -572,6 +622,13 @@ final class ContentBlocker {
             return (downloadedList, downloaded)
         }
         return (bundledList, bundled)
+    }
+
+    /// Looks up the sign-in prompt rule, compiling it when it isn't in the store.
+    private static func compileProtectionRules() async -> WKContentRuleList? {
+        guard let store = WKContentRuleListStore.default() else { return nil }
+        if let existing = await store.lookUp(ProtectionRules.identifier) { return existing }
+        return await store.compile(ProtectionRules.identifier, ProtectionRules.contentRuleListJSON)
     }
 
     /// Looks up the compiled list for this version, compiling it when needed.
@@ -785,6 +842,8 @@ final class ContentBlocker {
         /// under `on(.cookieBanners)` as a Bool and is migrated on first read.
         static let cookieBannerMode = "content_blocking_cookie_banners_mode"
         static let cosmetic = "content_blocking_cosmetic"
+        /// The protections that are on, one name per line.
+        static let protections = "content_blocking_web_protections"
         static let compiledCosmetic = "content_blocking_compiled_cosmetic"
     }
 
@@ -793,6 +852,11 @@ final class ContentBlocker {
         loaded.cosmetic = preferences.hasObject(Keys.cosmetic, scope: .standard)
             ? preferences.bool(Keys.cosmetic, scope: .standard)
             : true
+        loaded.protections = WebProtection.stored(
+            preferences.hasObject(Keys.protections, scope: .standard)
+                ? (preferences.string(Keys.protections, scope: .standard) ?? "").split(separator: "\n").map(String.init)
+                : nil
+        )
         let legacyBannerKey = Keys.on(.cookieBanners)
         let legacyBannerOn = preferences.hasObject(legacyBannerKey, scope: .standard)
             ? preferences.bool(legacyBannerKey, scope: .standard)
@@ -825,6 +889,11 @@ final class ContentBlocker {
 
     private func saveSettings(_ settings: ContentBlockingSettings) {
         preferences.setBool(settings.cosmetic, Keys.cosmetic, scope: .standard)
+        preferences.setString(
+            settings.protections.map(\.rawValue).sorted().joined(separator: "\n"),
+            Keys.protections,
+            scope: .standard
+        )
         preferences.setString(settings.cookieBannerMode.rawValue, Keys.cookieBannerMode, scope: .standard)
         preferences.remove(Keys.on(.cookieBanners), scope: .standard)
         for category in BlockCategory.allCases {

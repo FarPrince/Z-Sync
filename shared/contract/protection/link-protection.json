@@ -1,0 +1,31 @@
+{
+  "contract": 1,
+  "id": "link-protection",
+  "description": "What a link protection does with a main-frame address before it loads. `expect` is the address to load instead, or null when the address stays as it is. `linkTracking` and `amp` are the two switches; a case that omits one has it on.",
+  "cases": [
+    { "name": "no tracking, nothing to do", "url": "https://example.com/a?b=1", "expect": null },
+    { "name": "fbclid is removed", "url": "https://example.com/a?fbclid=abc", "expect": "https://example.com/a" },
+    { "name": "other parameters stay in order", "url": "https://example.com/a?x=1&gclid=zz&y=2", "expect": "https://example.com/a?x=1&y=2" },
+    { "name": "utm_ prefix", "url": "https://example.com/?utm_source=a&utm_medium=b&id=7", "expect": "https://example.com/?id=7" },
+    { "name": "fragment is kept", "url": "https://example.com/a?mc_eid=1#top", "expect": "https://example.com/a#top" },
+    { "name": "name match ignores case", "url": "https://example.com/a?FBCLID=1&Id=2", "expect": "https://example.com/a?Id=2" },
+    { "name": "a parameter that only contains a name stays", "url": "https://example.com/a?notfbclid=1", "expect": null },
+    { "name": "off: parameters stay", "url": "https://example.com/a?fbclid=abc", "linkTracking": false, "expect": null },
+    { "name": "facebook redirect is unwrapped", "url": "https://l.facebook.com/l.php?u=https%3A%2F%2Fexample.com%2Fp%3Fa%3D1%26fbclid%3Dxyz&h=AT0", "expect": "https://example.com/p?a=1" },
+    { "name": "instagram redirect is unwrapped", "url": "https://l.instagram.com/?u=https%3A%2F%2Fexample.com%2F&e=1", "expect": "https://example.com/" },
+    { "name": "google redirect is unwrapped", "url": "https://www.google.com/url?q=https://example.com/x&sa=U&ved=1", "expect": "https://example.com/x" },
+    { "name": "google redirect with url=", "url": "https://www.google.de/url?sa=t&url=https%3A%2F%2Fexample.com%2Fx", "expect": "https://example.com/x" },
+    { "name": "google url? that is not a link stays", "url": "https://www.google.com/url?q=hello+world", "expect": null },
+    { "name": "a redirect to another scheme stays", "url": "https://l.facebook.com/l.php?u=javascript%3Aalert(1)", "expect": null },
+    { "name": "redirect unwrap is off with the switch", "url": "https://l.facebook.com/l.php?u=https%3A%2F%2Fexample.com%2F", "linkTracking": false, "expect": null },
+    { "name": "google amp viewer", "url": "https://www.google.com/amp/s/example.com/story/1?x=2", "expect": "https://example.com/story/1?x=2" },
+    { "name": "amp cache", "url": "https://example-com.cdn.ampproject.org/c/s/example.com/story/1?amp_js_v=0.1", "expect": "https://example.com/story/1" },
+    { "name": "amp cache, viewer path", "url": "https://cdn.ampproject.org/v/s/example.com/a", "expect": "https://example.com/a" },
+    { "name": "amp cache without s stays", "url": "https://example-com.cdn.ampproject.org/c/example.com/a", "expect": null },
+    { "name": "amp off", "url": "https://www.google.com/amp/s/example.com/story", "amp": false, "expect": null },
+    { "name": "amp target must be a host", "url": "https://www.google.com/amp/s/localhost-only/x", "expect": null },
+    { "name": "amp target is cleaned too", "url": "https://www.google.com/amp/s/example.com/a?fbclid=1", "expect": "https://example.com/a" },
+    { "name": "other schemes are never touched", "url": "mailto:me@example.com?utm_source=a", "expect": null },
+    { "name": "port and userinfo do not fool the host", "url": "https://l.facebook.com:443/l.php?u=https%3A%2F%2Fexample.com%2F", "expect": "https://example.com/" }
+  ]
+}

@@ -642,6 +642,27 @@ final class MiniBrowserWebDriver: NSObject, WKNavigationDelegate, WKUIDelegate {
             decisionHandler(.cancel, preferences)
             return
         }
+        // Tracking parameters, redirect wrappers and AMP viewers are taken off
+        // before the page loads; the cleaned address loads in their place.
+        if navigationAction.targetFrame?.isMainFrame == true,
+           navigationAction.navigationType == .linkActivated || navigationAction.navigationType == .other,
+           navigationAction.request.httpMethod == nil || navigationAction.request.httpMethod == "GET",
+           let url = navigationAction.request.url,
+           BrowserNavigationPolicy.loadsInWebView(url) {
+            let cleaned: URL? = MainActor.assumeIsolated {
+                let settings = ContentBlocker.shared.settings
+                return LinkProtection.clean(
+                    url.absoluteString,
+                    linkTracking: settings.protects(.linkTracking, host: url.host),
+                    amp: settings.protects(.amp, host: url.host)
+                ).flatMap(URL.init(string:))
+            }
+            if let cleaned {
+                decisionHandler(.cancel, preferences)
+                MainActor.assumeIsolated { model?.load(url: cleaned) }
+                return
+            }
+        }
         if let url = navigationAction.request.url, BrowserNavigationPolicy.loadsInWebView(url) {
             // "Ask before opening apps": a tapped link to another site is
             // loaded anew by the app, which iOS never hands to an app, and a
