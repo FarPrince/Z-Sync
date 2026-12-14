@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.DarkMode
@@ -55,6 +56,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -94,6 +96,7 @@ import de.kjell.zencompanion.data.TranslationSettings
 import de.kjell.zencompanion.ui.PreferencesState
 import de.kjell.zencompanion.ui.browser.BrowserDefaults
 import de.kjell.zencompanion.ui.browser.PrivateTabLock
+import de.kjell.zencompanion.ui.browser.RECENT_DATA_MINUTES
 import de.kjell.zencompanion.ui.browser.fragmentActivity
 import de.kjell.zencompanion.ui.browser.translation.translationLanguageEnglishName
 import de.kjell.zencompanion.ui.browser.translation.translationLanguageName
@@ -423,6 +426,7 @@ private fun PrivateTabLockRow() {
 internal fun SettingsGlobalBody(
     preferences: PreferencesState,
     onClearWebsiteData: () -> Unit,
+    onClearRecentData: (Int) -> Unit,
     onSetForceDark: (Boolean) -> Unit,
     onSetForceDarkSchedule: (ForceDarkSchedule) -> Unit,
     onSetRequestDesktopSite: (Boolean) -> Unit,
@@ -431,6 +435,8 @@ internal fun SettingsGlobalBody(
 ) {
     val context = LocalContext.current
     var confirmClearData by remember { mutableStateOf(false) }
+    // The minutes picked for "Clear Recent Data"; null while its dialog is closed.
+    var recentMinutes by remember { mutableStateOf<Int?>(null) }
     // A WebView that cannot hear the page script has nothing to translate.
     val canTranslate = remember {
         WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
@@ -452,6 +458,56 @@ internal fun SettingsGlobalBody(
             dismissButton = {
                 TextButton(
                     onClick = { confirmClearData = false },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
+
+    recentMinutes?.let { picked ->
+        AlertDialog(
+            onDismissRequest = { recentMinutes = null },
+            title = { Text(stringResource(R.string.settings_clear_recent_data)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.settings_clear_recent_data_message))
+                    Spacer(Modifier.height(12.dp))
+                    RECENT_DATA_MINUTES.forEach { minutes ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { recentMinutes = minutes }
+                                .semantics { role = Role.RadioButton },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = minutes == picked, onClick = null)
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = when (minutes) {
+                                    60 -> stringResource(R.string.settings_clear_recent_data_hour)
+                                    24 * 60 -> stringResource(R.string.settings_clear_recent_data_day)
+                                    else -> stringResource(R.string.settings_clear_recent_data_minutes, minutes)
+                                },
+                                modifier = Modifier.padding(vertical = 12.dp),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        recentMinutes = null
+                        onClearRecentData(picked)
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                ) { Text(stringResource(R.string.settings_clear_recent_data)) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { recentMinutes = null },
                     shapes = ButtonDefaults.shapes(),
                 ) {
                     Text(stringResource(R.string.common_cancel))
@@ -538,6 +594,11 @@ internal fun SettingsGlobalBody(
             SettingsSectionLabel(stringResource(R.string.settings_website_data_section))
 
             ZenListGroup {
+                SettingsActionRow(
+                    title = stringResource(R.string.settings_clear_recent_data),
+                    icon = Icons.Outlined.Schedule,
+                    onClick = { recentMinutes = RECENT_DATA_MINUTES.first() },
+                )
                 SettingsActionRow(
                     title = stringResource(R.string.settings_clear_website_data),
                     icon = Icons.Outlined.DeleteOutline,
@@ -796,6 +857,7 @@ internal fun SettingsBookmarksBody(
     /** Signed in or in demo: Zen bookmarks can be read. */
     signedIn: Boolean,
     onSetEnabled: (BookmarksSource, Boolean) -> Unit,
+    onSetZenToolbarOnly: (Boolean) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ZenListGroup {
@@ -820,6 +882,16 @@ internal fun SettingsBookmarksBody(
                 enabled = signedIn,
                 onCheckedChange = { onSetEnabled(BookmarksSource.ZEN, it) },
             )
+            // Only while Zen's bookmarks are actually in use.
+            if (signedIn && preferences.bookmarksZenEnabled) {
+                ZenSwitchListItem(
+                    headline = stringResource(R.string.settings_bookmarks_toolbar_only),
+                    supportingText = stringResource(R.string.settings_bookmarks_toolbar_only_detail),
+                    icon = Icons.Outlined.Bookmarks,
+                    checked = preferences.bookmarksZenToolbarOnly,
+                    onCheckedChange = onSetZenToolbarOnly,
+                )
+            }
         }
         // Only while Zen's bookmarks are actually in use.
         if (signedIn && preferences.bookmarksZenEnabled) {
