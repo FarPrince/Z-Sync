@@ -168,6 +168,14 @@ protocol PinWriting {
         folderId: String?,
         kind: SaveKind
     ) async throws -> AddTabOutcome
+
+    /// Saves a group of pages as one new folder, pinned, in a space.
+    @discardableResult
+    func addFolder(
+        name: String,
+        pages: [SpacesSyncService.FolderPage],
+        to spaceId: String
+    ) async throws -> String
 }
 
 struct LivePinWriter: PinWriting {
@@ -188,6 +196,15 @@ struct LivePinWriter: PinWriting {
             folderId: folderId,
             kind: kind
         )
+    }
+
+    @discardableResult
+    func addFolder(
+        name: String,
+        pages: [SpacesSyncService.FolderPage],
+        to spaceId: String
+    ) async throws -> String {
+        try await SpacesSyncService.addFolder(name: name, pages: pages, to: spaceId)
     }
 }
 

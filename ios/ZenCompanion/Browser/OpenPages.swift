@@ -48,6 +48,11 @@ final class OpenPage: Identifiable {
     /// WebKit's history blob while the page has no web view.
     @ObservationIgnored var history: Any?
 
+    /// The group the page belongs to; nil for a page on its own. A group is
+    /// only the pages that share one, so every member carries its name and
+    /// color, and one that has lost its last page is gone.
+    var group: PageGroup?
+
     var isKept: Bool { keptAt != nil }
     var url: URL? { model.pageURL }
     var title: String {
@@ -70,6 +75,15 @@ final class OpenPage: Identifiable {
         self.keptAt = keptAt
         self.lastUsedAt = lastUsedAt
     }
+}
+
+/// A name and a color shared by the pages grouped under it. Like the pages, a
+/// group lives on this phone only, until the user saves it to Zen as a folder.
+struct PageGroup: Codable, Hashable, Identifiable {
+    let id: String
+    var name: String
+    /// Which of the app's group colors, counted from 0; the UI wraps it.
+    var colorIndex: Int
 }
 
 /// How long a page stays once the user has left it. A month by default.
@@ -281,6 +295,7 @@ final class OpenPagesStore: MiniBrowserPageHost {
             }
             model.markAddressAsVisited()
             let page = OpenPage(id: saved.id, model: model, keptAt: saved.keptAt, lastUsedAt: saved.lastUsedAt)
+            page.group = saved.group
             model.host = self
             return page
         }
@@ -312,8 +327,96 @@ final class OpenPagesStore: MiniBrowserPageHost {
     /// Least recently used first, the page on screen last: the order of the
     /// deck, where further right is more recent, as with the running apps.
     var recencyOrder: [OpenPage] {
-        pages.filter { $0.id != activeID }.sorted { $0.lastUsedAt < $1.lastUsedAt }
-            + pages.filter { $0.id == activeID }
+        Self.clustered(
+            pages.filter { $0.id != activeID }.sorted { $0.lastUsedAt < $1.lastUsedAt }
+                + pages.filter { $0.id == activeID }
+        )
+    }
+
+    /// The deck with each group's pages side by side, where the group's most
+    /// recently used page is: further right is more recent, as for any page.
+    static func clustered(_ ordered: [OpenPage]) -> [OpenPage] {
+        var lastIndex: [String: Int] = [:]
+        for (index, page) in ordered.enumerated() {
+            if let group = page.group { lastIndex[group.id] = index }
+        }
+        var result: [OpenPage] = []
+        for (index, page) in ordered.enumerated() {
+            guard let group = page.group else {
+                result.append(page)
+                continue
+            }
+            if lastIndex[group.id] == index {
+                result.append(contentsOf: ordered.filter { $0.group?.id == group.id })
+            }
+        }
+        return result
+    }
+
+    // MARK: - Groups
+
+    /// The groups, in the order of their first page.
+    var groups: [PageGroup] {
+        var seen = Set<String>()
+        return pages.compactMap(\.group).filter { seen.insert($0.id).inserted }
+    }
+
+    /// The pages of one group, in the store's order.
+    func pages(in groupID: String) -> [OpenPage] {
+        pages.filter { $0.group?.id == groupID }
+    }
+
+    /// The pages of a group worth writing to Zen: a private page never leaves
+    /// the phone, and only a web address is a tab there.
+    func savablePages(in groupID: String) -> [OpenPage] {
+        pages(in: groupID).filter { page in
+            guard !page.model.isPrivate, let url = page.url else { return false }
+            return BrowserInput.isWebAddress(url)
+        }
+    }
+
+    /// Starts a group with one page and returns it. The color is the first of
+    /// the palette's `colorCount` no other group wears; once all are in use
+    /// they repeat.
+    @discardableResult
+    func createGroup(with pageID: String, name: String, colorCount: Int) -> PageGroup? {
+        guard let page = page(pageID), colorCount > 0 else { return nil }
+        let existing = groups
+        let used = Set(existing.map { $0.colorIndex % colorCount })
+        let color = (0..<colorCount).first { !used.contains($0) } ?? (existing.count % colorCount)
+        let group = PageGroup(id: UUID().uuidString, name: name, colorIndex: color)
+        page.group = group
+        persist()
+        return group
+    }
+
+    /// Puts a page into a group, out of the one it was in.
+    func add(_ pageID: String, to group: PageGroup) {
+        guard let page = page(pageID) else { return }
+        // The members' own copy is the current one: the caller may hold an old name.
+        page.group = groups.first { $0.id == group.id } ?? group
+        persist()
+    }
+
+    /// Takes a page out of its group; the group stays while it has other pages.
+    func removeFromGroup(_ pageID: String) {
+        guard let page = page(pageID) else { return }
+        page.group = nil
+        persist()
+    }
+
+    /// A new name for every page of the group. A blank name keeps the old one.
+    func renameGroup(_ groupID: String, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        for page in pages(in: groupID) { page.group?.name = trimmed }
+        persist()
+    }
+
+    /// Dissolves the group: its pages stay open, on their own.
+    func ungroup(_ groupID: String) {
+        for page in pages(in: groupID) { page.group = nil }
+        persist()
     }
 
     /// The order the deck and the address bar share. It holds still while the
@@ -1140,7 +1243,8 @@ final class OpenPagesStore: MiniBrowserPageHost {
                 id: page.id, url: url, title: page.model.pageTitle, keptAt: keptAt,
                 lastUsedAt: page.lastUsedAt, zoom: page.model.pageZoom,
                 desktop: page.model.requestsDesktopSite,
-                privateDataID: page.model.privateDataID, isPrivate: nil
+                privateDataID: page.model.privateDataID, isPrivate: nil,
+                group: page.group
             )
         }
         ensureDirectory()
@@ -1174,6 +1278,9 @@ final class OpenPagesStore: MiniBrowserPageHost {
         let privateDataID: UUID?
         /// Written by builds before each private page had a store of its own.
         let isPrivate: Bool?
+        /// The page's group. Absent in files from builds before pages could be
+        /// grouped, so such a page is on its own.
+        let group: PageGroup?
     }
 
     private static let fileName = "pages.json"

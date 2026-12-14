@@ -128,6 +128,66 @@ final class ConflictSafeSyncTests: XCTestCase {
         XCTAssertEqual(folder["children"] as? [String], [newId])
     }
 
+    /// A group saved to Zen is one POST: the folder, its pinned tabs and the
+    /// space with the folder added to its children.
+    func testAddFolderWritesFolderPinnedTabsAndSpaceInOnePost() async throws {
+        let server = MutableSyncServer()
+        try seed(server, id: "space-1", kind: "space", data: ["uuid": "space-1", "name": "Space", "children": ["t1"]])
+        let client = makeClient(transport: server)
+
+        let folderId = try await SpacesSyncService.addFolder(
+            client: client,
+            name: "Trip",
+            pages: [
+                SpacesSyncService.FolderPage(url: URL(string: "https://a.example/")!, title: "A"),
+                SpacesSyncService.FolderPage(url: URL(string: "https://b.example/")!, title: "B"),
+            ],
+            to: "space-1"
+        )
+
+        let posts = postRequests(server)
+        XCTAssertEqual(posts.count, 1)
+        let records = try postRecords(posts[0])
+        let folderRecord = try decryptedRecord(bso(records, id: folderId))
+        XCTAssertEqual(folderRecord["kind"] as? String, "folder")
+        let folder = try recordData(bso(records, id: folderId))
+        XCTAssertEqual(folder["folderId"] as? String, folderId)
+        XCTAssertEqual(folder["name"] as? String, "Trip")
+        XCTAssertEqual(folder["workspaceUuid"] as? String, "space-1")
+        let tabIds = try XCTUnwrap(folder["children"] as? [String])
+        XCTAssertEqual(tabIds.count, 2)
+        XCTAssertEqual(Set(records.compactMap { $0["id"] as? String }), Set(["space-1", folderId] + tabIds))
+
+        // The folder joins the space; its tabs belong to the folder alone.
+        let space = try recordData(bso(records, id: "space-1"))
+        XCTAssertEqual(space["children"] as? [String], ["t1", folderId])
+        for (index, tabId) in tabIds.enumerated() {
+            let tab = try recordData(bso(records, id: tabId))
+            XCTAssertEqual(tab["folderId"] as? String, folderId)
+            XCTAssertEqual(tab["workspaceUuid"] as? String, "space-1")
+            XCTAssertEqual(tab["pinned"] as? Bool, true)
+            XCTAssertEqual(tab["url"] as? String, index == 0 ? "https://a.example/" : "https://b.example/")
+        }
+    }
+
+    /// The space has to come from the read: nothing is written without it.
+    func testAddFolderRefusesWhenSpaceIsNotOnTheServer() async throws {
+        let server = MutableSyncServer()
+        let client = makeClient(transport: server)
+
+        do {
+            try await SpacesSyncService.addFolder(
+                client: client,
+                name: "Trip",
+                pages: [SpacesSyncService.FolderPage(url: URL(string: "https://a.example/")!, title: "A")],
+                to: "space-1"
+            )
+            XCTFail("expected a missing target")
+        } catch SyncError.targetMissing {
+        }
+        XCTAssertTrue(postRequests(server).isEmpty)
+    }
+
     /// (2b) A folder that belongs to another space never matches: the tab
     /// falls back to the space root instead of an unrelated folder.
     func testAddTabFolderInAnotherSpaceFallsBackToRoot() async throws {

@@ -551,6 +551,205 @@ enum SpacesSyncService {
         return AddTabOutcome(recordId: recordId, kind: kind, fellBackToPinned: fellBack)
     }
 
+    /// One page of a group on its way into a Zen folder.
+    struct FolderPage: Equatable {
+        let url: URL
+        let title: String
+    }
+
+    /// Saves a group of pages as one new Zen folder at the root of a space's
+    /// pinned tabs: one `folder` record, one pinned `tab` record per page and
+    /// the space's own record rewritten with the folder in its `children`. The
+    /// tabs are always pinned, whatever the normal-tabs setting says: a folder
+    /// holds only pinned tabs. Returns the folder's record id.
+    @discardableResult
+    static func addFolder(name: String, pages: [FolderPage], to spaceId: String) async throws -> String {
+        if AccountStore.isDemo {
+            return addFolderLocally(name: name, pages: pages, to: spaceId)
+        }
+        return try await AccountStore.withClient {
+            try await addFolder(client: $0, name: name, pages: pages, to: spaceId)
+        }
+    }
+
+    @discardableResult
+    static func addFolder(
+        client: SyncClient,
+        name: String,
+        pages: [FolderPage],
+        to spaceId: String
+    ) async throws -> String {
+        try await ensureWritable(client: client)
+        let folderId = UUID().uuidString.lowercased()
+        // Fixed before the first try, so the retry is idempotent.
+        let tabs = pages.map { (id: UUID().uuidString.lowercased(), page: $0) }
+        if safeSyncEnabled {
+            try await addFolderConflictSafe(client: client, folderId: folderId, name: name, tabs: tabs, to: spaceId)
+        } else {
+            try await addFolderLegacy(client: client, folderId: folderId, name: name, tabs: tabs, to: spaceId)
+        }
+        cacheAddedFolder(folderId: folderId, name: name, tabs: tabs, spaceId: spaceId)
+        NotificationCenter.default.post(name: .zenCompanionSnapshotStale, object: nil)
+        return folderId
+    }
+
+    /// The folder record, the pinned tab records inside it and the space with
+    /// the folder added to its children, from one read. The space must come
+    /// from that read (SPEC §7.5).
+    private static func folderBatch(
+        client: SyncClient,
+        records: [[String: Any]],
+        folderId: String,
+        name: String,
+        tabs: [(id: String, page: FolderPage)],
+        spaceId: String
+    ) async throws -> [SyncWriteRecord] {
+        let target = try await resolveAddTarget(
+            client: client,
+            records: records,
+            spaceId: spaceId,
+            folderId: nil,
+            kind: .pinned
+        )
+        let folder: [String: Any] = [
+            "id": folderId,
+            "kind": "folder",
+            "data": [
+                "folderId": folderId,
+                "name": name,
+                "icon": "",
+                "workspaceUuid": spaceId,
+                "parentFolderId": NSNull(),
+                "children": tabs.map(\.id)
+            ] as [String: Any]
+        ]
+        var writes = [SyncWriteRecord(id: folderId, cleartext: folder)]
+        for tab in tabs {
+            writes.append(
+                SyncWriteRecord(
+                    id: tab.id,
+                    cleartext: makeTabCleartext(
+                        recordId: tab.id,
+                        url: tab.page.url,
+                        title: tab.page.title,
+                        spaceId: spaceId,
+                        containerGuid: target.containerGuid,
+                        folderId: folderId,
+                        kind: .pinned
+                    )
+                )
+            )
+        }
+        writes.append(target.parentWrite(attaching: folderId, kind: .pinned, pinnedIds: cachedPinnedIds(in: spaceId)))
+        return writes
+    }
+
+    private static func addFolderConflictSafe(
+        client: SyncClient,
+        folderId: String,
+        name: String,
+        tabs: [(id: String, page: FolderPage)],
+        to spaceId: String
+    ) async throws {
+        for attempt in 0..<2 {
+            let (records, lastModified) = try await client.getCollectionWithMetadata(collection: collection)
+            let writes = try await folderBatch(
+                client: client,
+                records: records,
+                folderId: folderId,
+                name: name,
+                tabs: tabs,
+                spaceId: spaceId
+            )
+            let outcome = try await client.postRecords(
+                collection: collection,
+                records: writes,
+                ifUnmodifiedSince: lastModified
+            )
+            switch outcome {
+            case .applied:
+                return
+            case .preconditionFailed, .partialFailure:
+                if attempt == 1 { throw SyncError.conflict }
+            }
+        }
+        throw SyncError.conflict
+    }
+
+    private static func addFolderLegacy(
+        client: SyncClient,
+        folderId: String,
+        name: String,
+        tabs: [(id: String, page: FolderPage)],
+        to spaceId: String
+    ) async throws {
+        let records = try await client.getRecords(collection: collection)
+        let writes = try await folderBatch(
+            client: client,
+            records: records,
+            folderId: folderId,
+            name: name,
+            tabs: tabs,
+            spaceId: spaceId
+        )
+        // The space last: a failure in between leaves a folder nothing points
+        // to, never a space pointing to a folder that is not there.
+        for write in writes {
+            try await client.putRecord(collection: collection, id: write.id, object: write.cleartext)
+        }
+    }
+
+    /// The cached shape of a new folder, so the spaces show it before the next read.
+    private static func cachedFolder(
+        folderId: String,
+        name: String,
+        tabs: [(id: String, page: FolderPage)]
+    ) -> ZenFolder {
+        ZenFolder(
+            id: folderId,
+            name: name,
+            icon: nil,
+            tabs: tabs.map {
+                ZenTab(
+                    id: $0.id,
+                    url: $0.page.url.absoluteString,
+                    title: $0.page.title,
+                    iconURL: nil,
+                    icon: nil,
+                    hasStaticIcon: false
+                )
+            }
+        )
+    }
+
+    private static func cacheAddedFolder(
+        folderId: String,
+        name: String,
+        tabs: [(id: String, page: FolderPage)],
+        spaceId: String,
+        fallbackToDemo: Bool = false
+    ) {
+        // A live save never invents a cache: without one the next read fills it.
+        guard var cached = cachedSnapshot() ?? (fallbackToDemo ? DemoCatalog.snapshot : nil) else { return }
+        if let idx = cached.spaces.firstIndex(where: { $0.id == spaceId }) {
+            cached.spaces[idx].pinned = SpacesSyncEdits.insertingFolder(
+                cachedFolder(folderId: folderId, name: name, tabs: tabs),
+                into: cached.spaces[idx].pinned
+            )
+        }
+        cached.fetchedAt = Date()
+        cache(cached)
+    }
+
+    /// Sample-data save: same cache rewrite as a live save, no Firefox Sync.
+    private static func addFolderLocally(name: String, pages: [FolderPage], to spaceId: String) -> String {
+        let folderId = UUID().uuidString.lowercased()
+        let tabs = pages.map { (id: UUID().uuidString.lowercased(), page: $0) }
+        cacheAddedFolder(folderId: folderId, name: name, tabs: tabs, spaceId: spaceId, fallbackToDemo: true)
+        NotificationCenter.default.post(name: .zenCompanionSnapshotStale, object: nil)
+        return folderId
+    }
+
     /// Highest Zen Spaces engine version this contract describes (SPEC §7.5).
     static let supportedSpacesEngineVersion = 3
 
@@ -1729,6 +1928,11 @@ enum SpacesSyncService {
     /// Pure list/cache edits for delete + unsplit. Kept off the network path
     /// so tests can cover the same rewrite desktop applies on the next sync.
     enum SpacesSyncEdits {
+        /// A new folder joins the end of the space's pinned tabs.
+        static func insertingFolder(_ folder: ZenFolder, into pinned: [ZenItem]) -> [ZenItem] {
+            pinned + [.folder(folder)]
+        }
+
         /// Inserts a pinned tab at the space root, or inside the folder with
         /// the given id (any nesting depth). Falls back to the root when the
         /// folder does not exist.

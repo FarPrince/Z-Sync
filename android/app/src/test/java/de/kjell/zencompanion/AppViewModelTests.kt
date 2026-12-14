@@ -1118,6 +1118,12 @@ private class FakeBrowserRepository(
         return SpacesSyncService.AddTabOutcome("tab-${added.size}", kind)
     }
 
+    override suspend fun addFolder(
+        name: String,
+        pages: List<SpacesSyncService.FolderPage>,
+        spaceId: String,
+    ): String = "folder"
+
     override suspend fun deleteTab(id: String) {
         deleted += id
         deleteFailure?.let { throw it }
