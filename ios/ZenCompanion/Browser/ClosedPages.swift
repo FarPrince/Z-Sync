@@ -124,6 +124,14 @@ final class ClosedPagesStore {
         return removed
     }
 
+    /// Forgets the pages closed at or after [date].
+    func removeSince(_ date: Date) {
+        let kept = entries.filter { $0.closedAt < date }
+        guard kept.count != entries.count else { return }
+        entries = kept
+        scheduleSave()
+    }
+
     func removeAll() {
         entries = []
         saveTask?.cancel()

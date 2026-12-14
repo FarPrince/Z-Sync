@@ -177,4 +177,13 @@ final class ClosedPagesTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode([ClosedPage].self, from: data), [page])
         XCTAssertEqual(ClosedPageReason.manual.rawValue, "manual")
     }
+
+    func testRemovingSinceAPointKeepsOnlyOlderPages() {
+        let store = makeStore()
+        store.record(url: url("https://a.example"), reason: .manual, at: date(1_000))
+        store.record(url: url("https://b.example"), reason: .manual, at: date(2_000))
+        store.record(url: url("https://c.example"), reason: .manual, at: date(3_000))
+        store.removeSince(date(2_000))
+        XCTAssertEqual(store.entries.map(\.url), ["https://a.example"])
+    }
 }

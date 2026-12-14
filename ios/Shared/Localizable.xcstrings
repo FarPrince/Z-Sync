@@ -5219,7 +5219,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Removes the browsing history of the chosen time, and the cookies and site storage saved in it. You will be signed out of sites you signed into. Open pages and your Zen data stay."
+            "value": "Removes the browsing history and recently closed pages of the chosen time, and the cookies and site storage saved in it. You will be signed out of sites you signed into. Open pages and your Zen data stay."
           }
         }
       }

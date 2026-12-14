@@ -57,6 +57,10 @@ internal fun cleanedClosedPages(pages: List<ClosedPage>): List<ClosedPage> = pag
     if (address == page.url) page else page.copy(url = address)
 }
 
+/** [pages] without those closed at or after [since], epoch milliseconds. */
+internal fun closedPagesBefore(pages: List<ClosedPage>, since: Long): List<ClosedPage> =
+    pages.filter { it.closedAt < since }
+
 /** [pages] newest first, without what is older than 30 days, and no more than [limit]. */
 internal fun prunedClosedPages(
     pages: List<ClosedPage>,
@@ -171,6 +175,18 @@ object ClosedPages {
         }
         if (removed != null) scheduleSave()
         return removed
+    }
+
+    /** Forgets the pages closed at or after [since]. */
+    fun removeSince(since: Long) {
+        val changed = synchronized(lock) {
+            val current = _entries.value
+            val kept = closedPagesBefore(current, since)
+            if (kept.size == current.size) return@synchronized false
+            _entries.value = kept
+            true
+        }
+        if (changed) scheduleSave()
     }
 
     fun removeAll() {
