@@ -1,7 +1,11 @@
 package de.kjell.zencompanion.ui.screens
 
 import androidx.compose.material3.FilledTonalIconButton
+import de.kjell.zencompanion.data.AddressActions
+import de.kjell.zencompanion.data.AddressEntry
+import de.kjell.zencompanion.data.AddressKind
 import de.kjell.zencompanion.data.KeptPageLifetime
+import de.kjell.zencompanion.data.hostOf
 import de.kjell.zencompanion.data.SearchEssential
 import de.kjell.zencompanion.data.SearchEssentialsStore
 import de.kjell.zencompanion.ui.browser.PictureInPicture
@@ -331,6 +335,8 @@ fun MiniBrowserScreen(
     /** When unused tabs are archived, shown and changed at the archive's top. */
     keptPageLifetime: KeptPageLifetime,
     onSetKeptPageLifetime: (KeptPageLifetime) -> Unit,
+    /** A space picked from the address field: the app selects it. */
+    onSelectSpace: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -1114,6 +1120,7 @@ fun MiniBrowserScreen(
                     onOpenOverview = ::openOverview,
                     onShowOverview = ::fadeOverviewIn,
                     onOpenDownloads = { downloadsVisible = true },
+                    onSelectSpace = onSelectSpace,
                     onLeave = ::leaveBrowser,
                 )
                 }
@@ -1551,6 +1558,8 @@ private fun BrowserPageScreen(
     onShowOverview: () -> Unit,
     /** The downloads sheet, shown over the browser, not over a page. */
     onOpenDownloads: () -> Unit,
+    /** A space picked from the address field: the app selects it. */
+    onSelectSpace: (Int) -> Unit,
     /** The way out of the browser; with the spaces behind it the page closes instead. */
     onLeave: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1569,7 +1578,8 @@ private fun BrowserPageScreen(
         }
     }
     // The spaces own Back while they are open: they close first.
-    val drawerOpen = LocalSpacesDrawer.current?.isOpen == true
+    val spacesDrawer = LocalSpacesDrawer.current
+    val drawerOpen = spacesDrawer?.isOpen == true
 
     val viewModel = session.viewModel
     val webView = session.webView
@@ -1630,6 +1640,16 @@ private fun BrowserPageScreen(
         val appContext = context.applicationContext
         viewModel.installBookmarks(liveBookmarkStore(appContext))
         BookmarksSaving.changes.collect { viewModel.refreshBookmarkState() }
+    }
+
+    // The address field looks through the pages open on this phone. A private
+    // page belongs to its own profile and stays out of a normal page's list.
+    LaunchedEffect(viewModel) {
+        viewModel.openTabEntries = {
+            pages.store.pages.value
+                .filter { !it.isPrivate && it.url.isNotEmpty() }
+                .map { AddressEntry(AddressKind.OPEN_TAB, it.title.ifEmpty { hostOf(it.url) }, it.url) }
+        }
     }
 
     // Scroll-driven bar: tucks away on the way down, returns on the way up.
@@ -2739,6 +2759,30 @@ private fun BrowserPageScreen(
                             addressSubmitted = target.isNotEmpty()
                             openAddressTarget(target)
                             finishAddressEdit()
+                        },
+                        onPickCommand = { row ->
+                            viewModel.selectCommand()
+                            addressSubmitted = true
+                            finishAddressEdit()
+                            val command = row.command.orEmpty()
+                            if (row.kind == AddressKind.SPACE) {
+                                command.toIntOrNull()?.let(onSelectSpace)
+                                spacesDrawer?.open()
+                            } else {
+                                when (command) {
+                                    AddressActions.RELOAD -> reloadPage()
+                                    AddressActions.FIND -> {
+                                        viewModel.openFind()
+                                        session.translation.findInPageOpened()
+                                    }
+                                    AddressActions.SHARE -> shareUrl(context, effectiveUrl, state.currentTitle)
+                                    AddressActions.COPY_LINK -> if (effectiveUrl.isNotEmpty()) {
+                                        copyLink(context, effectiveUrl)
+                                        viewModel.confirmCopied()
+                                    }
+                                    AddressActions.DOWNLOADS -> onOpenDownloads()
+                                }
+                            }
                         },
                         // A private page shows none: they belong to the normal profile.
                         essentials = if (session.isPrivate) emptyList() else essentials,

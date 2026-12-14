@@ -869,6 +869,7 @@ struct SpacesBrowserView: View {
             essentials: SearchEssentialsStore.shared.tiles(snapshot: model.snapshot, signedIn: isSignedIn),
             onOpenSettings: { activeSheet = .account },
             startsInOverview: true,
+            onSelectSpace: { model.pagerMoved(to: $0) },
             // On the drawer the browser never closes; it has nowhere to go.
             onDismiss: {}
         )

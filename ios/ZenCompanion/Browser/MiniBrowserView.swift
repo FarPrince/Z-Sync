@@ -14,6 +14,8 @@ struct MiniBrowserView: View {
     let pages: OpenPagesStore
     let space: ZenSpace
     let allSpaces: [ZenSpace]
+    /// A space picked from the address field: the app selects it.
+    let onSelectSpace: (Int) -> Void
     /// Whether a save here may write a normal tab. Comes from the synced
     /// browser's capability, like the share sheet.
     var allowsNormalTabs = false
@@ -153,11 +155,15 @@ struct MiniBrowserView: View {
         essentials: [SearchEssential] = [],
         onOpenSettings: (() -> Void)? = nil,
         startsInOverview: Bool = false,
+        onSelectSpace: @escaping (Int) -> Void = { _ in },
         onDismiss: @escaping () -> Void
     ) {
         self.pages = pages
         self.space = space
         self.allSpaces = allSpaces
+        self.onSelectSpace = onSelectSpace
+        // The address field lists these spaces and switches to them.
+        pages.addressSpaces = allSpaces
         self.allowsNormalTabs = allowsNormalTabs
         self.canSave = canSave
         self.essentials = essentials
@@ -531,6 +537,7 @@ struct MiniBrowserView: View {
                 onPickSuggestion: pickSuggestion,
                 onPickAddress: pickAddress,
                 onPickVisit: pickVisit,
+                onPickCommand: pickCommand,
                 onOpenPages: openOverview,
                 overviewShown: overviewControls,
                 canSendToDevice: canSendToDevice,
@@ -2079,6 +2086,27 @@ private extension MiniBrowserView {
     private func pickVisit(_ visit: BrowserVisit) {
         model.openVisit(visit)
         endAddressEditing(afterSubmit: true)
+    }
+
+    /// A command or a space from the list: the field closes like for a page,
+    /// then the command runs on the page behind it.
+    private func pickCommand(_ row: AddressSuggestion) {
+        model.addressText = ""
+        endAddressEditing(afterSubmit: true)
+        let command = row.command ?? ""
+        if row.kind == .space {
+            if let index = Int(command) { onSelectSpace(index) }
+            spacesDrawer?.open()
+            return
+        }
+        switch command {
+        case AddressActions.reload: model.reload()
+        case AddressActions.find: model.presentFindOnPage()
+        case AddressActions.share: model.presentShare()
+        case AddressActions.copyLink: model.copyCurrentLink()
+        case AddressActions.downloads: openDownloads()
+        default: break
+        }
     }
 
     /// Ends the edit. The field lets go first; the composer and the short
