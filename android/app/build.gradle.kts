@@ -27,6 +27,8 @@ android {
         versionCode = 16
         versionName = "2.0"
         vectorDrawables { useSupportLibrary = true }
+        // Whether browser passkeys start on; only the test build turns it on.
+        buildConfigField("boolean", "BROWSER_PASSKEYS_DEFAULT", "false")
     }
 
     signingConfigs {
@@ -61,6 +63,7 @@ android {
             versionNameSuffix = "-test"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
+            buildConfigField("boolean", "BROWSER_PASSKEYS_DEFAULT", "true")
         }
     }
     compileOptions {
