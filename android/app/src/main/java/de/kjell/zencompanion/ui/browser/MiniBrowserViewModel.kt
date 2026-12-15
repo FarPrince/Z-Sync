@@ -13,6 +13,7 @@ import de.kjell.zencompanion.data.BrowserVisit
 import de.kjell.zencompanion.data.SaveKind
 import de.kjell.zencompanion.data.SearchEngines
 import de.kjell.zencompanion.data.SearchSuggestions
+import de.kjell.zencompanion.data.visitSuggestions
 import de.kjell.zencompanion.data.BookmarkDestination
 import de.kjell.zencompanion.data.AddressEntry
 import de.kjell.zencompanion.data.AddressKind
@@ -196,6 +197,8 @@ class MiniBrowserViewModel(
     private val readerParseDispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** Where a bookmark read or write to disk runs; tests hand in their own. */
     private val bookmarkDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** Where the address field's local matching runs; tests hand in their own. */
+    private val suggestionMatchDispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** Whether an account can take a save; asked each time, so a sign-out lands. */
     private val isSignedIn: () -> Boolean = { true },
     /** The Settings default a new page starts with. */
@@ -785,27 +788,35 @@ class MiniBrowserViewModel(
             return
         }
         val raw = _state.value.addressText.text
-        // Local, so it answers right away and also for a typed address.
         val query = _state.value.addressScope?.let { AddressQuery(it, raw.trim()) } ?: AddressQuery.parse(raw)
         val scope = query.scope
-        val history = when (scope) {
-            null -> BrowserHistory.suggestions(raw, _state.value.currentUrl)
-            AddressScope.HISTORY -> BrowserHistory.suggestions(
-                query.text, _state.value.currentUrl, AddressSearch.SCOPED_LIMIT,
-            )
-            else -> emptyList()
-        }
-        val sources = AddressSearch.match(addressEntries(), query, _state.value.currentUrl)
-        _state.update { it.copy(historySuggestions = history, sourceSuggestions = sources) }
-        publishSuggestionRows()
+        val current = _state.value.currentUrl
+        // Snapshots taken here, so the matching never reads state the screen is
+        // still changing. Both lists are immutable.
+        val entries = addressEntries()
+        val visits = BrowserHistory.visits.value
         // A scope searches its own source only: the engine has nothing to add.
         val url = if (scope != null) null else SearchSuggestions.requestUrl(raw, SearchEngines.current)
-        if (url == null) {
-            _state.update { it.copy(suggestions = emptyList()) }
-            publishSuggestionRows()
-            return
-        }
         suggestionJob = viewModelScope.launch {
+            // Local, so it answers without waiting for the engine and also for
+            // a typed address. Off the main thread: every keystroke scans the
+            // whole history and every bookmark, and the next one cancels it.
+            val (history, sources) = withContext(suggestionMatchDispatcher) {
+                val pages = when (scope) {
+                    null -> visitSuggestions(visits, raw, current)
+                    AddressScope.HISTORY -> visitSuggestions(visits, query.text, current, AddressSearch.SCOPED_LIMIT)
+                    else -> emptyList()
+                }
+                pages to AddressSearch.match(entries, query, current)
+            }
+            if (_state.value.addressText.text != raw || !_state.value.isAddressFocused) return@launch
+            _state.update {
+                // The same update drops the engine's phrases when there is nothing to ask.
+                val kept = if (url == null) emptyList() else it.suggestions
+                it.copy(historySuggestions = history, sourceSuggestions = sources, suggestions = kept)
+            }
+            publishSuggestionRows()
+            if (url == null) return@launch
             if (suggestionDebounceMs > 0) delay(suggestionDebounceMs)
             val body = try {
                 suggestionClient.fetch(url)
