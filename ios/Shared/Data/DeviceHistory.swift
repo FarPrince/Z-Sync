@@ -85,6 +85,9 @@ enum ZenHistory {
     /// The newest records one sync reads; the collection is too large to page through.
     static let readLimit = 500
 
+    /// Record ids named in one read, so the address stays short.
+    static let idsPerRequest = 50
+
     static let maxRecordsPerPost = 100
 
     /// Firefox's own cap on the visits one record keeps.

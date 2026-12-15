@@ -148,7 +148,9 @@ final class BrowserHistoryStore {
 
     /// The desktop's history, read by a sync, folded into the list.
     func mergeSynced(_ entries: [ZenHistory.Entry], deleted: Set<String>) {
-        visits = Self.withSyncedHistory(visits, entries: entries, deleted: deleted)
+        let merged = Self.withSyncedHistory(visits, entries: entries, deleted: deleted)
+        guard merged != visits else { return }
+        visits = merged
         scheduleSave()
     }
 
@@ -354,6 +356,15 @@ enum HistorySyncSettings {
         preferences.setString(String(milliseconds), PreferenceKeys.historyUploadedThrough, scope: .standard)
     }
 
+    /// When the desktop's history last changed, as the last sync saw it; 0 before the first read.
+    static func seenModified(_ preferences: PreferencesStoring) -> Double {
+        preferences.string(PreferenceKeys.historySeenModified, scope: .standard).flatMap { Double($0) } ?? 0
+    }
+
+    static func setSeenModified(_ modified: Double, _ preferences: PreferencesStoring) {
+        preferences.setString(String(modified), PreferenceKeys.historySeenModified, scope: .standard)
+    }
+
     static func milliseconds(_ date: Date) -> Int64 {
         Int64((date.timeIntervalSince1970 * 1000).rounded())
     }
@@ -376,6 +387,7 @@ final class HistorySyncService {
     private let preferences: PreferencesStoring
     private var lastRun: Date?
     private var running = false
+    private var forcedAfterRun = false
 
     init(history: BrowserHistoryStore = .shared, preferences: PreferencesStoring = AppServices.preferences) {
         self.history = history
@@ -392,66 +404,95 @@ final class HistorySyncService {
     /// Cheap to call from anywhere: a closed option, a missing account and a
     /// recent sync all return at once.
     func requestSync(force: Bool = false) {
-        guard isActive, !running else { return }
+        guard isActive else { return }
+        // A forced sync waits for the one running instead of being lost.
+        if running {
+            if force { forcedAfterRun = true }
+            return
+        }
         if !force, let lastRun, Date().timeIntervalSince(lastRun) < Self.minimumInterval { return }
         running = true
         lastRun = Date()
         Task {
-            defer { running = false }
-            // The next sync tries again; the list on the phone is untouched.
-            try? await AccountStore.withClient { client in try await self.sync(client: client) }
-        }
-    }
-
-    /// One sync: the desktop's newest records come in, the pages opened since the last one go out.
-    func sync(client: SyncClient) async throws {
-        let records = try await client.getRecentRecords(collection: ZenHistory.collection, limit: ZenHistory.readLimit)
-        var cleartexts: [[String: Any]] = []
-        for record in records {
-            guard let id = record["id"] as? String, !id.isEmpty,
-                  var cleartext = try? await client.decryptRecord(collection: ZenHistory.collection, record: record)
-            else { continue }
-            // The record id also rides on the envelope; the cleartext may leave it out.
-            if cleartext["id"] as? String == nil { cleartext["id"] = id }
-            cleartexts.append(cleartext)
-        }
-        var entries: [ZenHistory.Entry] = []
-        var deleted = Set<String>()
-        for cleartext in cleartexts {
-            switch ZenHistory.decode(cleartext) {
-            case .page(let entry): entries.append(entry)
-            case .tombstone(let id): deleted.insert(id)
-            case .dropped: break
+            defer {
+                running = false
+                if forcedAfterRun {
+                    forcedAfterRun = false
+                    requestSync(force: true)
+                }
             }
+            // The next sync tries again; the list on the phone is untouched.
+            try? await AccountStore.withClient { client in try await self.sync(client: client, force: force) }
         }
-        // A sign-out or a switch-off while the read ran: nothing of it is kept.
-        guard isActive else { return }
-        history.mergeSynced(entries, deleted: deleted)
-        let meta = try await client.metaGlobalPayload()
-        guard ZenHistory.isWritable(metaGlobal: meta) else { return }
-        try await upload(client: client, entries: entries, remote: cleartexts)
     }
 
-    private func upload(client: SyncClient, entries: [ZenHistory.Entry], remote: [[String: Any]]) async throws {
+    /// One sync: the desktop's newest records come in, unless its history is as
+    /// the last sync left it, and the pages opened since the last one go out.
+    func sync(client: SyncClient, force: Bool = false) async throws {
+        let modified = try await client.infoCollections()[ZenHistory.collection] ?? 0
+        let changed = force || modified != HistorySyncSettings.seenModified(preferences)
+        var cleartexts: [[String: Any]] = []
+        if changed {
+            let records = try await client.getRecentRecords(collection: ZenHistory.collection, limit: ZenHistory.readLimit)
+            for record in records {
+                guard let id = record["id"] as? String, !id.isEmpty,
+                      var cleartext = try? await client.decryptRecord(collection: ZenHistory.collection, record: record)
+                else { continue }
+                // The record id also rides on the envelope; the cleartext may leave it out.
+                if cleartext["id"] as? String == nil { cleartext["id"] = id }
+                cleartexts.append(cleartext)
+            }
+            var entries: [ZenHistory.Entry] = []
+            var deleted = Set<String>()
+            for cleartext in cleartexts {
+                switch ZenHistory.decode(cleartext) {
+                case .page(let entry): entries.append(entry)
+                case .tombstone(let id): deleted.insert(id)
+                case .dropped: break
+                }
+            }
+            // A sign-out or a switch-off while the read ran: nothing of it is kept.
+            guard isActive else { return }
+            history.mergeSynced(entries, deleted: deleted)
+            HistorySyncSettings.setSeenModified(modified, preferences)
+        }
+        try await upload(client: client, read: cleartexts)
+    }
+
+    private func upload(client: SyncClient, read: [[String: Any]]) async throws {
         let through = HistorySyncSettings.uploadedThrough(preferences)
         let candidates = history.visits.filter { HistorySyncSettings.milliseconds($0.lastVisited) > through }
         guard !candidates.isEmpty else { return }
+        let meta = try await client.metaGlobalPayload()
+        guard ZenHistory.isWritable(metaGlobal: meta) else { return }
         // A page the desktop read from this phone, or visited later itself, is already there.
         var remoteLast: [String: Int64] = [:]
-        for entry in entries { remoteLast[entry.id] = entry.lastVisitedMs ?? 0 }
-        let pending = candidates
-            .filter { visit in
-                guard let guid = visit.guid else { return true }
-                return (remoteLast[guid] ?? -1) < HistorySyncSettings.milliseconds(visit.lastVisited)
-            }
-            .map {
-                ZenHistory.LocalPage(
-                    url: $0.url,
-                    title: $0.title,
-                    lastVisitedMs: HistorySyncSettings.milliseconds($0.lastVisited),
-                    guid: $0.guid
-                )
-            }
+        for cleartext in read {
+            if case .page(let entry) = ZenHistory.decode(cleartext) { remoteLast[entry.id] = entry.lastVisitedMs ?? 0 }
+        }
+        let pendingVisits = candidates.filter { visit in
+            guard let guid = visit.guid else { return true }
+            return (remoteLast[guid] ?? -1) < HistorySyncSettings.milliseconds(visit.lastVisited)
+        }
+        // A record older than the newest ones read is rewritten from what is stored, not from nothing.
+        let readIDs = Set(read.compactMap { $0["id"] as? String })
+        let unread = pendingVisits.compactMap(\.guid).filter { !readIDs.contains($0) }
+        var remote = read
+        for record in try await client.getRecords(collection: ZenHistory.collection, ids: unread) {
+            guard let id = record["id"] as? String,
+                  var cleartext = try? await client.decryptRecord(collection: ZenHistory.collection, record: record)
+            else { continue }
+            if cleartext["id"] as? String == nil { cleartext["id"] = id }
+            remote.append(cleartext)
+        }
+        let pending = pendingVisits.map {
+            ZenHistory.LocalPage(
+                url: $0.url,
+                title: $0.title,
+                lastVisitedMs: HistorySyncSettings.milliseconds($0.lastVisited),
+                guid: $0.guid
+            )
+        }
         let plan = ZenHistory.uploadPlan(
             local: pending,
             watermarkMs: through,
@@ -502,6 +543,7 @@ final class HistorySyncService {
         if HistorySyncSettings.isOn(preferences) {
             HistorySyncSettings.setUploadedThrough(HistorySyncSettings.milliseconds(Date()), preferences)
         }
+        HistorySyncSettings.setSeenModified(0, preferences)
         history.forgetGuids()
     }
 }

@@ -152,6 +152,7 @@ object BrowserSettings {
     const val KEY_SYNC_HISTORY = "sync_history"
     /** The newest page (ms) the last history sync had already written; later pages are still to go. */
     const val KEY_HISTORY_UPLOADED_THROUGH = "history_uploaded_through"
+    const val KEY_HISTORY_SEEN_MODIFIED = "history_seen_modified"
     const val KEY_LOCK_PRIVATE_TABS = "lock_private_tabs"
     const val KEY_UNLOCK_PRIVATE_TABS_MANUALLY = "unlock_private_tabs_manually"
     const val KEY_KEPT_PAGE_LIFETIME = "kept_page_lifetime"
@@ -444,6 +445,19 @@ object BrowserSettings {
             putBoolean(KEY_SYNC_HISTORY, enabled)
             if (enabled && !wasEnabled) putLong(KEY_HISTORY_UPLOADED_THROUGH, now)
         }.apply()
+    }
+
+    /** When the desktop's history last changed, as the last sync saw it; 0 before the first read. */
+    fun getHistorySeenModified(context: Context): Double =
+        Double.fromBits(
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getLong(KEY_HISTORY_SEEN_MODIFIED, 0L),
+        )
+
+    fun setHistorySeenModified(context: Context, modified: Double) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putLong(KEY_HISTORY_SEEN_MODIFIED, modified.toBits())
+            .apply()
     }
 
     fun getHistoryUploadedThrough(context: Context): Long =
