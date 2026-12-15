@@ -2683,10 +2683,15 @@ final class MiniBrowserModel {
     /// responder. Writing the focused field from the focus callback deadlocks
     /// the keyboard queue, and the scene-update watchdog kills the app.
     func prepareAddressForEditing() {
-        guard let url = effectiveURL else { return }
-        let full = url.absoluteString
-        guard addressText != full else { return }
+        guard let full = addressForEditing, addressText != full else { return }
         addressText = full
+    }
+
+    /// What the editor opens on: the query of a results page of the default
+    /// engine, otherwise the full address.
+    var addressForEditing: String? {
+        guard let url = effectiveURL else { return nil }
+        return searchEngine.current.query(from: url) ?? url.absoluteString
     }
 
     /// Short host label for the collapsed bar. Call after the editor is gone.

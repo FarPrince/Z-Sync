@@ -572,7 +572,13 @@ class MiniBrowserViewModel(
     fun onAddressFocusChange(focused: Boolean) {
         if (focused == _state.value.isAddressFocused) return
         if (!focused) suggestionsSuspended = false
-        val text = if (focused) effectiveUrl() else displayHost(effectiveUrl())
+        // A results page of the default engine opens on the query that made
+        // it, not on the results address.
+        val text = if (focused) {
+            effectiveUrl().let { url -> SearchEngines.current.queryFrom(url) ?: url }
+        } else {
+            displayHost(effectiveUrl())
+        }
         _state.update {
             it.copy(
                 isAddressFocused = focused,
