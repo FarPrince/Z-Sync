@@ -322,7 +322,9 @@
     <string name="kept_close_page">Close page</string>
     <string name="kept_select_tab">Select tab</string>
     <string name="kept_selected_count">%1$d selected</string>
-    <string name="kept_select_close">Close</string>
+    <string name="kept_select_close">Close tabs</string>
+    <string name="kept_select_actions">Actions</string>
+    <string name="bookmark_tabs_title">%1$d tabs</string>
     <string name="kept_group_back">Back to all pages</string>
     <string name="kept_group_close">Close group</string>
     <plurals name="kept_group_count">

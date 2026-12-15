@@ -134,8 +134,6 @@ struct MiniBrowserView: View {
     /// How far the address bar swipe has moved the page.
     @State private var pageSwipe: CGFloat = 0
     @State private var paneWidth: CGFloat = 0
-    /// The page the device sheet was opened for, with the title it had then.
-    @State private var sendTabTarget: SendTabTarget?
     /// Tabs other devices sent here, and the line that announces them.
     @State private var inbox = SendTabInbox.shared
 
@@ -422,20 +420,6 @@ struct MiniBrowserView: View {
 
     private var privateChrome: Bool { model.isPrivate && !overviewControls }
 
-    /// Whether the page menu offers "Send to Device": the same signed-in flag
-    /// that unlocks saving, a web page, never a private one.
-    private var canSendToDevice: Bool {
-        SendToDeviceMenu.isVisible(signedIn: canSave, isPrivate: model.isPrivate, url: model.effectiveURL)
-    }
-
-    /// Opens the device list for the page that is on screen now.
-    private func presentSendToDevice() {
-        guard let url = model.effectiveURL else { return }
-        let title = model.pageTitle
-        withAnimation(barMotion) { model.collapseMenu() }
-        sendTabTarget = SendTabTarget(url: url, title: title)
-    }
-
     /// The pill was tapped: the bar opens out of it with the scroll's own
     /// spring (no overshoot, so the domain never swings sideways), but the
     /// controls and the dock wait for the glass instead of rising with it.
@@ -551,8 +535,6 @@ struct MiniBrowserView: View {
                 onPickSpace: pickSpace,
                 onOpenPages: openOverview,
                 overviewShown: overviewControls,
-                canSendToDevice: canSendToDevice,
-                onSendToDevice: presentSendToDevice,
                 onNewPage: { overviewControls ? openNewPage() : openNewPageFromBar() },
                 onOpenHistory: openHistory,
                 opensHistory: dockOpensHistory,
@@ -939,15 +921,6 @@ struct MiniBrowserView: View {
                 }
             } message: {
                 Text("kept.close_all_message")
-            }
-            .sheet(item: $sendTabTarget) { target in
-                SendToDeviceSheet(
-                    provider: SendTabProviders.current(),
-                    url: target.url,
-                    title: target.title
-                ) {
-                    sendTabTarget = nil
-                }
             }
             .onChange(of: pageSwipe) { _, offset in
                 if offset < 0, pages.neighbours.next == nil, !revealingNewPage { revealingNewPage = true }
@@ -2618,15 +2591,6 @@ private struct RecedingPageClip: Shape {
         guard radius > 0.5 else { return Path(rect.insetBy(dx: -2000, dy: -2000)) }
         return Path(roundedRect: rect, cornerRadius: radius, style: .continuous)
     }
-}
-
-/// The page the device sheet was opened for. Its address and title are taken
-/// when the menu row is tapped, so a later navigation cannot swap the page
-/// that is being sent.
-private struct SendTabTarget: Identifiable {
-    let id = UUID()
-    let url: URL
-    let title: String
 }
 
 /// Gives up the first responder now, so the keyboard starts down in the same
