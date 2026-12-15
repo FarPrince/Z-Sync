@@ -17,6 +17,9 @@ object ZenHistory {
     /** The newest records one sync reads; the collection is too large to page through. */
     const val READ_LIMIT = 500
 
+    /** Record ids named in one read, so the address stays short. */
+    const val IDS_PER_REQUEST = 50
+
     const val MAX_RECORDS_PER_POST = 100
 
     /** Firefox's own cap on the visits one record keeps. */

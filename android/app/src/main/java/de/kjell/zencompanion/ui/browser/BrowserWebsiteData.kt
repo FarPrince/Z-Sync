@@ -7,6 +7,7 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewDatabase
 import de.kjell.zencompanion.data.BrowserHistory
+import de.kjell.zencompanion.sync.HistorySyncService
 import de.kjell.zencompanion.data.ClosedPages
 import de.kjell.zencompanion.data.SitePermissions
 
@@ -64,23 +65,28 @@ internal fun cookieDomains(host: String): List<String> {
 fun clearRecentBrowserData(context: Context, minutes: Int) {
     val since = System.currentTimeMillis() - minutes * 60_000L
     ClosedPages.removeSince(since)
-    val hosts = BrowserHistory.clearSince(since).map { it.host }.filter { it.isNotEmpty() }.toSet()
+    val cleared = BrowserHistory.clearSince(since)
+    // Their Zen records go too, or the next sync would bring the pages back.
+    cleared.forEach { HistorySyncService.forget(context, it.guid) }
+    val hosts = cleared.map { it.host }.filter { it.isNotEmpty() }.toSet()
     if (hosts.isEmpty()) return
     val cookies = CookieManager.getInstance()
     val storage = WebStorage.getInstance()
+    // Hosts that share a parent expire its cookies once, not once each.
+    val expiries = LinkedHashSet<Pair<String, String>>()
     hosts.forEach { host ->
         listOf("https", "http").forEach { scheme ->
             storage.deleteOrigin("$scheme://$host")
-            val names = cookieNames(cookies.getCookie("$scheme://$host"))
-            names.forEach { name ->
+            cookieNames(cookies.getCookie("$scheme://$host")).forEach { name ->
                 // A cookie is only replaced by one with the same domain and
                 // path: the host's own, and one for each parent it may share.
-                cookies.setCookie("$scheme://$host", "$name=; Max-Age=0; Path=/")
+                expiries += "$scheme://$host" to "$name=; Max-Age=0; Path=/"
                 cookieDomains(host).forEach { domain ->
-                    cookies.setCookie("$scheme://$host", "$name=; Domain=$domain; Max-Age=0; Path=/")
+                    expiries += "$scheme://$host" to "$name=; Domain=$domain; Max-Age=0; Path=/"
                 }
             }
         }
     }
+    expiries.forEach { (url, cookie) -> cookies.setCookie(url, cookie) }
     cookies.flush()
 }

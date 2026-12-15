@@ -43,7 +43,7 @@ enum BlockedResourceReport {
       }
       // Added nodes wait for a quiet moment instead of being scanned inside
       // the mutation callback, where the scan would hold up the page's own
-      // rendering. A node inside one already waiting is covered by it.
+      // rendering.
       var pending = [], scanTimer = null;
       function drain() {
         scanTimer = null;
@@ -55,7 +55,6 @@ enum BlockedResourceReport {
         records.forEach(function (record) {
           record.addedNodes.forEach(function (node) {
             if (node.nodeType !== 1) return;
-            for (var i = 0; i < pending.length; i++) if (pending[i].contains(node)) return;
             pending.push(node);
           });
         });

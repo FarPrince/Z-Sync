@@ -339,7 +339,8 @@ enum BrowserWebsiteData {
         closedPages: ClosedPagesStore = .shared
     ) {
         let since = Date().addingTimeInterval(-TimeInterval(minutes) * 60)
-        history.removeSince(since)
+        // Their Zen records go too, or the next sync would bring the pages back.
+        for visit in history.removeSince(since) { HistorySyncService.shared.forget(guid: visit.guid) }
         closedPages.removeSince(since)
         Task { @MainActor in await BrowserSessionCookies.shared.clear(since: since) }
     }

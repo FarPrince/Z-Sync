@@ -434,7 +434,8 @@ object ContentBlocking {
             // refill at once. Only an answer from the lists still in place is
             // kept, so a publish that raced this call can't leave a stale one.
             if (matchCache.size >= MATCH_CACHE_LIMIT) matchCache.clear()
-            if (current === lists) matchCache[key] = it
+            matchCache[key] = it
+            if (current !== lists) matchCache.remove(key)
         }
         for (id in matching) {
             val category = FilterList.byId[id]?.category ?: continue
