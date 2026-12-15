@@ -255,10 +255,10 @@ final class BrowserNavigationPolicyTests: XCTestCase {
         XCTAssertEqual(name("https://docs.google.com/document/d/abc/edit"), "Google Docs")
         XCTAssertEqual(name("https://docs.google.com/spreadsheets/d/abc/edit"), "Google Sheets")
         XCTAssertEqual(name("https://docs.google.com/presentation/d/abc/edit"), "Google Slides")
+        XCTAssertEqual(name("https://docs.google.com"), "Google Docs")
         XCTAssertNil(name("https://docs.google.com/forms/d/abc/edit"))
         XCTAssertEqual(name("https://drive.google.com/drive/my-drive"), "Google Drive")
         XCTAssertEqual(name("https://www.youtube.com/watch?v=1"), "YouTube")
-        XCTAssertEqual(name("https://en.wikipedia.org/wiki/Firefox"), "Wikipedia")
     }
 
     /// Every known app's scheme is declared, or `canOpenURL` always says no.

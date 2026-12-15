@@ -1573,7 +1573,11 @@ final class MiniBrowserModel {
     /// The `https://` address to load instead of `url`, or nil when the page
     /// loads as asked. Remembers the upgrade for `loadDidFail`.
     func httpsUpgrade(for url: URL) -> URL? {
-        guard httpsOnly, let secure = HTTPSOnly.upgrade(url, except: httpsExceptions) else { return nil }
+        guard httpsOnly else {
+            upgradedLoad = nil
+            return nil
+        }
+        guard let secure = HTTPSOnly.upgrade(url, except: httpsExceptions) else { return nil }
         upgradedLoad = secure
         return secure
     }
@@ -2331,6 +2335,13 @@ final class MiniBrowserModel {
         return pageURL != nil || webView?.url != nil
     }
 
+    /// A loaded web page that is not private: a Home Screen icon would outlive
+    /// the private page it came from.
+    var canAddToHomeScreen: Bool {
+        guard !isPrivate, pageError == nil, let url = webView?.url ?? pageURL else { return false }
+        return ShareLink.httpURL(from: url) != nil
+    }
+
     /// The system share sheet for the page. A printable page also hands its
     /// print formatter and job name over, so the sheet offers Print the way
     /// Safari's does.
@@ -2342,6 +2353,12 @@ final class MiniBrowserModel {
             info.jobName = Self.printJobName(title: pageTitle, url: pageURL ?? webView.url)
             info.outputType = .general
             items += [info, webView.viewPrintFormatter()]
+        }
+        // The system builds "Add to Home Screen" from the web view itself:
+        // manifest, icon and web app. It offers it only to an app with the
+        // default-browser entitlement (docs/pending-approvals.md).
+        if canAddToHomeScreen, let webView {
+            items.append(webView)
         }
         guard let presenter = BrowserDownloads.topViewController() else { return }
         // Chrome's extra actions: a QR code, a long screenshot and, on a
@@ -2733,7 +2750,7 @@ final class MiniBrowserModel {
         let nsError = error as NSError
         let failing = nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL
             ?? (nsError.userInfo[NSURLErrorFailingURLStringErrorKey] as? String).flatMap(URL.init(string:))
-        let upgraded = PageTitle.sameDocument(failing, upgradedLoad)
+        let upgraded = failing?.scheme?.lowercased() == "https" && PageTitle.sameDocument(failing, upgradedLoad)
         let found = upgraded
             ? BrowserPageError.forUpgradedLoadFailure(domain: nsError.domain, code: nsError.code)
             : BrowserPageError.forLoadFailure(domain: nsError.domain, code: nsError.code)
@@ -2752,6 +2769,7 @@ final class MiniBrowserModel {
     /// document's commit says otherwise for itself.
     func pageDidCommit(loadedUnderCertificateException: Bool) {
         self.loadedUnderCertificateException = loadedUnderCertificateException
+        upgradedLoad = nil
         clearPageError()
         countedResources.removeAll()
         checkedResources = 0

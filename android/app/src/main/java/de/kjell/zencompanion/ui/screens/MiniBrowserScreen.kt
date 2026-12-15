@@ -23,7 +23,6 @@ import de.kjell.zencompanion.ui.theme.ZenLayout
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.print.PrintAttributes
 import android.print.PrintManager
@@ -251,6 +250,8 @@ import de.kjell.zencompanion.ui.theme.nebelwaldBackground
 import de.kjell.zencompanion.ui.theme.liftBorder
 import de.kjell.zencompanion.ui.theme.zenMenuItemColors
 import de.kjell.zencompanion.util.Haptics
+import de.kjell.zencompanion.webapp.sharePage
+import de.kjell.zencompanion.webapp.shareUrl
 import de.kjell.zencompanion.util.PageTitle
 import kotlin.math.abs
 import kotlin.math.max
@@ -486,6 +487,9 @@ fun MiniBrowserScreen(
     var pullPassedPoint by remember { mutableStateOf(false) }
     /** Why pinning a page from the overview failed. */
     var pinErrorRes by remember { mutableStateOf<Int?>(null) }
+    /** The page whose bookmark sheet the overview opened, and the one whose device list it did. */
+    var overviewBookmark by remember { mutableStateOf<MiniBrowserViewModel?>(null) }
+    var overviewSend by remember { mutableStateOf<Pair<String, String>?>(null) }
     var confirmCloseAll by remember { mutableStateOf(false) }
     var plusMenuOpen by remember { mutableStateOf(false) }
     /** The card the page stands in for; it shows once the page lands. */
@@ -1228,6 +1232,15 @@ fun MiniBrowserScreen(
                             }
                         },
                         onShare = { page -> shareUrl(context, page.url, page.title) },
+                        onBookmark = { page ->
+                            // The page's own view model makes the draft, as the page menu's Save tile does.
+                            pages.session(page.id)?.viewModel?.let { model ->
+                                model.installBookmarks(liveBookmarkStore(context.applicationContext))
+                                model.beginBookmark()
+                                overviewBookmark = model
+                            }
+                        },
+                        onSendToDevice = { page -> overviewSend = page.url to page.title },
                     )
                 }
             }
@@ -1338,6 +1351,17 @@ fun MiniBrowserScreen(
                         Text(stringResource(R.string.common_cancel))
                     }
                 },
+            )
+        }
+
+        overviewBookmark?.let { BrowserBookmarkSheetHost(it) }
+        overviewSend?.let { target ->
+            SendToDeviceSheet(
+                provider = sendTabProvider,
+                url = target.first,
+                title = target.second,
+                onDismiss = { overviewSend = null },
+                onSent = { overviewSend = null },
             )
         }
 
@@ -1909,7 +1933,10 @@ private fun BrowserPageScreen(
                 }
             }
         }
-        shareUrl(context, url, title, pageShareActions)
+        // A shortcut would outlive the private page, and a failed load has no
+        // page to add.
+        val addable = webView.takeUnless { session.isPrivate || state.pageError != null }
+        sharePage(context, addable, url, title, pageShareActions)
     }
 
     // "Translate page" needs a web document to read: an empty new tab has
@@ -3953,31 +3980,6 @@ private fun FindStep(
             modifier = Modifier.size(20.dp),
         )
     }
-}
-
-// MARK: - Share
-
-internal fun shareUrl(
-    context: Context,
-    url: String,
-    title: String,
-    actions: List<PageShareAction> = emptyList(),
-) {
-    if (url.isEmpty()) return
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, url)
-        if (title.isNotEmpty()) putExtra(Intent.EXTRA_SUBJECT, title)
-    }
-    val chooser = Intent.createChooser(intent, null)
-    // Android 14 and later let the sheet carry actions of the app's own.
-    if (actions.isNotEmpty() && PageShareActions.supported) {
-        chooser.putExtra(
-            Intent.EXTRA_CHOOSER_CUSTOM_ACTIONS,
-            PageShareActions.chooserActions(context, actions),
-        )
-    }
-    runCatching { context.startActivity(chooser) }
 }
 
 /** Prints the page through the system's print dialog. */

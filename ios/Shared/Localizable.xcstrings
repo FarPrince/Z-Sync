@@ -2073,6 +2073,36 @@
         }
       }
     },
+    "kept.select_close": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        }
+      }
+    },
+    "kept.select_tab": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select tab"
+          }
+        }
+      }
+    },
+    "kept.selected_count": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld selected"
+          }
+        }
+      }
+    },
     "legal.feedback": {
       "localizations": {
         "en": {
@@ -5528,6 +5558,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Synced with Zen through Firefox Sync"
+          }
+        }
+      }
+    },
+    "bookmarks.zen_toolbar_only_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide the Bookmarks Menu and other folders"
+          }
+        }
+      }
+    },
+    "bookmarks.zen_toolbar_only_title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bookmarks Toolbar only"
           }
         }
       }

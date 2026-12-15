@@ -206,7 +206,7 @@
     <string name="settings_open_space_links_externally">Open space links in default browser</string>
     <string name="settings_open_space_links_externally_subtitle">Links you open from the synced spaces drawer leave Tara Browser.</string>
     <string name="settings_passkeys">Passkeys (experimental)</string>
-    <string name="settings_passkeys_subtitle">Needs a password manager that trusts Tara Browser, such as Bitwarden. Applies to pages opened afterwards.</string>
+    <string name="settings_passkeys_subtitle">Some password managers (e.g. Bitwarden) work already; Google Password Manager follows after approval. Applies to pages opened afterwards.</string>
     <string name="settings_ask_before_apps">Ask before opening apps</string>
     <string name="settings_ask_before_apps_subtitle">When off, a tapped link to an app like YouTube opens that app right away.</string>
     <string name="settings_set_default_browser">Set as default browser</string>
@@ -326,6 +326,9 @@
     <string name="kept_pin_to_space">Pin to space</string>
     <string name="kept_copy_link">Copy link</string>
     <string name="kept_close_page">Close page</string>
+    <string name="kept_select_tab">Select tab</string>
+    <string name="kept_selected_count">%1$d selected</string>
+    <string name="kept_select_close">Close</string>
     <string name="kept_group_back">Back to all pages</string>
     <string name="kept_group_close">Close group</string>
     <plurals name="kept_group_count">
@@ -383,6 +386,14 @@
     <string name="browser_translate_site_always">Always translate</string>
     <string name="browser_translate_site_never">Never translate</string>
     <string name="browser_share">Share</string>
+    <string name="home_screen_add">Add to Home Screen</string>
+    <string name="home_screen_confirm">Add</string>
+    <string name="home_screen_failed">Couldn’t add it to the Home Screen. Try again.</string>
+    <string name="home_screen_name">Name</string>
+    <string name="home_screen_opens_as_app">Opens as an app</string>
+    <string name="home_screen_opens_in_tab">Opens in the browser</string>
+    <string name="web_app_return">Back to the app</string>
+    <string name="web_app_open_in_browser">Open in Browser</string>
     <string name="browser_pin_short">Pin</string>
     <string name="browser_save_short">Save</string>
 
