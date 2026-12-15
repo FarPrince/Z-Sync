@@ -727,16 +727,24 @@ class MiniBrowserViewModel(
         }
     }
 
+    /** Drops every suggestion list and keeps them closed until the field is edited again. */
+    private fun closeSuggestions() {
+        suggestionsSuspended = true
+        suggestionJob?.cancel()
+        clearSuggestionLists()
+        publishSuggestionRows()
+    }
+
+    private fun clearSuggestionLists() {
+        _state.update { it.copy(suggestions = emptyList(), historySuggestions = emptyList(), sourceSuggestions = emptyList()) }
+    }
 
     /**
      * Resolves raw address input to a fully-qualified URL (or search URL).
      * The caller loads the returned value; empty means nothing to load.
      */
     fun submitAddress(input: String): String {
-        suggestionsSuspended = true
-        suggestionJob?.cancel()
-        _state.update { it.copy(suggestions = emptyList(), historySuggestions = emptyList(), sourceSuggestions = emptyList()) }
-        publishSuggestionRows()
+        closeSuggestions()
         return formatBrowserInput(input)
     }
 
@@ -760,10 +768,7 @@ class MiniBrowserViewModel(
 
     /** A page from the history, picked from the list: its address to open. */
     fun selectVisit(visit: BrowserVisit): String {
-        suggestionsSuspended = true
-        suggestionJob?.cancel()
-        _state.update { it.copy(suggestions = emptyList(), historySuggestions = emptyList(), sourceSuggestions = emptyList()) }
-        publishSuggestionRows()
+        closeSuggestions()
         return visit.url
     }
 
@@ -775,7 +780,7 @@ class MiniBrowserViewModel(
     private fun refreshSuggestions() {
         suggestionJob?.cancel()
         if (suggestionsSuspended || !_state.value.isAddressFocused) {
-            _state.update { it.copy(suggestions = emptyList(), historySuggestions = emptyList(), sourceSuggestions = emptyList()) }
+            clearSuggestionLists()
             publishSuggestionRows()
             return
         }
@@ -866,10 +871,7 @@ class MiniBrowserViewModel(
 
     /** A space row, picked from the list: the field closes like for a page. */
     fun selectCommand() {
-        suggestionsSuspended = true
-        suggestionJob?.cancel()
-        _state.update { it.copy(suggestions = emptyList(), historySuggestions = emptyList(), sourceSuggestions = emptyList()) }
-        publishSuggestionRows()
+        closeSuggestions()
     }
 
     /** Back precedence: menus → address focus → web history → dismiss. */

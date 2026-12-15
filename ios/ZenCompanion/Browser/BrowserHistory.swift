@@ -227,11 +227,14 @@ final class BrowserHistoryStore {
     }
 
     /// Forgets the pages last open at or after [date].
-    func removeSince(_ date: Date) {
-        let kept = visits.filter { $0.lastVisited < date }
-        guard kept.count != visits.count else { return }
-        visits = kept
+    /// Returns them, so their Zen records can go too.
+    @discardableResult
+    func removeSince(_ date: Date) -> [BrowserVisit] {
+        let removed = visits.filter { $0.lastVisited >= date }
+        guard !removed.isEmpty else { return [] }
+        visits = visits.filter { $0.lastVisited < date }
         scheduleSave()
+        return removed
     }
 
     func removeAll() {

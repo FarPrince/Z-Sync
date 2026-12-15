@@ -89,8 +89,8 @@ class PageBlocker(
         val document = documents.get()
         // Google's sign-in prompt is one path of a host that also serves the
         // button, so a filter on the host can't tell them apart.
-        val prompt = settings.protects(WebProtection.GOOGLE_SIGN_IN_PROMPTS, pageHost) &&
-            ProtectionRules.isGoogleSignInPrompt(host, url.path)
+        val prompt = ProtectionRules.isGoogleSignInPrompt(host, url.path) &&
+            settings.protects(WebProtection.GOOGLE_SIGN_IN_PROMPTS, pageHost)
         if (!prompt) ContentBlocking.blockedCategory(host, pageHost, settings) ?: return false
         // A request from the previous document is still blocked, not counted.
         if (document == documents.get() && blocked.add(url.toString())) onBlockedCountChange(document, blocked.size)

@@ -166,9 +166,11 @@ class BlockList(
         private fun matchesSuffix(host: String, set: Set<String>): Boolean {
             if (set.isEmpty()) return false
             var start = 0
-            while (host.indexOf('.', start) >= 0) {
+            while (true) {
+                val dot = host.indexOf('.', start)
+                if (dot < 0) return false
                 if (host.substring(start) in set) return true
-                start = host.indexOf('.', start) + 1
+                start = dot + 1
             }
             return false
         }
