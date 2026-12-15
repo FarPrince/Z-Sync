@@ -160,10 +160,11 @@ internal object LinkProtection {
         "l.facebook.com", "lm.facebook.com", "l.messenger.com", "www.facebook.com", "facebook.com",
     )
 
-    private fun isGoogleHost(host: String): Boolean {
-        val name = host.removePrefix("www.")
-        return name == "google.com" || (name.startsWith("google.") && name.length in 8..12)
-    }
+    /** `google.com`, a country domain (`google.de`) or a second-level one (`google.com.au`, `google.co.uk`). */
+    private fun isGoogleHost(host: String): Boolean =
+        GOOGLE_HOST.matches(host.removePrefix("www."))
+
+    private val GOOGLE_HOST = Regex("google\\.(?:[a-z]{2,3}|com?\\.[a-z]{2})")
 
     /** The decoded value of one parameter when it is an http(s) address with a host. */
     private fun queryValue(parts: Parts, name: String): String? {
@@ -295,6 +296,8 @@ internal object ProtectionScript {
         return toBlob.apply(copy || this, arguments);
       };
       CanvasRenderingContext2D.prototype.getImageData = function () {
+        // A colour picker reads a pixel or two; only a read of a whole drawing is a fingerprint.
+        if (arguments[2] * arguments[3] < 64) return readPixels.apply(this, arguments);
         var copy = noisy(this.canvas);
         return copy ? readPixels.apply(copy.getContext('2d'), arguments) : readPixels.apply(this, arguments);
       };

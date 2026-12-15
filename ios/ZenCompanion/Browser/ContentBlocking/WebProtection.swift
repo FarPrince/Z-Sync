@@ -165,7 +165,8 @@ enum LinkProtection {
 
     private static func isGoogleHost(_ host: String) -> Bool {
         let name = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-        return name == "google.com" || (name.hasPrefix("google.") && (8...12).contains(name.count))
+        // `google.com`, a country domain (`google.de`) or a second-level one (`google.com.au`, `google.co.uk`).
+        return name.range(of: #"^google\.(?:[a-z]{2,3}|com?\.[a-z]{2})$"#, options: .regularExpression) != nil
     }
 
     /// The decoded value of one parameter when it is an http(s) address with a host.
@@ -306,6 +307,8 @@ enum ProtectionScript {
         return toBlob.apply(copy || this, arguments);
       };
       CanvasRenderingContext2D.prototype.getImageData = function () {
+        // A colour picker reads a pixel or two; only a read of a whole drawing is a fingerprint.
+        if (arguments[2] * arguments[3] < 64) return readPixels.apply(this, arguments);
         var copy = noisy(this.canvas);
         return copy ? readPixels.apply(copy.getContext('2d'), arguments) : readPixels.apply(this, arguments);
       };
