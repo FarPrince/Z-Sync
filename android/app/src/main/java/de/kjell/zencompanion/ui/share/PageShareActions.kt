@@ -48,8 +48,10 @@ object PageShareActions {
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     fun chooserActions(context: Context, actions: List<PageShareAction>): Array<ChooserAction> =
         actions.map { action ->
-            val intent = Intent(ACTION)
-                .setPackage(context.packageName)
+            // Named by class: the receiver is not exported and has no filter,
+            // so only an explicit intent reaches it.
+            val intent = Intent(context, PageShareReceiver::class.java)
+                .setAction(ACTION)
                 .putExtra(EXTRA_NAME, action.name)
             val pending = PendingIntent.getBroadcast(
                 context,
