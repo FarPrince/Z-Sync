@@ -1439,10 +1439,7 @@ struct MiniBrowserChrome<NavBar: View>: View {
     private var shareTile: some View {
         if model.effectiveURL != nil {
             Button {
-                model.presentShare(
-                    sendToDevice: canSendToDevice ? onSendToDevice : nil,
-                    showQRCode: onShowQRCode
-                )
+                model.presentShare(showQRCode: onShowQRCode)
             } label: {
                 tileLabel(systemName: "square.and.arrow.up", title: "browser.share")
             }

@@ -12,14 +12,12 @@ import de.kjell.zencompanion.R
 
 /**
  * What the page's share sheet offers beside the apps, as Chrome's does: print
- * the page, show its QR code, take it as one long image, and send it to
- * another device.
+ * the page, show its QR code, and take it as one long image.
  */
 enum class PageShareAction(val iconRes: Int, val labelRes: Int) {
     PRINT(R.drawable.ic_share_print, R.string.share_action_print),
     QR_CODE(R.drawable.ic_share_qr_code, R.string.share_action_qr_code),
     LONG_SCREENSHOT(R.drawable.ic_share_screenshot, R.string.share_action_long_screenshot),
-    SEND_TO_DEVICE(R.drawable.ic_share_devices, R.string.send_tab_title),
 }
 
 /**

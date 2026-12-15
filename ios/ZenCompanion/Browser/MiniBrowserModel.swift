@@ -2345,7 +2345,7 @@ final class MiniBrowserModel {
     /// The system share sheet for the page. A printable page also hands its
     /// print formatter and job name over, so the sheet offers Print the way
     /// Safari's does.
-    func presentShare(sendToDevice: (() -> Void)? = nil, showQRCode: (() -> Void)? = nil) {
+    func presentShare(showQRCode: (() -> Void)? = nil) {
         guard let url = effectiveURL else { return }
         var items: [Any] = [url]
         if canPrint, let webView {
@@ -2361,8 +2361,7 @@ final class MiniBrowserModel {
             items.append(webView)
         }
         guard let presenter = BrowserDownloads.topViewController() else { return }
-        // Chrome's extra actions: a QR code, a long screenshot and, on a
-        // signed-in account, Send to Device.
+        // Chrome's extra actions: a QR code and a long screenshot.
         var extras: [PageShareActivity] = []
         if let showQRCode {
             extras.append(PageShareActivity(
@@ -2375,12 +2374,6 @@ final class MiniBrowserModel {
                 title: String(localized: "share.long_screenshot"),
                 symbol: "camera.viewfinder"
             ) { [weak self] in self?.shareLongScreenshot() })
-        }
-        if let sendToDevice {
-            extras.append(PageShareActivity(
-                kind: "send", title: String(localized: "send_tab.title"),
-                symbol: "laptopcomputer.and.iphone", action: sendToDevice
-            ))
         }
         let sheet = UIActivityViewController(activityItems: items, applicationActivities: extras)
         sheet.completionWithItemsHandler = { type, completed, _, _ in

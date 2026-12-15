@@ -423,7 +423,7 @@ fun MiniBrowserScreen(
         pageBottomBand(navigationInset, minimalPageBand).toPx()
     }
     /** The status bar's strip above the page: a card leaves it out. */
-    val topBand = statusBars.getTop(density).toFloat()
+    val topBand = rememberWhileFocused(statusBars.getTop(density).toFloat())
     var screen by remember { mutableStateOf(Size.Zero) }
 
     val startsOnPage = showsPageOnFirstFrame(showOverview)
@@ -1900,16 +1900,12 @@ private fun BrowserPageScreen(
         ?: webView?.url
         ?: state.currentUrl.ifEmpty { session.startUrl }
 
-    // The share sheet's extra actions need a page that is on screen; Send to
-    // Device also a signed-in account, and never a private page.
+    // The share sheet's extra actions need a page that is on screen.
     val pageShareActions = buildList {
         if (webView != null && state.pageError == null && SendToDeviceMenu.isWebAddress(effectiveUrl)) {
             add(PageShareAction.PRINT)
             add(PageShareAction.QR_CODE)
             add(PageShareAction.LONG_SCREENSHOT)
-        }
-        if (SendToDeviceMenu.isVisible(signedIn, session.isPrivate, effectiveUrl)) {
-            add(PageShareAction.SEND_TO_DEVICE)
         }
     }
     // The page's address and title are taken when the sheet opens, so a later
@@ -1921,7 +1917,6 @@ private fun BrowserPageScreen(
             when (action) {
                 PageShareAction.PRINT -> webView?.let { printPage(context, it, title, url) }
                 PageShareAction.QR_CODE -> qrTarget = url to title
-                PageShareAction.SEND_TO_DEVICE -> sendTarget = url to title
                 PageShareAction.LONG_SCREENSHOT -> scope.launch {
                     val host = context.activity()
                     val shot = if (host != null && webView != null) {

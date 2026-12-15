@@ -99,6 +99,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
@@ -282,7 +283,22 @@ internal fun barBottomGap(navigationInset: Dp): Dp =
 internal fun dockNavigationInset(): Dp {
     val navigation = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val tappable = WindowInsets.tappableElement.asPaddingValues().calculateBottomPadding()
-    return if (tappable > 0.dp) navigation + BottomLift + RowGap else navigation
+    val inset = if (tappable > 0.dp) navigation + BottomLift + RowGap else navigation
+    return rememberWhileFocused(inset)
+}
+
+/**
+ * [value] while the window has focus, and the last value it had when it does
+ * not. Another window on top (the share sheet) can report the system bars as
+ * gone, which must not move what is laid out under it.
+ */
+@Composable
+internal fun <T> rememberWhileFocused(value: T): T {
+    val focused = LocalWindowInfo.current.isWindowFocused
+    val held = remember { arrayOfNulls<Any>(1) }
+    if (focused || held[0] == null) held[0] = value
+    @Suppress("UNCHECKED_CAST")
+    return held[0] as T
 }
 /** Air above the first row, so the bar background does not end flush with it.
  *  Small on purpose: the band belongs to the page's last line, not to the bar. */
