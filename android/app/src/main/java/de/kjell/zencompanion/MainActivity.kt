@@ -59,6 +59,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import de.kjell.zencompanion.review.PlayInAppReview
 import de.kjell.zencompanion.sync.HistorySyncService
+import de.kjell.zencompanion.sync.OpenTabMirror
 import de.kjell.zencompanion.sync.ZenSpaces
 import de.kjell.zencompanion.ui.AppViewModel
 import de.kjell.zencompanion.ui.browser.AppOffer
@@ -100,6 +101,7 @@ import de.kjell.zencompanion.ui.sheets.SyncedActivityContent
 import de.kjell.zencompanion.data.BookmarksSource
 import de.kjell.zencompanion.data.BrowserControlsMode
 import de.kjell.zencompanion.data.ContentBlocking
+import de.kjell.zencompanion.data.SnapshotCache
 import de.kjell.zencompanion.data.LaunchDestination
 import de.kjell.zencompanion.widget.LauncherAction
 import de.kjell.zencompanion.data.reachable
@@ -117,6 +119,7 @@ import de.kjell.zencompanion.ui.theme.ZenLayout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /** A web link another app handed over that has not opened yet. */
@@ -381,6 +384,30 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
     // The browser's pin path follows the account, including a sign-out that
     // happened while a page stayed open.
     SideEffect { pages.setSignedIn(signedIn) }
+
+    // "Sync open tabs": the open pages follow into Zen as normal tabs. A burst
+    // of navigation settles for a few seconds before it is written, and a
+    // failed write is tried again.
+    val mirrorOn = signedIn && preferences.syncOpenTabs &&
+        browser.snapshot.normalTabsCapability == ZenSpaces.NormalTabsCapability.ENABLED
+    val spaceIds by rememberUpdatedState(browser.snapshot.spaces.map { it.id })
+    LaunchedEffect(mirrorOn) {
+        if (!mirrorOn) return@LaunchedEffect
+        val mirror = OpenTabMirror.shared(context)
+        val remote = OpenTabMirror.remoteFor(context.applicationContext)
+        // collectLatest drops a pass a newer page list overtakes, which
+        // is also the wait that lets a burst of navigation settle.
+        pages.store.pages.collectLatest { list ->
+            delay(3_000L)
+            while (true) {
+                val outcome = mirror.sync(list, remote) {
+                    OpenTabMirror.spaceFor(SnapshotCache.lastSpaceId(context), spaceIds)
+                }
+                if (outcome != OpenTabMirror.Outcome.RETRY) break
+                delay(30_000L)
+            }
+        }
+    }
 
     // Android 12 and later: a fullscreen video over the page makes leaving the
     // app enter Picture in Picture. On older versions `onUserLeaveHint` asks.
@@ -979,6 +1006,7 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
             onSetSpacesFullScreen = { viewModel.setSpacesFullScreen(it) },
             onSetPeekSpaceTabs = { viewModel.setPeekSpaceTabs(it) },
             onSetSyncHistory = { viewModel.setSyncHistory(it) },
+            onSetSyncOpenTabs = { viewModel.setSyncOpenTabs(it) },
             onSetKeptPageLifetime = { viewModel.setKeptPageLifetime(it) },
             onSetDockOpensHistory = { viewModel.setDockOpensHistory(it) },
             onSetForceDark = { viewModel.setForceDark(it) },

@@ -37,6 +37,8 @@ struct ZenCompanionApp: App {
                         ContentBlocker.shared.start()
                         // Brings the browser's sign-ins back before any page opens.
                         await BrowserSessionCookies.shared.restore()
+                        // "Sync open tabs": the open pages follow into Zen.
+                        OpenTabMirrorDriver.shared.start()
                     }
             }
         }

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -145,6 +146,7 @@ fun SettingsSheet(
     onSetSpacesFullScreen: (Boolean) -> Unit,
     onSetPeekSpaceTabs: (Boolean) -> Unit,
     onSetSyncHistory: (Boolean) -> Unit,
+    onSetSyncOpenTabs: (Boolean) -> Unit,
     onSetKeptPageLifetime: (KeptPageLifetime) -> Unit,
     onSetDockOpensHistory: (Boolean) -> Unit,
     onSetSaveClosedTabs: (Boolean) -> Unit,
@@ -355,6 +357,7 @@ fun SettingsSheet(
                         onSetSpacesFullScreen = onSetSpacesFullScreen,
                         onSetPeekSpaceTabs = onSetPeekSpaceTabs,
                         onSetSyncHistory = onSetSyncHistory,
+                        onSetSyncOpenTabs = onSetSyncOpenTabs,
                         onSetEssentialsColumns = onSetEssentialsColumns,
                         onSetOpenSpaceLinksExternally = onSetOpenSpaceLinksExternally,
                     )
@@ -621,6 +624,7 @@ private fun SettingsZenSyncBody(
     onSetSpacesFullScreen: (Boolean) -> Unit,
     onSetPeekSpaceTabs: (Boolean) -> Unit,
     onSetSyncHistory: (Boolean) -> Unit,
+    onSetSyncOpenTabs: (Boolean) -> Unit,
     onSetEssentialsColumns: (EssentialsColumns) -> Unit,
     onSetOpenSpaceLinksExternally: (Boolean) -> Unit,
 ) {
@@ -673,6 +677,17 @@ private fun SettingsZenSyncBody(
                 normalTabsCapability = normalTabsCapability,
                 onSetSaveKind = onSetSaveKind,
             )
+            ZenListGroup {
+                ZenSwitchListItem(
+                    headline = stringResource(R.string.settings_sync_open_tabs),
+                    supportingText = stringResource(R.string.settings_sync_open_tabs_subtitle),
+                    icon = Icons.Outlined.Sync,
+                    checked = preferences.syncOpenTabs &&
+                        normalTabsCapability == ZenSpaces.NormalTabsCapability.ENABLED,
+                    onCheckedChange = onSetSyncOpenTabs,
+                    enabled = normalTabsCapability == ZenSpaces.NormalTabsCapability.ENABLED,
+                )
+            }
         }
     }
 

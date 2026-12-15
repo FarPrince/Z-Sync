@@ -104,6 +104,7 @@
 		3B237FB2D1D61A549C26F432 /* ZenBookmarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98DE716AE0F1316D64910B3E /* ZenBookmarks.swift */; };
 		3DDBF0EAB3BFDF5F84C460CA /* PageTitle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 827188806D099B9F7AF2BEDB /* PageTitle.swift */; };
 		3E5DED947C378656FDE0782A /* BrowserErrorPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D92EA7707307871E9728FD7 /* BrowserErrorPanel.swift */; };
+		79170317C1A81BC9577FB6E2 /* OpenTabMirror.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD067C1F98DDCB22F4F67B4E /* OpenTabMirror.swift */; };
 		3F63F1DC8A257023ADEE0E42 /* OpenPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55952BAF53B8CBCF9FA71385 /* OpenPages.swift */; };
 		A7C3F11E2D9B4E6F80A1C001 /* PrivateTabLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C3F11E2D9B4E6F80A1C002 /* PrivateTabLock.swift */; };
 		40950451FC9481AFD14A93B5 /* bookmarks-write-add.json in Resources */ = {isa = PBXBuildFile; fileRef = 204B7E91A5865811A278C251 /* bookmarks-write-add.json */; };
@@ -192,6 +193,7 @@
 		7ED41C6BFBB5645190037D4D /* SendToDeviceSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B52B5FE1EFF4678943A00039 /* SendToDeviceSheet.swift */; };
 		7F1289F85F867D83323CCEA4 /* SignInModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E57B1A6F693633277A260F1A /* SignInModelTests.swift */; };
 		7F64D691061B86CA6456244E /* BrowserHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4394F339B705E885D15E1167 /* BrowserHistoryTests.swift */; };
+		6CBE759AD4FD57C14AE9853E /* OpenTabMirrorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E421EBC6DF9FDEA937206A5 /* OpenTabMirrorTests.swift */; };
 		80654C37C48DE7A9A7ECA7F0 /* TabRenameTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E58A5BF21D5EDB0AC72578C /* TabRenameTests.swift */; };
 		819D3B20142E7D50858FCD7B /* ZenSpaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF41F4460A4B104133824554 /* ZenSpaces.swift */; };
 		82E6F9A335829AE341517911 /* SyncClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55EC7A1C85AEE633291565D0 /* SyncClient.swift */; };
@@ -500,6 +502,7 @@
 		4F46A4856A9FC76E017488E0 /* wire-split-normal-pinned-false.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "wire-split-normal-pinned-false.json"; sourceTree = "<group>"; };
 		507FC1BF70120CEA3A004B08 /* OnboardingComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingComponents.swift; sourceTree = "<group>"; };
 		544D61A0C22AF3A6A2CC3310 /* DeviceHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceHistory.swift; sourceTree = "<group>"; };
+		BD067C1F98DDCB22F4F67B4E /* OpenTabMirror.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenTabMirror.swift; sourceTree = "<group>"; };
 		55952BAF53B8CBCF9FA71385 /* OpenPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenPages.swift; sourceTree = "<group>"; };
 		A7C3F11E2D9B4E6F80A1C002 /* PrivateTabLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivateTabLock.swift; sourceTree = "<group>"; };
 		55EC7A1C85AEE633291565D0 /* SyncClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncClient.swift; sourceTree = "<group>"; };
@@ -560,6 +563,7 @@
 		8C6D60DD2114481D3BAC5617 /* SearchEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchEngine.swift; sourceTree = "<group>"; };
 		8D44B0C7D3B16A2D94103C24 /* wire-tab-pinned-default.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "wire-tab-pinned-default.json"; sourceTree = "<group>"; };
 		8E29C74A36052BB9170A3AF7 /* CryptoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CryptoTests.swift; sourceTree = "<group>"; };
+		5E421EBC6DF9FDEA937206A5 /* OpenTabMirrorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenTabMirrorTests.swift; sourceTree = "<group>"; };
 		8E58A5BF21D5EDB0AC72578C /* TabRenameTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabRenameTests.swift; sourceTree = "<group>"; };
 		8F1C4B3602A1AFDB918B54C4 /* FxAClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FxAClient.swift; sourceTree = "<group>"; };
 		8F27998713E98C7558ABFC2C /* easyprivacy.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = easyprivacy.txt; sourceTree = "<group>"; };
@@ -851,6 +855,7 @@
 				64F1D8367C0B85E2075F184B /* MiniBrowserWebView.swift */,
 				0570559932E91B74AF408BDE /* NativeAddressField.swift */,
 				55952BAF53B8CBCF9FA71385 /* OpenPages.swift */,
+				BD067C1F98DDCB22F4F67B4E /* OpenTabMirror.swift */,
 				A7C3F11E2D9B4E6F80A1C002 /* PrivateTabLock.swift */,
 				C056CE59766CCA095FBAF28B /* OpenPagesOverview.swift */,
 				2E4D313AEB97480C7FAC8F1F /* PopupBlocking.swift */,
@@ -916,6 +921,7 @@
 				4E563C89F43BC1D6920D7A07 /* SiteTranslationRulesTests.swift */,
 				06F668E54E35497DBE22EECC /* SyncSetupTests.swift */,
 				8E58A5BF21D5EDB0AC72578C /* TabRenameTests.swift */,
+				5E421EBC6DF9FDEA937206A5 /* OpenTabMirrorTests.swift */,
 				99B51357B9DD4FB7146B2894 /* WebKeyboardAccessoryTests.swift */,
 				A7902B14B98731E70CA1C100 /* WebPushECETests.swift */,
 				30B15F4C45B25CAC1BDBEE15 /* ZenIconTests.swift */,
@@ -1530,6 +1536,7 @@
 				0F00479F996426DE1318563E /* OnboardingWelcome.swift in Sources */,
 				A9B93B85D26264D337B12F4B /* OnboardingZenPages.swift in Sources */,
 				3F63F1DC8A257023ADEE0E42 /* OpenPages.swift in Sources */,
+				79170317C1A81BC9577FB6E2 /* OpenTabMirror.swift in Sources */,
 				A7C3F11E2D9B4E6F80A1C001 /* PrivateTabLock.swift in Sources */,
 				0C2D375F1229B9087E2E4598 /* OpenPagesOverview.swift in Sources */,
 				3DDBF0EAB3BFDF5F84C460CA /* PageTitle.swift in Sources */,
@@ -1674,6 +1681,7 @@
 				74CEE128A1B17B46BD622B2F /* SyncTransport.swift in Sources */,
 				498F3D4ABBE278BED660C9D4 /* SyncTransportTests.swift in Sources */,
 				80654C37C48DE7A9A7ECA7F0 /* TabRenameTests.swift in Sources */,
+				6CBE759AD4FD57C14AE9853E /* OpenTabMirrorTests.swift in Sources */,
 				AAF3D4FDB21548A65F95CEA8 /* ThemeViews.swift in Sources */,
 				E2F007B8C920161DC118F03F /* WebKeyboardAccessoryTests.swift in Sources */,
 				771F0F39F0D7B62CCA421134 /* WebPushECE.swift in Sources */,

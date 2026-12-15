@@ -498,15 +498,32 @@ enum SpacesSyncService {
         title: String,
         to spaceId: String,
         folderId: String? = nil,
-        kind: SaveKind = .pinned
+        kind: SaveKind = .pinned,
+        pinFallback: Bool = true
     ) async throws -> AddTabOutcome {
         if AccountStore.isDemo {
+            if !pinFallback, kind == .normal,
+               normalizedDemoCapability(in: cachedSnapshot() ?? DemoCatalog.snapshot) != .enabled {
+                throw NormalTabsUnavailable()
+            }
             return addTabLocally(url: url, title: title, to: spaceId, folderId: folderId, kind: kind)
         }
         return try await AccountStore.withClient {
-            try await addTab(client: $0, url: url, title: title, to: spaceId, folderId: folderId, kind: kind)
+            try await addTab(
+                client: $0,
+                url: url,
+                title: title,
+                to: spaceId,
+                folderId: folderId,
+                kind: kind,
+                pinFallback: pinFallback
+            )
         }
     }
+
+    /// A write that must not pin was asked for while Zen does not sync normal
+    /// tabs: nothing was written.
+    struct NormalTabsUnavailable: Error {}
 
     @discardableResult
     static func addTab(
@@ -515,7 +532,8 @@ enum SpacesSyncService {
         title: String,
         to spaceId: String,
         folderId: String? = nil,
-        kind requestedKind: SaveKind = .pinned
+        kind requestedKind: SaveKind = .pinned,
+        pinFallback: Bool = true
     ) async throws -> AddTabOutcome {
         try await ensureWritable(client: client)
         // Live safety gate (SPEC §7): a normal write re-reads the synced prefs
@@ -525,6 +543,8 @@ enum SpacesSyncService {
         var kind = requestedKind
         var fellBack = false
         if kind == .normal, await syncedPrefs(client: client).normalTabsCapability != .enabled {
+            // A caller that must not pin (the open-tabs mirror) writes nothing.
+            if !pinFallback { throw NormalTabsUnavailable() }
             kind = .pinned
             fellBack = true
         }
@@ -1141,6 +1161,81 @@ enum SpacesSyncService {
             cache(SpacesSyncEdits.renaming(id: id, staticLabel: normalized, in: cached))
         }
         NotificationCenter.default.post(name: .zenCompanionSnapshotStale, object: nil)
+    }
+
+    /// Points a normal tab at the page's new address and title: the open-tabs
+    /// mirror's update. Only `url` and `title` change; everything else the
+    /// record carries stays as written (SPEC §7.5). A record that is gone
+    /// throws `SyncError.targetMissing`.
+    static func updateTabAddress(id: String, url: URL, title: String) async throws {
+        if AccountStore.isDemo {
+            if let cached = cachedSnapshot() {
+                cache(SpacesSyncEdits.retargeting(id: id, url: url.absoluteString, title: title, in: cached))
+            }
+            NotificationCenter.default.post(name: .zenCompanionSnapshotStale, object: nil)
+            return
+        }
+        try await AccountStore.withClient { try await updateTabAddress(client: $0, id: id, url: url, title: title) }
+    }
+
+    static func updateTabAddress(client: SyncClient, id: String, url: URL, title: String) async throws {
+        try await ensureWritable(client: client)
+        if safeSyncEnabled {
+            try await addressTabConflictSafe(client: client, id: id, url: url.absoluteString, title: title)
+        } else {
+            let incoming = try await decryptedCollection(client: client)
+            guard let write = addressWrite(id: id, url: url.absoluteString, title: title, incoming: incoming) else {
+                throw SyncError.targetMissing
+            }
+            try await client.putRecord(collection: collection, id: write.id, object: write.cleartext)
+        }
+        if let cached = cachedSnapshot() {
+            cache(SpacesSyncEdits.retargeting(id: id, url: url.absoluteString, title: title, in: cached))
+        }
+        NotificationCenter.default.post(name: .zenCompanionSnapshotStale, object: nil)
+    }
+
+    private static func addressTabConflictSafe(
+        client: SyncClient,
+        id: String,
+        url: String,
+        title: String
+    ) async throws {
+        for attempt in 0..<2 {
+            let (records, lastModified) = try await client.getCollectionWithMetadata(collection: collection)
+            let incoming = try await decryptedCleartexts(client: client, records: records)
+            guard let write = addressWrite(id: id, url: url, title: title, incoming: incoming) else {
+                throw SyncError.targetMissing
+            }
+            let outcome = try await client.postRecords(
+                collection: collection,
+                records: [write],
+                ifUnmodifiedSince: lastModified
+            )
+            switch outcome {
+            case .applied:
+                return
+            case .preconditionFailed, .partialFailure:
+                if attempt == 1 { throw SyncError.conflict }
+            }
+        }
+        throw SyncError.conflict
+    }
+
+    /// The rewritten record, or nil when it is not a live normal tab.
+    private static func addressWrite(
+        id: String,
+        url: String,
+        title: String,
+        incoming: [IncomingCleartext]
+    ) -> SyncWriteRecord? {
+        guard let rec = incoming.first(where: { $0.id == id }), rec.kind == "tab", isNormalTab(rec.data) else {
+            return nil
+        }
+        var data = rec.data
+        data["url"] = url
+        data["title"] = title
+        return rewrittenWrite(rec, data: data)
     }
 
     /// Moves a pinned tab into a folder of the same space, or back to the space
@@ -2077,6 +2172,32 @@ enum SpacesSyncService {
             }
             return [item]
         }
+    }
+
+    /// Local cache after a normal tab follows its page: the address and title
+    /// change in the space's normal (`tabs`) bucket; pinned tabs and essentials
+    /// are left alone.
+    static func retargeting(id: String, url: String, title: String, in snapshot: ZenSnapshot) -> ZenSnapshot {
+        var next = snapshot
+        next.spaces = next.spaces.map { space in
+            var copy = space
+            copy.tabs = copy.tabs.map { item in
+                guard case .tab(let tab) = item, tab.id == id else { return item }
+                let changed = ZenTab(
+                    id: tab.id,
+                    url: url,
+                    title: title,
+                    iconURL: tab.iconURL,
+                    icon: tab.icon,
+                    hasStaticIcon: tab.hasStaticIcon,
+                    staticLabel: tab.staticLabel
+                )
+                return .tab(changed)
+            }
+            return copy
+        }
+        next.fetchedAt = Date()
+        return next
     }
 
     /// Local cache after renaming a tab: `staticLabel` is updated everywhere

@@ -19,6 +19,7 @@ import de.kjell.zencompanion.data.ForceDarkSchedule
 import de.kjell.zencompanion.data.LaunchDestination
 import de.kjell.zencompanion.widget.LauncherAction
 import de.kjell.zencompanion.data.OnboardingChoices
+import de.kjell.zencompanion.data.OpenPagesStore
 import de.kjell.zencompanion.data.SaveKind
 import de.kjell.zencompanion.data.SearchEngine
 import de.kjell.zencompanion.data.SearchEngines
@@ -31,6 +32,7 @@ import de.kjell.zencompanion.favicon.FaviconLoader
 import de.kjell.zencompanion.sync.FxAClient
 import de.kjell.zencompanion.sync.FxACrypto
 import de.kjell.zencompanion.sync.HistorySyncService
+import de.kjell.zencompanion.sync.OpenTabMirror
 import de.kjell.zencompanion.sync.BookmarksSyncService
 import de.kjell.zencompanion.sync.SendTabProvider
 import de.kjell.zencompanion.sync.SendTabProviders
@@ -223,6 +225,8 @@ data class PreferencesState(
     /** A tab tapped in a space floats over the spaces as a preview card. */
     val peekSpaceTabs: Boolean = false,
     val syncHistory: Boolean = false,
+    /** Pages open here are mirrored as normal tabs in a Zen space. */
+    val syncOpenTabs: Boolean = false,
     /** How long an open page stays once it was last used. */
     val keptPageLifetime: KeptPageLifetime = KeptPageLifetime.MONTH,
     val saveClosedTabs: Boolean = true,
@@ -261,6 +265,7 @@ interface PreferencesRepository {
     fun setSpacesFullScreen(enabled: Boolean)
     fun setPeekSpaceTabs(enabled: Boolean)
     fun setSyncHistory(enabled: Boolean) {}
+    fun setSyncOpenTabs(enabled: Boolean) {}
     fun setKeptPageLifetime(lifetime: KeptPageLifetime)
     fun setSaveClosedTabs(enabled: Boolean)
     fun setKeepPinnedTabs(enabled: Boolean)
@@ -297,6 +302,7 @@ internal class AndroidPreferencesRepository(private val context: Context) : Pref
         spacesFullScreen = BrowserSettings.getSpacesFullScreen(context),
         peekSpaceTabs = BrowserSettings.getPeekSpaceTabs(context),
         syncHistory = BrowserSettings.getSyncHistory(context),
+        syncOpenTabs = BrowserSettings.getSyncOpenTabs(context),
         keptPageLifetime = BrowserSettings.getKeptPageLifetime(context),
         saveClosedTabs = BrowserSettings.getSaveClosedTabs(context),
         keepPinnedTabs = BrowserSettings.getKeepPinnedTabs(context),
@@ -340,6 +346,9 @@ internal class AndroidPreferencesRepository(private val context: Context) : Pref
 
     override fun setSyncHistory(enabled: Boolean) =
         BrowserSettings.setSyncHistory(context, enabled)
+
+    override fun setSyncOpenTabs(enabled: Boolean) =
+        BrowserSettings.setSyncOpenTabs(context, enabled)
 
     override fun setKeptPageLifetime(lifetime: KeptPageLifetime) =
         BrowserSettings.setKeptPageLifetime(context, lifetime)
@@ -1105,6 +1114,18 @@ class AppViewModel(
         _preferences.value = _preferences.value.copy(syncHistory = enabled)
         // Switched on, the desktop's history comes in at once.
         if (enabled) HistorySyncService.requestSync(appContext, force = true)
+    }
+
+    fun setSyncOpenTabs(enabled: Boolean) {
+        preferencesRepository.setSyncOpenTabs(enabled)
+        _preferences.value = _preferences.value.copy(syncOpenTabs = enabled)
+        // The pages open now stay on the phone; off, the tabs in Zen are left be.
+        val mirror = OpenTabMirror.shared(appContext)
+        if (enabled) {
+            mirror.enable(OpenPagesStore.shared(appContext).pages.value.map { it.id })
+        } else {
+            mirror.disable()
+        }
     }
 
     fun setKeptPageLifetime(lifetime: KeptPageLifetime) {

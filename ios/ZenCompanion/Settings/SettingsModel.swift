@@ -169,6 +169,16 @@ final class SettingsModel {
         }
     }
 
+    /// The pages open in the browser are mirrored as normal tabs in a Zen
+    /// space. Off until chosen; the pages open at that moment stay on the phone.
+    var syncOpenTabs: Bool {
+        didSet {
+            guard syncOpenTabs != oldValue else { return }
+            preferences.setBool(syncOpenTabs, PreferenceKeys.syncOpenTabs, scope: .standard)
+            OpenTabMirrorDriver.shared.setEnabled(syncOpenTabs)
+        }
+    }
+
     /// A tab tapped inside a space floats as a preview card over the spaces
     /// instead of opening in the browser. Off by default; read by the spaces
     /// screen.
@@ -391,6 +401,7 @@ final class SettingsModel {
             : preferences.bool(BookmarksSaving.zenToolbarOnlyKey, scope: .standard)
         self.peekSpaceTabs = preferences.bool(PreferenceKeys.peekSpaceTabs, scope: .standard)
         self.syncHistory = HistorySyncSettings.isOn(preferences)
+        self.syncOpenTabs = preferences.bool(PreferenceKeys.syncOpenTabs, scope: .standard)
         self.launchDestination = LaunchDestination.stored(in: preferences)
         self.askBeforeOpeningApps = preferences.bool(PreferenceKeys.askBeforeOpeningApps, scope: .standard)
         self.httpsOnly = preferences.bool(PreferenceKeys.httpsOnly, scope: .standard)

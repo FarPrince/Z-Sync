@@ -3272,6 +3272,26 @@
         }
       }
     },
+    "settings.sync_open_tabs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync open tabs"
+          }
+        }
+      }
+    },
+    "settings.sync_open_tabs.subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the pages you open here as normal tabs in your Zen space, and remove them when you close the page. Pages already open and private pages stay on this phone."
+          }
+        }
+      }
+    },
     "settings.spaces": {
       "localizations": {
         "en": {

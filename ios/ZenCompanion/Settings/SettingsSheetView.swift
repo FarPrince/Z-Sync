@@ -273,6 +273,16 @@ struct SettingsSheet: View {
                         saveKindRow
                             .groupedCard(scheme)
 
+                        SettingsToggleRow(
+                            title: "settings.sync_open_tabs",
+                            systemImage: "arrow.triangle.2.circlepath",
+                            scheme: scheme,
+                            subtitle: "settings.sync_open_tabs.subtitle",
+                            isOn: $model.syncOpenTabs
+                        )
+                        .disabled(normalTabsCapability != .enabled)
+                        .groupedCard(scheme)
+
                         if normalTabsCapability == .disabled {
                             Text("settings.save_kind.normal_disabled_caption")
                                 .zenFont(12, design: .rounded)

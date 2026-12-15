@@ -570,6 +570,7 @@ object SpacesSyncService {
         spaceId: String,
         folderId: String? = null,
         kind: SaveKind = SaveKind.PINNED,
+        pinFallback: Boolean = true,
     ): AddTabOutcome {
         if (AccountStore.isDemo(context)) {
             // Demo catalog contains normal tabs, so its capability is ENABLED.
@@ -577,7 +578,15 @@ object SpacesSyncService {
             return AddTabOutcome(recordId = recordId, kind = kind, fellBackToPinned = false)
         }
         return AccountStore.withClient(context) {
-            addTab(client = it, url = url, title = title, spaceId = spaceId, folderId = folderId, kind = kind)
+            addTab(
+                client = it,
+                url = url,
+                title = title,
+                spaceId = spaceId,
+                folderId = folderId,
+                kind = kind,
+                pinFallback = pinFallback,
+            )
         }
     }
 
@@ -622,6 +631,7 @@ object SpacesSyncService {
         spaceId: String,
         folderId: String? = null,
         kind: SaveKind = SaveKind.PINNED,
+        pinFallback: Boolean = true,
     ): AddTabOutcome =
         withContext(Dispatchers.IO) {
             ensureWritable(client)
@@ -636,6 +646,8 @@ object SpacesSyncService {
                     ZenSpaces.NormalTabsCapability.ABSENT
                 }
                 if (capability != ZenSpaces.NormalTabsCapability.ENABLED) {
+                    // A caller that must not pin (the open-tabs mirror) writes nothing.
+                    if (!pinFallback) throw SyncError.NormalTabsUnavailable
                     effectiveKind = SaveKind.PINNED
                     fellBackToPinned = true
                 }
@@ -1105,6 +1117,60 @@ object SpacesSyncService {
         if (rec.kind != "tab") return null
         val data = JSONObject(rec.data.toString())
         if (label == null) data.put("staticLabel", JSONObject.NULL) else data.put("staticLabel", label)
+        return rewritten(rec, data)
+    }
+
+    /**
+     * Points a normal tab at the page's new address and title: the open-tabs
+     * mirror's update. Only `url` and `title` change; everything else the
+     * record carries stays as written (SPEC §7.5). A record that is gone
+     * throws [SyncError.TargetMissing].
+     */
+    suspend fun updateTabAddress(context: Context, id: String, url: String, title: String) {
+        if (AccountStore.isDemo(context)) {
+            SnapshotCache.retargetCachedTab(id, url, title, System.currentTimeMillis())
+            AppEvents.emitSnapshotStale()
+            return
+        }
+        AccountStore.withClient(context) { updateTabAddress(client = it, id = id, url = url, title = title) }
+    }
+
+    suspend fun updateTabAddress(client: SyncClient, id: String, url: String, title: String) {
+        withContext(Dispatchers.IO) {
+            ensureWritable(client)
+            if (SyncSafety.safeSyncEnabled) {
+                addressTabSafe(client, id, url, title)
+            } else {
+                val write = addressWrite(id, url, title, decryptedCollection(client)) ?: throw SyncError.TargetMissing
+                client.putRecord(collection = collection, id = id, obj = write)
+            }
+        }
+        SnapshotCache.retargetCachedTab(id, url, title, System.currentTimeMillis())
+        AppEvents.emitSnapshotStale()
+    }
+
+    private fun addressTabSafe(client: SyncClient, id: String, url: String, title: String) {
+        var read = client.getCollectionWithMetadata(collection)
+        var incoming = decryptedFrom(client, read.records)
+        fun batchFor(list: List<IncomingCleartext>): List<JSONObject> =
+            listOf(addressWrite(id, url, title, list) ?: throw SyncError.TargetMissing)
+        var outcome = client.postRecords(collection, batchFor(incoming), read.lastModified)
+        if (outcome is PostOutcome.PreconditionFailed || outcome is PostOutcome.PartialFailure) {
+            read = client.getCollectionWithMetadata(collection)
+            incoming = decryptedFrom(client, read.records)
+            outcome = client.postRecords(collection, batchFor(incoming), read.lastModified)
+        }
+        if (outcome !is PostOutcome.Applied) {
+            throw SyncError.Conflict("address '$id': ${failureSummary(outcome)}")
+        }
+    }
+
+    /** The rewritten record, or null when it is not a live normal tab. */
+    private fun addressWrite(id: String, url: String, title: String, incoming: List<IncomingCleartext>): JSONObject? {
+        val rec = incoming.firstOrNull { it.id == id } ?: return null
+        if (rec.kind != "tab" || !isNormalTab(rec.data)) return null
+        val data = JSONObject(rec.data.toString())
+        data.put("url", url).put("title", title)
         return rewritten(rec, data)
     }
 

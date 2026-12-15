@@ -20,6 +20,8 @@ enum PreferenceKeys {
     /// A tab tapped inside a space floats as a preview card over the spaces.
     static let peekSpaceTabs = "peek_space_tabs"
     static let syncHistory = "sync_history"
+    /// The open pages are mirrored as normal tabs in a Zen space.
+    static let syncOpenTabs = "sync_open_tabs"
     /// The newest page (ms, as text) the last history sync had already written.
     static let historyUploadedThrough = "history_uploaded_through"
     /// When the desktop's history last changed, as the last sync saw it.
