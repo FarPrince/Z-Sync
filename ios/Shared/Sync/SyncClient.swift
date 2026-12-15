@@ -288,6 +288,18 @@ actor SyncClient {
         return page
     }
 
+    /// The named records of a collection, for a write that must start from what is stored.
+    func getRecords(collection: String, ids: [String]) async throws -> [[String: Any]] {
+        var records: [[String: Any]] = []
+        for start in stride(from: 0, to: ids.count, by: ZenHistory.idsPerRequest) {
+            let chunk = ids[start..<min(start + ZenHistory.idsPerRequest, ids.count)]
+            let path = "/storage/\(collection)?full=1&ids=" + chunk.map(Self.encodedBSOId).joined(separator: ",")
+            let (page, _) = try await Self.requestPage(creds: creds, path: path, transport: transport)
+            records += page
+        }
+        return records
+    }
+
     func decryptRecord(collection: String, record: [String: Any]) throws -> [String: Any] {
         guard let payload = record["payload"] as? String else { return [:] }
         let data = try SyncCrypto.decryptBSO(payloadJSON: payload, keys: keys(for: collection))

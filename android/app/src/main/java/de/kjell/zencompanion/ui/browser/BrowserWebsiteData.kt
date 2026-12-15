@@ -72,19 +72,21 @@ fun clearRecentBrowserData(context: Context, minutes: Int) {
     if (hosts.isEmpty()) return
     val cookies = CookieManager.getInstance()
     val storage = WebStorage.getInstance()
+    // Hosts that share a parent expire its cookies once, not once each.
+    val expiries = LinkedHashSet<Pair<String, String>>()
     hosts.forEach { host ->
         listOf("https", "http").forEach { scheme ->
             storage.deleteOrigin("$scheme://$host")
-            val names = cookieNames(cookies.getCookie("$scheme://$host"))
-            names.forEach { name ->
+            cookieNames(cookies.getCookie("$scheme://$host")).forEach { name ->
                 // A cookie is only replaced by one with the same domain and
                 // path: the host's own, and one for each parent it may share.
-                cookies.setCookie("$scheme://$host", "$name=; Max-Age=0; Path=/")
+                expiries += "$scheme://$host" to "$name=; Max-Age=0; Path=/"
                 cookieDomains(host).forEach { domain ->
-                    cookies.setCookie("$scheme://$host", "$name=; Domain=$domain; Max-Age=0; Path=/")
+                    expiries += "$scheme://$host" to "$name=; Domain=$domain; Max-Age=0; Path=/"
                 }
             }
         }
     }
+    expiries.forEach { (url, cookie) -> cookies.setCookie(url, cookie) }
     cookies.flush()
 }

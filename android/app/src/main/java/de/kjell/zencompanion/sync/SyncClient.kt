@@ -193,6 +193,12 @@ class SyncClient internal constructor(
         return result.page
     }
 
+    /** The named records of a collection, for a write that must start from what is stored. */
+    fun getRecordsByIds(collection: String, ids: Collection<String>): List<JSONObject> =
+        ids.chunked(ZenHistory.IDS_PER_REQUEST).flatMap { chunk ->
+            requestPage("/storage/$collection?full=1&ids=" + chunk.joinToString(",") { encodeUnreserved(it) }).page
+        }
+
     /**
      * Decrypted cleartext of one record. A record with no payload decrypts to
      * an empty object; with [requirePayload] that is an error instead, so a

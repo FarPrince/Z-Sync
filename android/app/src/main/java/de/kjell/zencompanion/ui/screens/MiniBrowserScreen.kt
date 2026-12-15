@@ -1675,12 +1675,14 @@ private fun BrowserPageScreen(
 
     // The address field looks through the pages open on this phone. A private
     // page belongs to its own profile and stays out of a normal page's list.
-    LaunchedEffect(viewModel) {
+    DisposableEffect(viewModel) {
         viewModel.openTabEntries = {
             pages.store.pages.value
                 .filter { !it.isPrivate && it.url.isNotEmpty() }
                 .map { AddressEntry(AddressKind.OPEN_TAB, it.title.ifEmpty { hostOf(it.url) }, it.url) }
         }
+        // The view model outlives the screen; it must not keep the screen's pages.
+        onDispose { viewModel.openTabEntries = { emptyList() } }
     }
 
     // Scroll-driven bar: tucks away on the way down, returns on the way up.
