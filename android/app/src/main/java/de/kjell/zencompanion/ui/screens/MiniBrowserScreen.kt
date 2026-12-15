@@ -75,6 +75,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -306,6 +307,7 @@ internal fun pageRequestedSince(requests: Int, seen: Int): Boolean = requests > 
  * The pages themselves live in [pages]; closing this screen does not end them.
  */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 fun MiniBrowserScreen(
     pages: BrowserPages,
     /** Signed out the browser is the same, without the pin path. */
@@ -417,13 +419,15 @@ fun MiniBrowserScreen(
     }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val statusBars = WindowInsets.statusBars
+    // Ignoring visibility: another window on top (the share sheet) can hide
+    // the bars for a moment, and the deck must not move with them.
+    val statusBars = WindowInsets.statusBarsIgnoringVisibility
     val navigationInset = dockNavigationInset()
     val bottomBand = with(density) {
         pageBottomBand(navigationInset, minimalPageBand).toPx()
     }
     /** The status bar's strip above the page: a card leaves it out. */
-    val topBand = rememberWhileFocused(statusBars.getTop(density).toFloat())
+    val topBand = statusBars.getTop(density).toFloat()
     var screen by remember { mutableStateOf(Size.Zero) }
 
     val startsOnPage = showsPageOnFirstFrame(showOverview)
