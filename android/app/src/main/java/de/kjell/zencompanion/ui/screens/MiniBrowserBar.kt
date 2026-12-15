@@ -304,9 +304,6 @@ internal fun MiniBrowserBar(
     viewModel: MiniBrowserViewModel,
     /** Signed out there is no pin control and no save confirmation. */
     signedIn: Boolean,
-    /** The menu offers "Send to Device" for this page. */
-    canSendToDevice: Boolean,
-    onSendToDevice: () -> Unit,
     onClose: () -> Unit,
     /** The spaces lie behind the browser: the middle of the dock opens a new page. */
     leavesToSpaces: Boolean = false,
@@ -606,8 +603,6 @@ internal fun MiniBrowserBar(
                 canTranslatePage = canTranslatePage,
                 onTranslationRuleChange = onTranslationRuleChange,
                 signedIn = signedIn,
-                canSendToDevice = canSendToDevice,
-                onSendToDevice = onSendToDevice,
                 canPin = canPin,
                 pinAvailable = pinAvailable,
                 onCopyLink = onCopyLink,

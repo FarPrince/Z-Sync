@@ -666,7 +666,6 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
                 minimalChrome = preferences.controlsMode == BrowserControlsMode.MINIMAL,
                 tabLayout = preferences.tabLayout,
                 linkPreviews = preferences.linkPreviews,
-                sendTabProvider = viewModel.sendTabProvider,
                 essentials = searchEssentials.tiles(browser.snapshot, signedIn),
                 onDismiss = {},
                 onOpenSettings = { showSettings = true },
@@ -769,7 +768,6 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
                 onDismissing = { peekShown = false },
                 onClose = { pages.endPeek() },
                 signedIn = signedIn,
-                sendTabProvider = viewModel.sendTabProvider,
                 onOpenInNewPage = if (peekFromSpace) null else {
                     {
                         // The preview becomes a page of its own beside this

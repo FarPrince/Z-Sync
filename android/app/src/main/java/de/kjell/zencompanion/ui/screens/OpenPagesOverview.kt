@@ -54,7 +54,6 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
@@ -354,8 +353,10 @@ internal fun OpenPagesOverview(
     onShare: (OpenPage) -> Unit,
     /** Opens the bookmark sheet for the page. */
     onBookmark: (OpenPage) -> Unit,
-    /** Opens the device list for the page. */
-    onSendToDevice: (OpenPage) -> Unit,
+    /** Pins every page to the destination, one after the other. */
+    onPinMany: (List<OpenPage>, PinDestination) -> Unit,
+    /** Opens one bookmark sheet for all of the pages. */
+    onBookmarkMany: (List<OpenPage>) -> Unit,
 ) {
     val zen = LocalZenColors.current
     val context = LocalContext.current
@@ -421,8 +422,8 @@ internal fun OpenPagesOverview(
             onSaveGroup = onSaveGroup,
             onShare = onShare,
             onBookmark = onBookmark,
-            onSendToDevice = onSendToDevice,
-            signedIn = signedIn,
+            onPinMany = onPinMany,
+            onBookmarkMany = onBookmarkMany,
         )
         return
     }
@@ -858,9 +859,7 @@ internal fun OpenPagesOverview(
                         onPin = { onPin(page, it) },
                         onSaveGroup = onSaveGroup,
                         onShare = { onShare(page) },
-                        signedIn = signedIn,
                         onBookmark = { onBookmark(page) },
-                        onSendToDevice = { onSendToDevice(page) },
                         modifier = Modifier
                             .zIndex(index.toFloat())
                             .graphicsLayer {
@@ -966,8 +965,8 @@ private fun OpenPagesGrid(
     onPin: (OpenPage, PinDestination) -> Unit,
     onShare: (OpenPage) -> Unit,
     onBookmark: (OpenPage) -> Unit,
-    onSendToDevice: (OpenPage) -> Unit,
-    signedIn: Boolean,
+    onPinMany: (List<OpenPage>, PinDestination) -> Unit,
+    onBookmarkMany: (List<OpenPage>) -> Unit,
 ) {
     val zen = LocalZenColors.current
     val density = LocalDensity.current
@@ -1180,9 +1179,7 @@ private fun OpenPagesGrid(
                                 onPin = { destination -> onPin(page, destination) },
                                 onSaveGroup = onSaveGroup,
                                 onShare = { onShare(page) },
-                                signedIn = signedIn,
                                 onBookmark = { onBookmark(page) },
-                                onSendToDevice = { onSendToDevice(page) },
                                 selecting = selecting,
                                 isSelected = page.id in selected,
                                 onSelect = {
@@ -1201,27 +1198,43 @@ private fun OpenPagesGrid(
             }
         }
         if (selecting) {
+            // In the order the grid shows them, not the order they were ticked.
+            val picked = cells.filter { it.id in selected }
+            fun endSelecting() {
+                selecting = false
+                selected.clear()
+            }
             SelectionBar(
-                count = selected.size,
-                onDone = {
-                    selecting = false
-                    selected.clear()
+                picked = picked,
+                store = pages.store,
+                spaces = spaces,
+                canPin = canPin,
+                pinsIntoFolders = pinsIntoFolders,
+                onDone = ::endSelecting,
+                onPin = { destination ->
+                    onPinMany(picked.filter { it.url.isNotEmpty() }, destination)
+                    endSelecting()
                 },
-                onGroup = {
+                onBookmark = {
+                    onBookmarkMany(picked.filter { it.canBookmark() })
+                    endSelecting()
+                },
+                onNewGroup = {
                     // The first ticked page starts the group, the rest join it.
-                    val ids = selected.toList()
-                    val first = ids.firstOrNull() ?: return@SelectionBar
-                    pages.store.createGroup(first, newGroupName, GroupColors.size)
-                    pages.store.page(first)?.group?.let { group ->
-                        ids.drop(1).forEach { pages.store.addToGroup(it, group) }
+                    val first = picked.firstOrNull() ?: return@SelectionBar
+                    pages.store.createGroup(first.id, newGroupName, GroupColors.size)
+                    pages.store.page(first.id)?.group?.let { group ->
+                        picked.drop(1).forEach { pages.store.addToGroup(it.id, group) }
                     }
-                    selecting = false
-                    selected.clear()
+                    endSelecting()
+                },
+                onAddToGroup = { group ->
+                    picked.forEach { pages.store.addToGroup(it.id, group) }
+                    endSelecting()
                 },
                 onClose = {
-                    selected.toList().forEach { pages.close(it) }
-                    selecting = false
-                    selected.clear()
+                    picked.forEach { pages.close(it.id) }
+                    endSelecting()
                 },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1739,9 +1752,7 @@ private fun GridPageCard(
     onPin: (PinDestination) -> Unit,
     onSaveGroup: (PageGroup, ZenSpaces.ZenSpace) -> Unit,
     onShare: () -> Unit,
-    signedIn: Boolean,
     onBookmark: () -> Unit,
-    onSendToDevice: () -> Unit,
     /** The grid is picking cards: a tap ticks one, and the close button gives way to the tick. */
     selecting: Boolean,
     isSelected: Boolean,
@@ -1955,7 +1966,6 @@ private fun GridPageCard(
                 spaces = spaces,
                 canPin = canPin,
                 pinsIntoFolders = pinsIntoFolders,
-                signedIn = signedIn,
                 onDismiss = onMenuDismiss,
                 onPin = { destination ->
                     onMenuDismiss()
@@ -1973,10 +1983,6 @@ private fun GridPageCard(
                 onBookmark = {
                     onMenuDismiss()
                     onBookmark()
-                },
-                onSendToDevice = {
-                    onMenuDismiss()
-                    onSendToDevice()
                 },
                 onSelect = {
                     onMenuDismiss()
@@ -2041,9 +2047,7 @@ private fun OpenPageCard(
     onPin: (PinDestination) -> Unit,
     onSaveGroup: (PageGroup, ZenSpaces.ZenSpace) -> Unit,
     onShare: () -> Unit,
-    signedIn: Boolean,
     onBookmark: () -> Unit,
-    onSendToDevice: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val zen = LocalZenColors.current
@@ -2192,7 +2196,6 @@ private fun OpenPageCard(
             spaces = spaces,
             canPin = canPin,
             pinsIntoFolders = pinsIntoFolders,
-            signedIn = signedIn,
             onDismiss = onMenuDismiss,
             onPin = { destination ->
                 onMenuDismiss()
@@ -2210,10 +2213,6 @@ private fun OpenPageCard(
             onBookmark = {
                 onMenuDismiss()
                 onBookmark()
-            },
-            onSendToDevice = {
-                onMenuDismiss()
-                onSendToDevice()
             },
             onSelect = null,
             onClose = onClose,
@@ -2375,16 +2374,67 @@ private val GroupChipMaxWidth = 80.dp
 
 private enum class GroupRow { ADD, REMOVE, RENAME, SAVE, UNGROUP }
 
-/** The bar under the grid while cards are picked: Done, what is picked, and what to do with it. */
+/** The pin destinations a menu offers: each space and, for a pin, its folders. */
+@Composable
+private fun PinDestinationItems(
+    spaces: List<ZenSpaces.ZenSpace>,
+    pinsIntoFolders: Boolean,
+    onPin: (PinDestination) -> Unit,
+) {
+    // Every space, then its folders, in the one group of destinations.
+    val targets = spaces.flatMap { space ->
+        val spaceEntry = Triple(PinDestination(spaceId = space.id), space.name, 0)
+        val folders = if (pinsIntoFolders) {
+            PinDestinationModel.folderEntries(space).map { folder ->
+                Triple(
+                    PinDestination(spaceId = space.id, folderId = folder.folderId),
+                    folder.name,
+                    folder.depth,
+                )
+            }
+        } else {
+            emptyList()
+        }
+        listOf(spaceEntry) + folders
+    }
+    ZenMenuGroup(index = 0, count = 1) {
+        targets.forEachIndexed { index, (destination, name, depth) ->
+            ZenMenuItem(
+                text = { Text(name) },
+                onClick = { onPin(destination) },
+                index = index,
+                count = targets.size,
+                modifier = if (depth > 0) Modifier.padding(start = 12.dp * depth) else Modifier,
+            )
+        }
+    }
+}
+
+/** A web page that is not private: the bookmark sheet takes it. */
+private fun OpenPage.canBookmark(): Boolean = !isPrivate && SendToDeviceMenu.isWebAddress(url)
+
+/**
+ * The bar under the grid while cards are picked: Done, what is picked, and a
+ * menu with what to do with it: the actions of a single card's menu.
+ */
 @Composable
 private fun SelectionBar(
-    count: Int,
+    picked: List<OpenPage>,
+    store: OpenPagesStore,
+    spaces: List<ZenSpaces.ZenSpace>,
+    canPin: Boolean,
+    pinsIntoFolders: Boolean,
     onDone: () -> Unit,
-    onGroup: () -> Unit,
+    onPin: (PinDestination) -> Unit,
+    onBookmark: () -> Unit,
+    onNewGroup: () -> Unit,
+    onAddToGroup: (PageGroup) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val zen = LocalZenColors.current
+    var menuOpen by remember { mutableStateOf(false) }
+    var list by remember(menuOpen) { mutableStateOf(MenuList.MAIN) }
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(28.dp))
@@ -2397,16 +2447,137 @@ private fun SelectionBar(
             Text(stringResource(R.string.common_done))
         }
         Text(
-            text = stringResource(R.string.kept_selected_count, count),
+            text = stringResource(R.string.kept_selected_count, picked.size),
             style = MaterialTheme.typography.labelLarge,
             color = zen.ink,
             modifier = Modifier.padding(horizontal = 8.dp),
         )
-        TextButton(onClick = onGroup, enabled = count > 0, shapes = ButtonDefaults.shapes()) {
-            Text(stringResource(R.string.kept_group_new))
-        }
-        TextButton(onClick = onClose, enabled = count > 0, shapes = ButtonDefaults.shapes()) {
-            Text(stringResource(R.string.kept_select_close), color = MaterialTheme.colorScheme.error)
+        Box {
+            TextButton(
+                onClick = { menuOpen = true },
+                enabled = picked.isNotEmpty(),
+                shapes = ButtonDefaults.shapes(),
+            ) {
+                Text(stringResource(R.string.kept_select_actions))
+            }
+            ZenMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                if (list == MenuList.PIN) {
+                    PinDestinationItems(spaces, pinsIntoFolders) {
+                        menuOpen = false
+                        onPin(it)
+                    }
+                    return@ZenMenu
+                }
+                if (list == MenuList.ADD_TO_GROUP) {
+                    val groups = store.groups()
+                    ZenMenuGroup(index = 0, count = 1) {
+                        ZenMenuItem(
+                            text = { Text(stringResource(R.string.kept_group_new)) },
+                            onClick = {
+                                menuOpen = false
+                                onNewGroup()
+                            },
+                            index = 0,
+                            count = groups.size + 1,
+                            leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                        )
+                        groups.forEachIndexed { index, group ->
+                            ZenMenuItem(
+                                text = { Text(group.name) },
+                                onClick = {
+                                    menuOpen = false
+                                    onAddToGroup(group)
+                                },
+                                index = index + 1,
+                                count = groups.size + 1,
+                                leadingIcon = {
+                                    Box(
+                                        Modifier
+                                            .size(12.dp)
+                                            .clip(CircleShape)
+                                            .background(groupColor(group)),
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    return@ZenMenu
+                }
+                val showsPin = canPin && spaces.isNotEmpty() && picked.any { it.url.isNotEmpty() }
+                val showsBookmark = picked.any { it.canBookmark() }
+                val actionCount = (if (showsPin) 1 else 0) + (if (showsBookmark) 1 else 0) + 1
+                var next = 0
+                ZenMenuGroup(index = 0, count = 2) {
+                    if (showsPin) {
+                        ZenMenuItem(
+                            text = { Text(stringResource(R.string.kept_pin_to_space)) },
+                            onClick = { list = MenuList.PIN },
+                            index = next++,
+                            count = actionCount,
+                            leadingIcon = { Icon(Icons.Outlined.PushPin, contentDescription = null) },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                    contentDescription = null,
+                                )
+                            },
+                        )
+                    }
+                    if (showsBookmark) {
+                        ZenMenuItem(
+                            text = { Text(stringResource(R.string.bookmark_add_to)) },
+                            onClick = {
+                                menuOpen = false
+                                onBookmark()
+                            },
+                            index = next++,
+                            count = actionCount,
+                            leadingIcon = { Icon(Icons.Outlined.BookmarkBorder, contentDescription = null) },
+                        )
+                    }
+                    ZenMenuItem(
+                        text = { Text(stringResource(R.string.kept_group_add)) },
+                        onClick = { list = MenuList.ADD_TO_GROUP },
+                        index = next++,
+                        count = actionCount,
+                        leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                        trailingContent = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                contentDescription = null,
+                            )
+                        },
+                    )
+                }
+                ZenMenuGroupGap()
+                ZenMenuGroup(index = 1, count = 2) {
+                    ZenMenuItem(
+                        text = {
+                            Text(
+                                stringResource(R.string.kept_select_close),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onClose()
+                        },
+                        index = 0,
+                        count = 1,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        colors = zenMenuItemColors(
+                            textColor = MaterialTheme.colorScheme.error,
+                            iconColor = MaterialTheme.colorScheme.error,
+                        ),
+                    )
+                }
+            }
         }
     }
 }
@@ -2456,14 +2627,12 @@ private fun PageCardMenu(
     spaces: List<ZenSpaces.ZenSpace>,
     canPin: Boolean,
     pinsIntoFolders: Boolean,
-    signedIn: Boolean,
     onDismiss: () -> Unit,
     onPin: (PinDestination) -> Unit,
     onSaveGroup: (PageGroup, ZenSpaces.ZenSpace) -> Unit,
     onCopy: () -> Unit,
     onShare: () -> Unit,
     onBookmark: () -> Unit,
-    onSendToDevice: () -> Unit,
     /** Starts picking cards; null where the layout cannot (the deck). */
     onSelect: (() -> Unit)?,
     onClose: () -> Unit,
@@ -2483,33 +2652,7 @@ private fun PageCardMenu(
     }
     ZenMenu(expanded = expanded, onDismissRequest = onDismiss) {
         if (list == MenuList.PIN) {
-            // Every space, then its folders, in the one group of destinations.
-            val targets = spaces.flatMap { space ->
-                val spaceEntry = Triple(PinDestination(spaceId = space.id), space.name, 0)
-                val folders = if (pinsIntoFolders) {
-                    PinDestinationModel.folderEntries(space).map { folder ->
-                        Triple(
-                            PinDestination(spaceId = space.id, folderId = folder.folderId),
-                            folder.name,
-                            folder.depth,
-                        )
-                    }
-                } else {
-                    emptyList()
-                }
-                listOf(spaceEntry) + folders
-            }
-            ZenMenuGroup(index = 0, count = 1) {
-                targets.forEachIndexed { index, (destination, name, depth) ->
-                    ZenMenuItem(
-                        text = { Text(name) },
-                        onClick = { onPin(destination) },
-                        index = index,
-                        count = targets.size,
-                        modifier = if (depth > 0) Modifier.padding(start = 12.dp * depth) else Modifier,
-                    )
-                }
-            }
+            PinDestinationItems(spaces, pinsIntoFolders, onPin)
             return@ZenMenu
         }
         if (list == MenuList.ADD_TO_GROUP) {
@@ -2569,11 +2712,10 @@ private fun PageCardMenu(
         }
         val hasUrl = page.url.isNotEmpty()
         val showsPin = hasUrl && canPin
-        // A private page keeps off the account's lists: no bookmark, no send.
-        val showsBookmark = hasUrl && !page.isPrivate && SendToDeviceMenu.isWebAddress(page.url)
-        val showsSend = SendToDeviceMenu.isVisible(signedIn, page.isPrivate, page.url)
+        // A private page keeps off the account's lists: no bookmark.
+        val showsBookmark = page.canBookmark()
         val showsSelect = onSelect != null
-        val actionCount = listOf(showsPin, showsBookmark, hasUrl, hasUrl, showsSend, showsSelect).count { it }
+        val actionCount = listOf(showsPin, showsBookmark, hasUrl, hasUrl, showsSelect).count { it }
         val groupRows = buildList {
             add(GroupRow.ADD)
             if (group != null) {
@@ -2627,15 +2769,6 @@ private fun PageCardMenu(
                         index = next++,
                         count = actionCount,
                         leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
-                    )
-                }
-                if (showsSend) {
-                    ZenMenuItem(
-                        text = { Text(stringResource(R.string.send_tab_title)) },
-                        onClick = onSendToDevice,
-                        index = next++,
-                        count = actionCount,
-                        leadingIcon = { Icon(Icons.Outlined.Devices, contentDescription = null) },
                     )
                 }
                 if (onSelect != null) {

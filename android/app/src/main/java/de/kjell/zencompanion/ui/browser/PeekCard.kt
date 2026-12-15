@@ -51,7 +51,6 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.AddToPhotos
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.IndeterminateCheckBox
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Share
@@ -122,9 +121,6 @@ import de.kjell.zencompanion.ui.theme.ZenMenuGroup
 import de.kjell.zencompanion.ui.theme.ZenMenuGroupGap
 import de.kjell.zencompanion.data.BookmarksSaving
 import de.kjell.zencompanion.data.SearchEssentialsStore
-import de.kjell.zencompanion.sync.SendTabProvider
-import de.kjell.zencompanion.ui.sendtab.SendToDeviceMenu
-import de.kjell.zencompanion.ui.sheets.SendToDeviceSheet
 import de.kjell.zencompanion.util.Haptics
 import de.kjell.zencompanion.ui.theme.ZenMenuItem
 import de.kjell.zencompanion.ui.theme.ZenTheme
@@ -223,10 +219,8 @@ fun SpacePeekOverlay(
     onClose: () -> Unit,
     /** The preview became a page; the drawer closes over it. */
     onOpen: () -> Unit,
-    /** Signed in: Send to Device and the custom essentials are on offer. */
+    /** Signed in: the custom essentials are on offer. */
     signedIn: Boolean = false,
-    /** Where Send to Device sends; null offers no Send to Device. */
-    sendTabProvider: SendTabProvider? = null,
     /**
      * A link's preview becomes a page of its own beside the page it was
      * pressed in. Null for a space's tab, whose main button already does.
@@ -736,7 +730,6 @@ fun SpacePeekOverlay(
                         context = densityContext,
                         backdrop = controlBackdrop,
                         signedIn = signedIn,
-                        sendTabProvider = sendTabProvider,
                         onOpenInNewPage = onOpenInNewPage?.let { action -> { closeThen(action) } },
                     )
                     PeekDockButton(
@@ -855,11 +848,9 @@ private fun PeekMoreButton(
     context: Context,
     backdrop: Color,
     signedIn: Boolean,
-    sendTabProvider: SendTabProvider?,
     onOpenInNewPage: (() -> Unit)?,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    var sendTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     val viewModel = peek.viewModel
     val state by viewModel.state.collectAsState()
     val essentialsState by SearchEssentialsStore.state.collectAsState()
@@ -885,13 +876,8 @@ private fun PeekMoreButton(
             val canAddEssential = webPage && !peek.isPrivate &&
                 essentialsState.acceptsAdditions(signedIn)
             val isEssential = essentialsState.containsCustom(url)
-            val canSend = sendTabProvider != null && SendToDeviceMenu.isVisible(
-                signedIn = signedIn,
-                isPrivate = peek.isPrivate,
-                url = url,
-            )
             val bookmarkIcon = if (state.bookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder
-            val keepCount = (if (webPage) 1 else 0) + (if (canAddEssential) 1 else 0) + (if (canSend) 1 else 0)
+            val keepCount = (if (webPage) 1 else 0) + (if (canAddEssential) 1 else 0)
             val groupCount = (if (onOpenInNewPage != null) 1 else 0) + (if (keepCount > 0) 1 else 0) + 1
             var group = 0
             ZenMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -962,19 +948,6 @@ private fun PeekMoreButton(
                                 enabled = isEssential || !essentialsState.isFull,
                             )
                         }
-                        if (canSend) {
-                            ZenMenuItem(
-                                text = { Text(stringResource(R.string.send_tab_title)) },
-                                onClick = {
-                                    expanded = false
-                                    Haptics.perform(context, Haptics.Kind.SELECTION)
-                                    sendTarget = url to title
-                                },
-                                index = row++,
-                                count = keepCount,
-                                leadingIcon = { Icon(Icons.Outlined.Devices, contentDescription = null) },
-                            )
-                        }
                     }
                     ZenMenuGroupGap()
                 }
@@ -992,18 +965,6 @@ private fun PeekMoreButton(
                 }
             }
         }
-    }
-
-    val provider = sendTabProvider
-    val target = sendTarget
-    if (provider != null && target != null) {
-        SendToDeviceSheet(
-            provider = provider,
-            url = target.first,
-            title = target.second,
-            onDismiss = { sendTarget = null },
-            onSent = { sendTarget = null },
-        )
     }
 }
 
