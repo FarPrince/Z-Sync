@@ -159,12 +159,17 @@ final class BrowserHistoryStore {
     /// must start a word of the page's title or address. A site whose name
     /// starts with the text comes first, then the pages visited most.
     func suggestions(for text: String, excluding current: URL? = nil, limit: Int = 2) -> [BrowserVisit] {
-        let typed = Self.typedWords(text)
-        guard typed.joined().count >= Self.minimumTypedLetters else { return [] }
-        let open = Self.address(of: current)
+        Self.suggestions(in: visits, for: text, excluding: current, limit: limit)
+    }
+
+    /// The same match over a copy of the list, so it can run off the main actor.
+    nonisolated static func suggestions(in visits: [BrowserVisit], for text: String, excluding current: URL? = nil, limit: Int = 2) -> [BrowserVisit] {
+        let typed = typedWords(text)
+        guard typed.joined().count >= minimumTypedLetters else { return [] }
+        let open = address(of: current)
         // Worked out once per page: this runs on every keystroke.
         let found = visits
-            .filter { $0.url != open && Self.isCloseMatch($0, typed: typed) }
+            .filter { $0.url != open && isCloseMatch($0, typed: typed) }
             .enumerated()
             .map { (visit: $0.element, order: $0.offset, namesSite: $0.element.host.lowercased().hasPrefix(typed[0])) }
         let ranked = found.sorted { a, b in

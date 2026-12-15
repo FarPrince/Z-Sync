@@ -31,6 +31,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -70,6 +71,7 @@ class MiniBrowserViewModelTests {
         suggestionDebounceMs: Long = 200,
         readerParseDispatcher: CoroutineDispatcher = mainDispatcherRule.testDispatcher,
         bookmarkDispatcher: CoroutineDispatcher = mainDispatcherRule.testDispatcher,
+        suggestionMatchDispatcher: CoroutineDispatcher = mainDispatcherRule.testDispatcher,
         isSignedIn: () -> Boolean = { true },
         initialDesktopSite: Boolean = false,
         initialPageZoom: Float = MiniBrowserZoom.default,
@@ -83,6 +85,7 @@ class MiniBrowserViewModelTests {
         suggestionDebounceMs = suggestionDebounceMs,
         readerParseDispatcher = readerParseDispatcher,
         bookmarkDispatcher = bookmarkDispatcher,
+        suggestionMatchDispatcher = suggestionMatchDispatcher,
         isSignedIn = isSignedIn,
         initialDesktopSite = initialDesktopSite,
         initialPageZoom = initialPageZoom,
@@ -881,6 +884,26 @@ class MiniBrowserViewModelTests {
         assertEquals("", vm.state.value.addressText.text)
         vm.clearAddressScope()
         assertNull(vm.state.value.addressScope)
+
+        BrowserHistory.clear()
+    }
+
+    @Test
+    fun theLocalMatchingRunsOffTheMainThreadAndTheNextKeyCancelsIt() = runTest(mainDispatcherRule.testDispatcher) {
+        BrowserHistory.clear()
+        BrowserHistory.record("https://news.ycombinator.com", "Hacker News")
+        BrowserHistory.record("https://newsletter.example", "Newsletter")
+        val matching = StandardTestDispatcher(testScheduler)
+        val vm = newViewModel(initialUrl = null, suggestionMatchDispatcher = matching)
+        vm.onAddressFocusChange(true)
+        vm.onAddressTextChange(TextFieldValue("hack"))
+        // Nothing is published until the matching dispatcher has run.
+        assertTrue(vm.state.value.historySuggestions.isEmpty())
+
+        // The next key replaces the pending one: only its answer arrives.
+        vm.onAddressTextChange(TextFieldValue("newsl"))
+        runCurrent()
+        assertEquals(listOf("https://newsletter.example"), vm.state.value.historySuggestions.map { it.url })
 
         BrowserHistory.clear()
     }
