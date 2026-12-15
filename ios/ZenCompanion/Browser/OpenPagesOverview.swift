@@ -1133,15 +1133,26 @@ struct OpenPagesOverview: View {
     private var selectionBar: some View {
         let picked = pages.pages.filter { selectedIDs.contains($0.id) }
         return HStack(spacing: 14) {
-            Button("common.done") { endSelecting() }
+            // The red cross the Close tabs row wears: it leaves selection, tabs stay.
+            Button {
+                endSelecting()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.red)
+            }
+            .accessibilityLabel(Text("common.done"))
             Text(String(format: String(localized: "kept.selected_count"), picked.count))
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Palette.ink(scheme))
             Menu {
                 selectionMenu(picked)
             } label: {
-                Text("kept.select_actions")
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Palette.ink(scheme))
             }
+            .accessibilityLabel(Text("kept.select_actions"))
             .disabled(picked.isEmpty)
         }
         .font(.system(size: 15))
