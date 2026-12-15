@@ -263,6 +263,20 @@ private struct DeckHeaderFade: ViewModifier, Animatable {
 /// opens with a tap and closes when it is pulled up; long press has the rest.
 /// It sits between the page and the browser's dock, which stays on screen and
 /// changes its controls, so the two never stack.
+/// The page a bookmark sheet is up for, with the draft it starts from.
+private struct OverviewBookmark: Identifiable {
+    let id = UUID()
+    let model: MiniBrowserModel
+    let draft: MiniBrowserModel.BookmarkDraft
+}
+
+/// The page Send to Device is asked for from a card's menu.
+private struct OverviewSendTarget: Identifiable {
+    let id = UUID()
+    let url: URL
+    let title: String
+}
+
 struct OpenPagesOverview: View {
     let pages: OpenPagesStore
     let spaces: [ZenSpace]
@@ -297,6 +311,13 @@ struct OpenPagesOverview: View {
     /// A pull into the spaces is under way (see `DrawerDragCancellation`).
     @GestureState private var pullingDrawer = false
     @State private var pinError: String?
+    /// "Select tab" in a grid card's menu: the cards are ticked instead of
+    /// opened, and the bar under the grid acts on the ticked ones.
+    @State private var selecting = false
+    @State private var selectedIDs: Set<String> = []
+    /// The page whose bookmark sheet is up, and the one whose device list is.
+    @State private var bookmark: OverviewBookmark?
+    @State private var sendTarget: OverviewSendTarget?
     /// The group being renamed, and the name as typed so far.
     @State private var renamingGroup: PageGroup?
     @State private var groupNameDraft = ""
@@ -467,6 +488,13 @@ struct OpenPagesOverview: View {
                     .padding(.trailing, 20)
             }
         }
+        .overlay(alignment: .bottom) {
+            if selecting, layout == .grid, reveal > 0.99 {
+                selectionBar
+                    .padding(.bottom, bottomClearance + 8)
+            }
+        }
+        .onChange(of: layout) { _, _ in endSelecting() }
         .onChange(of: pages.pages.map(\.id)) { _, _ in
             // A page can go without passing through `close`: a popup that
             // closes itself, a page that expires. The deck must rest on a
@@ -493,6 +521,18 @@ struct OpenPagesOverview: View {
             Button("common.done", role: .cancel) {}
         } message: {
             Text(pinError ?? "")
+        }
+        .sheet(item: $bookmark) { target in
+            BrowserBookmarkSheet(draft: target.draft, model: target.model, scheme: scheme)
+        }
+        .sheet(item: $sendTarget) { target in
+            SendToDeviceSheet(
+                provider: SendTabProviders.current(),
+                url: target.url,
+                title: target.title
+            ) {
+                sendTarget = nil
+            }
         }
     }
 
@@ -945,8 +985,14 @@ struct OpenPagesOverview: View {
         // between them. The close button sits on top of this tap and takes
         // its own taps.
         .contentShape(Rectangle())
-        .onTapGesture { onOpen(page) }
-        .overlay(alignment: .topLeading) { closeButton(page) }
+        .onTapGesture { tapCard(page) }
+        .overlay(alignment: .topLeading) {
+            if selecting {
+                selectionTick(page)
+            } else {
+                closeButton(page)
+            }
+        }
         // A swipe to the right throws the card away, the way Safari's tab
         // grid closes a tab with a swipe. It fades as it goes.
         .offset(x: swipe)
@@ -958,7 +1004,7 @@ struct OpenPagesOverview: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: gridTitle(page)))
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction(.default) { onOpen(page) }
+        .accessibilityAction(.default) { tapCard(page) }
         .accessibilityAction(named: Text("kept.close_page")) { close(page) }
         .accessibilityHidden(spacesDrawer?.isOpen == true)
         .task { await pages.loadShot(of: page) }
@@ -1016,6 +1062,75 @@ struct OpenPagesOverview: View {
     /// A page's entry in the grid: the same name the deck's card shows.
     private func gridTitle(_ page: OpenPage) -> String {
         page.model.isPrivate ? String(localized: "kept.private_tab") : page.title
+    }
+
+    /// A tap opens the page, or ticks the card while cards are being picked.
+    private func tapCard(_ page: OpenPage) {
+        guard selecting else {
+            onOpen(page)
+            return
+        }
+        if selectedIDs.contains(page.id) {
+            selectedIDs.remove(page.id)
+        } else {
+            selectedIDs.insert(page.id)
+        }
+        AppServices.haptics.selectionChanged()
+    }
+
+    /// The card's tick while cards are being picked, where the close button was.
+    private func selectionTick(_ page: OpenPage) -> some View {
+        let ticked = selectedIDs.contains(page.id)
+        return Image(systemName: ticked ? "checkmark.circle.fill" : "circle")
+            .font(.system(size: 24))
+            .foregroundStyle(ticked ? Color.accentColor : Color.white, Color.white)
+            .shadow(color: .black.opacity(0.3), radius: 2)
+            .frame(width: 44, height: 44)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    /// Under the grid while cards are picked: Done, what is picked, and what
+    /// to do with it.
+    private var selectionBar: some View {
+        HStack(spacing: 14) {
+            Button("common.done") { endSelecting() }
+            Text(String(format: String(localized: "kept.selected_count"), selectedIDs.count))
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Palette.ink(scheme))
+            Button("kept.group_new") { groupSelected() }
+                .disabled(selectedIDs.isEmpty)
+            Button("kept.select_close", role: .destructive) { closeSelected() }
+                .disabled(selectedIDs.isEmpty)
+        }
+        .font(.system(size: 15))
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .background(.ultraThinMaterial, in: Capsule())
+    }
+
+    private func endSelecting() {
+        selecting = false
+        selectedIDs = []
+    }
+
+    /// The first ticked page starts the group, the rest join it.
+    private func groupSelected() {
+        let ticked = pages.pages.filter { selectedIDs.contains($0.id) }
+        guard let first = ticked.first else { return }
+        let name = String(localized: "kept.group_default_name \(pages.groups.count + 1)")
+        withAnimation(.spring(duration: 0.3, bounce: 0)) {
+            pages.createGroup(with: first.id, name: name, colorCount: PageGroup.palette.count)
+            if let group = first.group {
+                for page in ticked.dropFirst() { pages.add(page.id, to: group) }
+            }
+        }
+        endSelecting()
+    }
+
+    private func closeSelected() {
+        for page in pages.pages where selectedIDs.contains(page.id) { close(page) }
+        endSelecting()
     }
 
     private func closeButton(_ page: OpenPage) -> some View {
@@ -1381,6 +1496,44 @@ struct OpenPagesOverview: View {
                     Image(systemName: "square.and.arrow.up")
                 }
             }
+
+            // A private page keeps off the account's lists: no bookmark, no send.
+            if page.model.canBookmarkPage, !page.model.isPrivate {
+                Button {
+                    Task { @MainActor in
+                        guard let draft = await page.model.prepareBookmarkDraft() else { return }
+                        bookmark = OverviewBookmark(model: page.model, draft: draft)
+                    }
+                } label: {
+                    Label("bookmark.add", systemImage: "bookmark")
+                }
+            }
+
+            if SendToDeviceMenu.isVisible(signedIn: page.model.canSave, isPrivate: page.model.isPrivate, url: url) {
+                Button {
+                    sendTarget = OverviewSendTarget(url: url, title: page.model.pageTitle)
+                } label: {
+                    Label {
+                        Text("send_tab.title")
+                    } icon: {
+                        Image(systemName: "laptopcomputer.and.iphone")
+                    }
+                }
+            }
+        }
+
+        // The deck cannot tick cards; only the grid picks.
+        if layout == .grid {
+            Button {
+                selecting = true
+                selectedIDs = [page.id]
+            } label: {
+                Label {
+                    Text("kept.select_tab")
+                } icon: {
+                    Image(systemName: "checkmark.circle")
+                }
+            }
         }
 
         Divider()
@@ -1499,6 +1652,7 @@ struct OpenPagesOverview: View {
     /// The cards close the gap: the next one slides in from the right, the
     /// last one hands the focus to the card before it.
     private func close(_ page: OpenPage) {
+        selectedIDs.remove(page.id)
         let cards = visiblePages
         guard let index = cards.firstIndex(where: { $0.id == page.id }) else { return }
         let target = focusAfterClosing(index, count: cards.count)

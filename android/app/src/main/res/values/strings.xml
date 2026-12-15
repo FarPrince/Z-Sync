@@ -295,6 +295,9 @@
     <string name="kept_pin_to_space">Pin to space</string>
     <string name="kept_copy_link">Copy link</string>
     <string name="kept_close_page">Close page</string>
+    <string name="kept_select_tab">Select tab</string>
+    <string name="kept_selected_count">%1$d selected</string>
+    <string name="kept_select_close">Close</string>
     <string name="kept_group_back">Back to all pages</string>
     <string name="kept_group_close">Close group</string>
     <plurals name="kept_group_count">

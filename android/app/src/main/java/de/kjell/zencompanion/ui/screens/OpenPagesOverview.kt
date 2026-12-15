@@ -51,9 +51,13 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.PushPin
@@ -140,6 +144,7 @@ import de.kjell.zencompanion.ui.components.Favicon
 import de.kjell.zencompanion.ui.components.PinDestination
 import de.kjell.zencompanion.ui.components.PinDestinationModel
 import de.kjell.zencompanion.ui.motion.DragValue
+import de.kjell.zencompanion.ui.sendtab.SendToDeviceMenu
 import de.kjell.zencompanion.ui.theme.LocalZenColors
 import de.kjell.zencompanion.ui.theme.NebelwaldBackground
 import de.kjell.zencompanion.ui.theme.PrivatePageDark
@@ -347,6 +352,10 @@ internal fun OpenPagesOverview(
     /** Saves a group's pages to a space as one new folder. */
     onSaveGroup: (PageGroup, ZenSpaces.ZenSpace) -> Unit,
     onShare: (OpenPage) -> Unit,
+    /** Opens the bookmark sheet for the page. */
+    onBookmark: (OpenPage) -> Unit,
+    /** Opens the device list for the page. */
+    onSendToDevice: (OpenPage) -> Unit,
 ) {
     val zen = LocalZenColors.current
     val context = LocalContext.current
@@ -411,6 +420,9 @@ internal fun OpenPagesOverview(
             onPin = onPin,
             onSaveGroup = onSaveGroup,
             onShare = onShare,
+            onBookmark = onBookmark,
+            onSendToDevice = onSendToDevice,
+            signedIn = signedIn,
         )
         return
     }
@@ -846,6 +858,9 @@ internal fun OpenPagesOverview(
                         onPin = { onPin(page, it) },
                         onSaveGroup = onSaveGroup,
                         onShare = { onShare(page) },
+                        signedIn = signedIn,
+                        onBookmark = { onBookmark(page) },
+                        onSendToDevice = { onSendToDevice(page) },
                         modifier = Modifier
                             .zIndex(index.toFloat())
                             .graphicsLayer {
@@ -950,6 +965,9 @@ private fun OpenPagesGrid(
     onOpen: (OpenPage) -> Unit,
     onPin: (OpenPage, PinDestination) -> Unit,
     onShare: (OpenPage) -> Unit,
+    onBookmark: (OpenPage) -> Unit,
+    onSendToDevice: (OpenPage) -> Unit,
+    signedIn: Boolean,
 ) {
     val zen = LocalZenColors.current
     val density = LocalDensity.current
@@ -958,6 +976,14 @@ private fun OpenPagesGrid(
     val drawer = LocalSpacesDrawer.current
     // The card whose menu is up, as in the deck.
     var menuCardId by remember { mutableStateOf<String?>(null) }
+    // "Select tab" in a card's menu: the cards are ticked instead of opened,
+    // and the bar under the grid acts on the ticked ones.
+    var selecting by remember { mutableStateOf(false) }
+    val selected = remember { mutableStateListOf<String>() }
+    BackHandler(enabled = selecting) {
+        selecting = false
+        selected.clear()
+    }
     // Every page keeps its cell, the one the page floats over too: the page
     // lands in it, and the cells around it must not move up to fill it.
     val cells = openPages
@@ -1145,13 +1171,27 @@ private fun OpenPagesGrid(
                                 onMenuDismiss = { menuCardId = null },
                                 onOpen = {
                                     menuCardId = null
-                                    onOpen(page)
+                                    if (!selecting) {
+                                        onOpen(page)
+                                    } else if (!selected.remove(page.id)) {
+                                        selected.add(page.id)
+                                    }
                                 },
                                 onPin = { destination -> onPin(page, destination) },
                                 onSaveGroup = onSaveGroup,
                                 onShare = { onShare(page) },
+                                signedIn = signedIn,
+                                onBookmark = { onBookmark(page) },
+                                onSendToDevice = { onSendToDevice(page) },
+                                selecting = selecting,
+                                isSelected = page.id in selected,
+                                onSelect = {
+                                    selecting = true
+                                    selected.add(page.id)
+                                },
                                 onClose = {
                                     menuCardId = null
+                                    selected.remove(page.id)
                                     pages.close(page.id)
                                 },
                             )
@@ -1159,6 +1199,34 @@ private fun OpenPagesGrid(
                     }
                 }
             }
+        }
+        if (selecting) {
+            SelectionBar(
+                count = selected.size,
+                onDone = {
+                    selecting = false
+                    selected.clear()
+                },
+                onGroup = {
+                    // The first ticked page starts the group, the rest join it.
+                    val ids = selected.toList()
+                    val first = ids.firstOrNull() ?: return@SelectionBar
+                    pages.store.createGroup(first, newGroupName, GroupColors.size)
+                    pages.store.page(first)?.group?.let { group ->
+                        ids.drop(1).forEach { pages.store.addToGroup(it, group) }
+                    }
+                    selecting = false
+                    selected.clear()
+                },
+                onClose = {
+                    selected.toList().forEach { pages.close(it) }
+                    selecting = false
+                    selected.clear()
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = with(density) { bottomBandPx.toDp() } + 16.dp),
+            )
         }
         val flying = expandingCardId?.let { id -> cells.firstOrNull { it.id == id } }
         val from = remember(expandingCardId) { expandingCardId?.let(gridFrames::bounds) }
@@ -1671,6 +1739,13 @@ private fun GridPageCard(
     onPin: (PinDestination) -> Unit,
     onSaveGroup: (PageGroup, ZenSpaces.ZenSpace) -> Unit,
     onShare: () -> Unit,
+    signedIn: Boolean,
+    onBookmark: () -> Unit,
+    onSendToDevice: () -> Unit,
+    /** The grid is picking cards: a tap ticks one, and the close button gives way to the tick. */
+    selecting: Boolean,
+    isSelected: Boolean,
+    onSelect: () -> Unit,
     onClose: () -> Unit,
 ) {
     val zen = LocalZenColors.current
@@ -1835,29 +1910,41 @@ private fun GridPageCard(
                 page.group?.let {
                     Box(Modifier.fillMaxSize().border(2.dp, groupColor(it), shape))
                 }
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        // 48 dp of touch around the circle, which itself
-                        // keeps the size the card draws it at.
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onClose),
-                    contentAlignment = Alignment.Center,
-                ) {
+                if (selecting) {
+                    Icon(
+                        imageVector = if (isSelected) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                        contentDescription = null,
+                        tint = if (isSelected) MaterialTheme.colorScheme.primary else Color.White,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(10.dp)
+                            .size(28.dp),
+                    )
+                } else {
                     Box(
                         Modifier
-                            .size(28.dp)
+                            .align(Alignment.TopEnd)
+                            // 48 dp of touch around the circle, which itself
+                            // keeps the size the card draws it at.
+                            .size(48.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.45f)),
+                            .clickable(onClick = onClose),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = closeLabel,
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp),
-                        )
+                        Box(
+                            Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.45f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = closeLabel,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -1868,6 +1955,7 @@ private fun GridPageCard(
                 spaces = spaces,
                 canPin = canPin,
                 pinsIntoFolders = pinsIntoFolders,
+                signedIn = signedIn,
                 onDismiss = onMenuDismiss,
                 onPin = { destination ->
                     onMenuDismiss()
@@ -1881,6 +1969,18 @@ private fun GridPageCard(
                 onShare = {
                     onMenuDismiss()
                     onShare()
+                },
+                onBookmark = {
+                    onMenuDismiss()
+                    onBookmark()
+                },
+                onSendToDevice = {
+                    onMenuDismiss()
+                    onSendToDevice()
+                },
+                onSelect = {
+                    onMenuDismiss()
+                    onSelect()
                 },
                 onClose = onClose,
             )
@@ -1941,6 +2041,9 @@ private fun OpenPageCard(
     onPin: (PinDestination) -> Unit,
     onSaveGroup: (PageGroup, ZenSpaces.ZenSpace) -> Unit,
     onShare: () -> Unit,
+    signedIn: Boolean,
+    onBookmark: () -> Unit,
+    onSendToDevice: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val zen = LocalZenColors.current
@@ -2089,6 +2192,7 @@ private fun OpenPageCard(
             spaces = spaces,
             canPin = canPin,
             pinsIntoFolders = pinsIntoFolders,
+            signedIn = signedIn,
             onDismiss = onMenuDismiss,
             onPin = { destination ->
                 onMenuDismiss()
@@ -2103,6 +2207,15 @@ private fun OpenPageCard(
                 onMenuDismiss()
                 onShare()
             },
+            onBookmark = {
+                onMenuDismiss()
+                onBookmark()
+            },
+            onSendToDevice = {
+                onMenuDismiss()
+                onSendToDevice()
+            },
+            onSelect = null,
             onClose = onClose,
         )
     }
@@ -2262,6 +2375,42 @@ private val GroupChipMaxWidth = 80.dp
 
 private enum class GroupRow { ADD, REMOVE, RENAME, SAVE, UNGROUP }
 
+/** The bar under the grid while cards are picked: Done, what is picked, and what to do with it. */
+@Composable
+private fun SelectionBar(
+    count: Int,
+    onDone: () -> Unit,
+    onGroup: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val zen = LocalZenColors.current
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(28.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        TextButton(onClick = onDone, shapes = ButtonDefaults.shapes()) {
+            Text(stringResource(R.string.common_done))
+        }
+        Text(
+            text = stringResource(R.string.kept_selected_count, count),
+            style = MaterialTheme.typography.labelLarge,
+            color = zen.ink,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        )
+        TextButton(onClick = onGroup, enabled = count > 0, shapes = ButtonDefaults.shapes()) {
+            Text(stringResource(R.string.kept_group_new))
+        }
+        TextButton(onClick = onClose, enabled = count > 0, shapes = ButtonDefaults.shapes()) {
+            Text(stringResource(R.string.kept_select_close), color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
 private enum class MenuList { MAIN, PIN, ADD_TO_GROUP, SAVE_GROUP }
 
 @Composable
@@ -2307,11 +2456,16 @@ private fun PageCardMenu(
     spaces: List<ZenSpaces.ZenSpace>,
     canPin: Boolean,
     pinsIntoFolders: Boolean,
+    signedIn: Boolean,
     onDismiss: () -> Unit,
     onPin: (PinDestination) -> Unit,
     onSaveGroup: (PageGroup, ZenSpaces.ZenSpace) -> Unit,
     onCopy: () -> Unit,
     onShare: () -> Unit,
+    onBookmark: () -> Unit,
+    onSendToDevice: () -> Unit,
+    /** Starts picking cards; null where the layout cannot (the deck). */
+    onSelect: (() -> Unit)?,
     onClose: () -> Unit,
 ) {
     var list by remember(expanded) { mutableStateOf(MenuList.MAIN) }
@@ -2415,7 +2569,11 @@ private fun PageCardMenu(
         }
         val hasUrl = page.url.isNotEmpty()
         val showsPin = hasUrl && canPin
-        val actionCount = (if (showsPin) 1 else 0) + (if (hasUrl) 2 else 0)
+        // A private page keeps off the account's lists: no bookmark, no send.
+        val showsBookmark = hasUrl && !page.isPrivate && SendToDeviceMenu.isWebAddress(page.url)
+        val showsSend = SendToDeviceMenu.isVisible(signedIn, page.isPrivate, page.url)
+        val showsSelect = onSelect != null
+        val actionCount = listOf(showsPin, showsBookmark, hasUrl, hasUrl, showsSend, showsSelect).count { it }
         val groupRows = buildList {
             add(GroupRow.ADD)
             if (group != null) {
@@ -2428,15 +2586,13 @@ private fun PageCardMenu(
         val groupCount = (if (actionCount > 0) 1 else 0) + 2
         val groupIndex = if (actionCount > 0) 1 else 0
         if (actionCount > 0) {
-            val pinIndex = 0
-            val copyIndex = if (showsPin) 1 else 0
-            val shareIndex = copyIndex + 1
+            var next = 0
             ZenMenuGroup(index = 0, count = groupCount) {
                 if (showsPin) {
                     ZenMenuItem(
                         text = { Text(stringResource(R.string.kept_pin_to_space)) },
                         onClick = { list = MenuList.PIN },
-                        index = pinIndex,
+                        index = next++,
                         count = actionCount,
                         enabled = spaces.isNotEmpty(),
                         leadingIcon = { Icon(Icons.Outlined.PushPin, contentDescription = null) },
@@ -2448,20 +2604,47 @@ private fun PageCardMenu(
                         },
                     )
                 }
+                if (showsBookmark) {
+                    ZenMenuItem(
+                        text = { Text(stringResource(R.string.bookmark_add_to)) },
+                        onClick = onBookmark,
+                        index = next++,
+                        count = actionCount,
+                        leadingIcon = { Icon(Icons.Outlined.BookmarkBorder, contentDescription = null) },
+                    )
+                }
                 if (hasUrl) {
                     ZenMenuItem(
                         text = { Text(stringResource(R.string.kept_copy_link)) },
                         onClick = onCopy,
-                        index = copyIndex,
+                        index = next++,
                         count = actionCount,
                         leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
                     )
                     ZenMenuItem(
                         text = { Text(stringResource(R.string.browser_share)) },
                         onClick = onShare,
-                        index = shareIndex,
+                        index = next++,
                         count = actionCount,
                         leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
+                    )
+                }
+                if (showsSend) {
+                    ZenMenuItem(
+                        text = { Text(stringResource(R.string.send_tab_title)) },
+                        onClick = onSendToDevice,
+                        index = next++,
+                        count = actionCount,
+                        leadingIcon = { Icon(Icons.Outlined.Devices, contentDescription = null) },
+                    )
+                }
+                if (onSelect != null) {
+                    ZenMenuItem(
+                        text = { Text(stringResource(R.string.kept_select_tab)) },
+                        onClick = onSelect,
+                        index = next++,
+                        count = actionCount,
+                        leadingIcon = { Icon(Icons.Outlined.CheckCircle, contentDescription = null) },
                     )
                 }
             }
