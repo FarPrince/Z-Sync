@@ -56,6 +56,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.Remove
@@ -66,6 +67,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -2443,8 +2446,13 @@ private fun SelectionBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        TextButton(onClick = onDone, shapes = ButtonDefaults.shapes()) {
-            Text(stringResource(R.string.common_done))
+        // The red cross the Close tabs row wears: it leaves selection, tabs stay.
+        IconButton(onClick = onDone, shapes = IconButtonDefaults.shapes()) {
+            Icon(
+                imageVector = Icons.Outlined.Close,
+                contentDescription = stringResource(R.string.common_done),
+                tint = MaterialTheme.colorScheme.error,
+            )
         }
         Text(
             text = stringResource(R.string.kept_selected_count, picked.size),
@@ -2453,12 +2461,16 @@ private fun SelectionBar(
             modifier = Modifier.padding(horizontal = 8.dp),
         )
         Box {
-            TextButton(
+            IconButton(
                 onClick = { menuOpen = true },
                 enabled = picked.isNotEmpty(),
-                shapes = ButtonDefaults.shapes(),
+                shapes = IconButtonDefaults.shapes(),
             ) {
-                Text(stringResource(R.string.kept_select_actions))
+                Icon(
+                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.kept_select_actions),
+                    tint = zen.ink,
+                )
             }
             ZenMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 if (list == MenuList.PIN) {
