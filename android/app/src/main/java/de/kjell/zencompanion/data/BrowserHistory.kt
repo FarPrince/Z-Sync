@@ -330,9 +330,6 @@ object BrowserHistory {
         pendingSave = scope.launch { write() }
     }
 
-    fun suggestions(text: String, current: String?, limit: Int = 2): List<BrowserVisit> =
-        visitSuggestions(_visits.value, text, current, limit)
-
     private fun scheduleSave() {
         pendingSave?.cancel()
         pendingSave = scope.launch {
