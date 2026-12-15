@@ -2525,30 +2525,39 @@ final class MiniBrowserModel {
         // Keep the current list until the new answer arrives, so it does not
         // flicker on every keystroke.
         cancelSuggestionRequest(keepingList: true)
-        // Local, so it answers right away and also for a typed address.
         let query = addressScope.map { AddressQuery(scope: $0, text: addressText.trimmingCharacters(in: .whitespacesAndNewlines)) }
             ?? AddressQuery(addressText)
-        let visits: [BrowserVisit]
-        switch query.scope {
-        case nil: visits = history.suggestions(for: addressText, excluding: currentURL)
-        case .history?: visits = history.suggestions(for: query.text, excluding: currentURL, limit: AddressSearch.scopedLimit)
-        default: visits = []
-        }
-        let entries = AddressSearch.match(addressEntries(), query: query, current: currentURL)
-        animateSuggestions {
-            historySuggestions = visits
-            entrySuggestions = entries
-        }
+        let text = addressText
+        let current = currentURL
+        // Copies taken here, so the matching never reads state the screen is
+        // still changing.
+        let entries = addressEntries()
+        let visits = history.visits
         // A scope searches its own source only: the engine has nothing to add.
-        guard query.scope == nil,
-              let url = SearchSuggestions.requestURL(for: addressText, engine: searchEngine.current) else {
-            animateSuggestions { suggestions = [] }
-            return
-        }
+        let url = query.scope == nil ? SearchSuggestions.requestURL(for: text, engine: searchEngine.current) : nil
         let generation = suggestionGeneration
         let client = suggestionClient
         let debounce = suggestionDebounce
         suggestionTask = Task {
+            // Local, so it answers without waiting for the engine and also for
+            // a typed address. Off the main actor: every keystroke scans the
+            // whole history and every bookmark, and the next one replaces it.
+            let (found, matched) = await Task.detached(priority: .userInitiated) {
+                let pages: [BrowserVisit]
+                switch query.scope {
+                case nil: pages = BrowserHistoryStore.suggestions(in: visits, for: text, excluding: current)
+                case .history?: pages = BrowserHistoryStore.suggestions(in: visits, for: query.text, excluding: current, limit: AddressSearch.scopedLimit)
+                default: pages = []
+                }
+                return (pages, AddressSearch.match(entries, query: query, current: current))
+            }.value
+            guard !Task.isCancelled, generation == suggestionGeneration else { return }
+            animateSuggestions {
+                historySuggestions = found
+                entrySuggestions = matched
+                if url == nil { suggestions = [] }
+            }
+            guard let url else { return }
             if debounce > .zero {
                 try? await Task.sleep(for: debounce)
             }
