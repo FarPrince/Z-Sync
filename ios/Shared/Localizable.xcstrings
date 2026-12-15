@@ -2073,6 +2073,36 @@
         }
       }
     },
+    "kept.select_close": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        }
+      }
+    },
+    "kept.select_tab": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select tab"
+          }
+        }
+      }
+    },
+    "kept.selected_count": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld selected"
+          }
+        }
+      }
+    },
     "legal.feedback": {
       "localizations": {
         "en": {

@@ -480,6 +480,9 @@ fun MiniBrowserScreen(
     var pullPassedPoint by remember { mutableStateOf(false) }
     /** Why pinning a page from the overview failed. */
     var pinErrorRes by remember { mutableStateOf<Int?>(null) }
+    /** The page whose bookmark sheet the overview opened, and the one whose device list it did. */
+    var overviewBookmark by remember { mutableStateOf<MiniBrowserViewModel?>(null) }
+    var overviewSend by remember { mutableStateOf<Pair<String, String>?>(null) }
     var confirmCloseAll by remember { mutableStateOf(false) }
     var plusMenuOpen by remember { mutableStateOf(false) }
     /** The card the page stands in for; it shows once the page lands. */
@@ -1222,6 +1225,15 @@ fun MiniBrowserScreen(
                             }
                         },
                         onShare = { page -> shareUrl(context, page.url, page.title) },
+                        onBookmark = { page ->
+                            // The page's own view model makes the draft, as the page menu's Save tile does.
+                            pages.session(page.id)?.viewModel?.let { model ->
+                                model.installBookmarks(liveBookmarkStore(context.applicationContext))
+                                model.beginBookmark()
+                                overviewBookmark = model
+                            }
+                        },
+                        onSendToDevice = { page -> overviewSend = page.url to page.title },
                     )
                 }
             }
@@ -1332,6 +1344,17 @@ fun MiniBrowserScreen(
                         Text(stringResource(R.string.common_cancel))
                     }
                 },
+            )
+        }
+
+        overviewBookmark?.let { BrowserBookmarkSheetHost(it) }
+        overviewSend?.let { target ->
+            SendToDeviceSheet(
+                provider = sendTabProvider,
+                url = target.first,
+                title = target.second,
+                onDismiss = { overviewSend = null },
+                onSent = { overviewSend = null },
             )
         }
 
