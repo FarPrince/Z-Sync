@@ -139,6 +139,8 @@ dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("com.google.android.play:review-ktx:2.0.2")
     implementation("com.caverock:androidsvg-aar:1.4")
+    // Draws the page's QR code in the share sheet.
+    implementation("com.google.zxing:core:3.5.3")
     // Adds the cookie banner script before a page's own scripts run.
     implementation("androidx.webkit:webkit:1.18.0")
     // The page's pull-to-refresh indicator.

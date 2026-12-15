@@ -3517,6 +3517,16 @@
         }
       }
     },
+    "share.long_screenshot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Long Screenshot"
+          }
+        }
+      }
+    },
     "share.no_spaces": {
       "extractionState": "stale",
       "localizations": {
@@ -3524,6 +3534,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No spaces to pin into yet. Turn on “Sync your sidebar across devices” on your desktop, then try again."
+          }
+        }
+      }
+    },
+    "share.qr_code": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QR Code"
           }
         }
       }
