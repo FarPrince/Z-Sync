@@ -2334,7 +2334,7 @@ final class MiniBrowserModel {
     /// The system share sheet for the page. A printable page also hands its
     /// print formatter and job name over, so the sheet offers Print the way
     /// Safari's does.
-    func presentShare() {
+    func presentShare(sendToDevice: (() -> Void)? = nil, showQRCode: (() -> Void)? = nil) {
         guard let url = effectiveURL else { return }
         var items: [Any] = [url]
         if canPrint, let webView {
@@ -2344,7 +2344,32 @@ final class MiniBrowserModel {
             items += [info, webView.viewPrintFormatter()]
         }
         guard let presenter = BrowserDownloads.topViewController() else { return }
-        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        // Chrome's extra actions: a QR code, a long screenshot and, on a
+        // signed-in account, Send to Device.
+        var extras: [PageShareActivity] = []
+        if let showQRCode {
+            extras.append(PageShareActivity(
+                kind: "qr", title: String(localized: "share.qr_code"), symbol: "qrcode", action: showQRCode
+            ))
+        }
+        if canPrint {
+            extras.append(PageShareActivity(
+                kind: "screenshot",
+                title: String(localized: "share.long_screenshot"),
+                symbol: "camera.viewfinder"
+            ) { [weak self] in self?.shareLongScreenshot() })
+        }
+        if let sendToDevice {
+            extras.append(PageShareActivity(
+                kind: "send", title: String(localized: "send_tab.title"),
+                symbol: "laptopcomputer.and.iphone", action: sendToDevice
+            ))
+        }
+        let sheet = UIActivityViewController(activityItems: items, applicationActivities: extras)
+        sheet.completionWithItemsHandler = { type, completed, _, _ in
+            guard completed, let type else { return }
+            extras.first { $0.activityType == type }?.afterDismissal?()
+        }
         // iPad shows the sheet as a popover; it points at the bottom bar.
         if let popover = sheet.popoverPresentationController {
             popover.sourceView = presenter.view
@@ -2357,6 +2382,27 @@ final class MiniBrowserModel {
             popover.permittedArrowDirections = .down
         }
         presenter.present(sheet, animated: true)
+    }
+
+    /// Takes the whole page as one image and offers it in a second share
+    /// sheet.
+    func shareLongScreenshot() {
+        Task { [weak self] in
+            guard let self, let image = await self.longScreenshot(),
+                  let presenter = BrowserDownloads.topViewController() else { return }
+            let sheet = UIActivityViewController(activityItems: [image], applicationActivities: nil)
+            if let popover = sheet.popoverPresentationController {
+                popover.sourceView = presenter.view
+                popover.sourceRect = CGRect(
+                    x: presenter.view.bounds.midX,
+                    y: presenter.view.bounds.maxY - 80,
+                    width: 1,
+                    height: 1
+                )
+                popover.permittedArrowDirections = .down
+            }
+            presenter.present(sheet, animated: true)
+        }
     }
 
     /// What the print dialog calls the job: the page's name, or its host when

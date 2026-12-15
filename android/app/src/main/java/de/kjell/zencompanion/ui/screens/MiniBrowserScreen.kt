@@ -25,6 +25,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.print.PrintAttributes
+import android.print.PrintManager
 import android.os.Build
 import androidx.fragment.app.FragmentActivity
 import android.view.WindowManager
@@ -233,7 +235,11 @@ import de.kjell.zencompanion.ui.components.openURLInApp
 import de.kjell.zencompanion.ui.motion.DragValue
 import de.kjell.zencompanion.ui.motion.rememberReducedMotion
 import de.kjell.zencompanion.ui.sendtab.SendToDeviceMenu
+import de.kjell.zencompanion.ui.share.LongScreenshot
+import de.kjell.zencompanion.ui.share.PageShareAction
+import de.kjell.zencompanion.ui.share.PageShareActions
 import de.kjell.zencompanion.ui.components.BookmarkSaveSheet
+import de.kjell.zencompanion.ui.sheets.QrCodeSheet
 import de.kjell.zencompanion.ui.sheets.SendToDeviceSheet
 import de.kjell.zencompanion.ui.theme.LocalZenColors
 import de.kjell.zencompanion.ui.theme.ZenMenu
@@ -1649,6 +1655,7 @@ private fun BrowserPageScreen(
     var hitMenu by remember { mutableStateOf<BrowserHitMenu?>(null) }
     /** The page being sent to another device, address and title. */
     var sendTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var qrTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     // One set for the screen: a page's file bridge and its download must match.
     val requests = rememberBrowserPageRequests(pages)
     // Keyed: a collector carried over to another page reads the old page's
@@ -1868,6 +1875,42 @@ private fun BrowserPageScreen(
     val effectiveUrl = state.failedUrl.takeIf { state.pageError != null && it.isNotEmpty() }
         ?: webView?.url
         ?: state.currentUrl.ifEmpty { session.startUrl }
+
+    // The share sheet's extra actions need a page that is on screen; Send to
+    // Device also a signed-in account, and never a private page.
+    val pageShareActions = buildList {
+        if (webView != null && state.pageError == null && SendToDeviceMenu.isWebAddress(effectiveUrl)) {
+            add(PageShareAction.PRINT)
+            add(PageShareAction.QR_CODE)
+            add(PageShareAction.LONG_SCREENSHOT)
+        }
+        if (SendToDeviceMenu.isVisible(signedIn, session.isPrivate, effectiveUrl)) {
+            add(PageShareAction.SEND_TO_DEVICE)
+        }
+    }
+    // The page's address and title are taken when the sheet opens, so a later
+    // navigation cannot change what a tap on it acts on.
+    val openShareSheet = {
+        val url = effectiveUrl
+        val title = state.currentTitle
+        PageShareActions.listen { action ->
+            when (action) {
+                PageShareAction.PRINT -> webView?.let { printPage(context, it, title, url) }
+                PageShareAction.QR_CODE -> qrTarget = url to title
+                PageShareAction.SEND_TO_DEVICE -> sendTarget = url to title
+                PageShareAction.LONG_SCREENSHOT -> scope.launch {
+                    val host = context.activity()
+                    val shot = if (host != null && webView != null) {
+                        LongScreenshot.capture(host, webView)
+                    } else {
+                        null
+                    }
+                    if (shot != null) LongScreenshot.share(context, shot, title)
+                }
+            }
+        }
+        shareUrl(context, url, title, pageShareActions)
+    }
 
     // "Translate page" needs a web document to read: an empty new tab has
     // nothing to translate, and neither has a failed load, whose error panel
@@ -2882,7 +2925,7 @@ private fun BrowserPageScreen(
                             // is going translates all of it now.
                             session.translation.findInPageOpened()
                         },
-                        onShare = { shareUrl(context, effectiveUrl, state.currentTitle) },
+                        onShare = openShareSheet,
                         onOpenDownloads = onOpenDownloads,
                         onPin = {
                             Haptics.perform(context, Haptics.Kind.CONFIRM)
@@ -3065,6 +3108,10 @@ private fun BrowserPageScreen(
 
     // The page's title, where it goes, and one check to save or move it.
     BrowserBookmarkSheetHost(viewModel, locked)
+
+    qrTarget?.let { target ->
+        QrCodeSheet(url = target.first, title = target.second, onDismiss = { qrTarget = null })
+    }
 
     sendTarget?.let { target ->
         SendToDeviceSheet(
@@ -3910,14 +3957,34 @@ private fun FindStep(
 
 // MARK: - Share
 
-internal fun shareUrl(context: Context, url: String, title: String) {
+internal fun shareUrl(
+    context: Context,
+    url: String,
+    title: String,
+    actions: List<PageShareAction> = emptyList(),
+) {
     if (url.isEmpty()) return
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, url)
         if (title.isNotEmpty()) putExtra(Intent.EXTRA_SUBJECT, title)
     }
-    runCatching { context.startActivity(Intent.createChooser(intent, null)) }
+    val chooser = Intent.createChooser(intent, null)
+    // Android 14 and later let the sheet carry actions of the app's own.
+    if (actions.isNotEmpty() && PageShareActions.supported) {
+        chooser.putExtra(
+            Intent.EXTRA_CHOOSER_CUSTOM_ACTIONS,
+            PageShareActions.chooserActions(context, actions),
+        )
+    }
+    runCatching { context.startActivity(chooser) }
+}
+
+/** Prints the page through the system's print dialog. */
+private fun printPage(context: Context, webView: WebView, title: String, url: String) {
+    val manager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return
+    val name = title.ifBlank { pageHost(url).orEmpty() }
+    manager.print(name, webView.createPrintDocumentAdapter(name), PrintAttributes.Builder().build())
 }
 
 /** How dark the page card goes while it stands back for the address. */
