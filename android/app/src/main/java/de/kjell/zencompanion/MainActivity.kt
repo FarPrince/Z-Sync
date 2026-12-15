@@ -4,6 +4,7 @@ import de.kjell.zencompanion.data.SearchEssentialsStore
 import android.app.PictureInPictureParams
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.net.Uri
@@ -61,6 +62,7 @@ import de.kjell.zencompanion.review.PlayInAppReview
 import de.kjell.zencompanion.sync.HistorySyncService
 import de.kjell.zencompanion.sync.ZenSpaces
 import de.kjell.zencompanion.ui.AppViewModel
+import de.kjell.zencompanion.ui.browser.AppOffer
 import de.kjell.zencompanion.ui.browser.BrowserDefaults
 import de.kjell.zencompanion.data.BrowserSettings
 import de.kjell.zencompanion.ui.browser.AppOffer
@@ -74,10 +76,10 @@ import de.kjell.zencompanion.ui.browser.SpacePeekScrim
 import de.kjell.zencompanion.ui.bookmarks.BookmarkDestinationNames
 import de.kjell.zencompanion.ui.components.BookmarkSourceIcon
 import de.kjell.zencompanion.ui.components.DefaultBrowser
+import de.kjell.zencompanion.ui.components.nonBrowserApp
+import de.kjell.zencompanion.ui.components.nonBrowserAppLabel
 import de.kjell.zencompanion.ui.components.openURLExternally
 import de.kjell.zencompanion.ui.components.openURLInApp
-import de.kjell.zencompanion.ui.components.nonBrowserAppLabel
-import de.kjell.zencompanion.ui.components.nonBrowserApp
 import de.kjell.zencompanion.ui.screens.DrawerMotion
 import de.kjell.zencompanion.ui.screens.BookmarksPage
 import de.kjell.zencompanion.ui.screens.BrowserLinkAction
@@ -99,6 +101,7 @@ import de.kjell.zencompanion.ui.sheets.SignInHelpSheet
 import de.kjell.zencompanion.ui.sheets.SyncedActivityContent
 import de.kjell.zencompanion.data.BookmarksSource
 import de.kjell.zencompanion.data.BrowserControlsMode
+import de.kjell.zencompanion.data.BrowserSettings
 import de.kjell.zencompanion.data.ContentBlocking
 import de.kjell.zencompanion.data.LaunchDestination
 import de.kjell.zencompanion.widget.LauncherAction
