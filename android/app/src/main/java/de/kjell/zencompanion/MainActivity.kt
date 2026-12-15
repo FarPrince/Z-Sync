@@ -7,7 +7,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.net.Uri
 import android.util.Rational
 import androidx.activity.compose.BackHandler
 import androidx.fragment.app.FragmentActivity
@@ -65,7 +64,6 @@ import de.kjell.zencompanion.ui.AppViewModel
 import de.kjell.zencompanion.ui.browser.AppOffer
 import de.kjell.zencompanion.ui.browser.BrowserDefaults
 import de.kjell.zencompanion.data.BrowserSettings
-import de.kjell.zencompanion.ui.browser.AppOffer
 import de.kjell.zencompanion.ui.browser.BrowserPages
 import de.kjell.zencompanion.ui.browser.BackgroundPlayback
 import de.kjell.zencompanion.ui.browser.PeekOrigin
@@ -101,7 +99,6 @@ import de.kjell.zencompanion.ui.sheets.SignInHelpSheet
 import de.kjell.zencompanion.ui.sheets.SyncedActivityContent
 import de.kjell.zencompanion.data.BookmarksSource
 import de.kjell.zencompanion.data.BrowserControlsMode
-import de.kjell.zencompanion.data.BrowserSettings
 import de.kjell.zencompanion.data.ContentBlocking
 import de.kjell.zencompanion.data.LaunchDestination
 import de.kjell.zencompanion.widget.LauncherAction

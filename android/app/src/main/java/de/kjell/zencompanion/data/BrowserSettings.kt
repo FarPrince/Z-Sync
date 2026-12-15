@@ -316,22 +316,6 @@ object BrowserSettings {
     }
 
     /**
-     * Whether pages may use passkeys through the phone's password manager; off
-     * when never chosen. Read when a page's WebView is created, so a change
-     * reaches pages opened afterwards.
-     */
-    fun getBrowserPasskeys(context: Context): Boolean =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_BROWSER_PASSKEYS, false)
-
-    fun setBrowserPasskeys(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_BROWSER_PASSKEYS, enabled)
-            .apply()
-    }
-
-    /**
      * Whether links opened from the synced spaces drawer leave Tara Browser. Before
      * this scoped option, a global switch carried the same answer; its value is
      * read until the new one is stored, so nobody loses the behaviour.

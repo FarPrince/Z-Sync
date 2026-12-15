@@ -654,21 +654,6 @@ internal fun SettingsGlobalBody(
                     checked = preferences.linkPreviews,
                     onCheckedChange = onSetLinkPreviews,
                 )
-
-                // Applies to pages opened after the change.
-                var passkeys by remember {
-                    mutableStateOf(BrowserSettings.getBrowserPasskeys(context))
-                }
-                ZenSwitchListItem(
-                    headline = stringResource(R.string.settings_passkeys),
-                    supportingText = stringResource(R.string.settings_passkeys_subtitle),
-                    icon = Icons.Outlined.Key,
-                    checked = passkeys,
-                    onCheckedChange = {
-                        passkeys = it
-                        BrowserSettings.setBrowserPasskeys(context, it)
-                    },
-                )
             }
         }
 

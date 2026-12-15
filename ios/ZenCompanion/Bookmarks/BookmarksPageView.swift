@@ -206,7 +206,7 @@ struct BookmarksPageView: View {
             .padding(.bottom, 10)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
             .animation(Self.folderSpring, value: model.expanded)
-            .animation(Self.folderSpring, value: model.displayTree)
+            .animation(Self.folderSpring, value: model.tree)
             .animation(.snappy(duration: 0.22), value: dropTarget)
         }
         .scrollIndicators(.hidden)
