@@ -1917,11 +1917,17 @@ private fun BrowserPageScreen(
     val openShareSheet = {
         val url = effectiveUrl
         val title = state.currentTitle
+        // The pull-up menu closes with the share sheet's opening, or the
+        // screenshot would show it over the page.
+        viewModel.collapseMenu()
         PageShareActions.listen { action ->
             when (action) {
                 PageShareAction.PRINT -> webView?.let { printPage(context, it, title, url) }
                 PageShareAction.QR_CODE -> qrTarget = url to title
                 PageShareAction.LONG_SCREENSHOT -> scope.launch {
+                    // The menu and the share sheet take a moment to leave the
+                    // window; the copy must not catch them.
+                    delay(OverlayLeaveMillis)
                     val host = context.activity()
                     val shot = if (host != null && webView != null) {
                         LongScreenshot.capture(host, webView)
@@ -3980,6 +3986,9 @@ private fun FindStep(
         )
     }
 }
+
+/** How long the pull-up menu and the share sheet get to leave before a long screenshot. */
+private const val OverlayLeaveMillis = 450L
 
 /** Prints the page through the system's print dialog. */
 private fun printPage(context: Context, webView: WebView, title: String, url: String) {
