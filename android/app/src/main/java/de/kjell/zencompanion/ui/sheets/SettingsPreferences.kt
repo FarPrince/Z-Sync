@@ -632,14 +632,6 @@ internal fun SettingsGlobalBody(
                     },
                 )
 
-                ZenSwitchListItem(
-                    headline = stringResource(R.string.settings_link_previews),
-                    supportingText = stringResource(R.string.settings_link_previews_subtitle),
-                    icon = Icons.Outlined.Visibility,
-                    checked = preferences.linkPreviews,
-                    onCheckedChange = onSetLinkPreviews,
-                )
-
                 // Applies to pages opened after the change.
                 var passkeys by remember {
                     mutableStateOf(BrowserSettings.getBrowserPasskeys(context))
@@ -653,6 +645,14 @@ internal fun SettingsGlobalBody(
                         passkeys = it
                         BrowserSettings.setBrowserPasskeys(context, it)
                     },
+                )
+
+                ZenSwitchListItem(
+                    headline = stringResource(R.string.settings_link_previews),
+                    supportingText = stringResource(R.string.settings_link_previews_subtitle),
+                    icon = Icons.Outlined.Visibility,
+                    checked = preferences.linkPreviews,
+                    onCheckedChange = onSetLinkPreviews,
                 )
             }
         }

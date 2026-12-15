@@ -96,7 +96,6 @@ targets:
           - googleslides
           - googledrive
           - googlegmail
-          - wikipedia
         CFBundleDevelopmentRegion: en
         ITSAppUsesNonExemptEncryption: false
         NSAppTransportSecurity:
