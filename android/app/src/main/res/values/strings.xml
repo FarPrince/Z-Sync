@@ -125,6 +125,12 @@
     <string name="share_no_spaces">No spaces to pin into yet. Turn on “Sync your sidebar across devices” on your desktop, then try again.</string>
     <string name="share_workspace">Space</string>
 
+    <!-- Share sheet actions -->
+    <string name="share_action_print">Print</string>
+    <string name="share_action_qr_code">QR code</string>
+    <string name="share_action_long_screenshot">Long screenshot</string>
+    <string name="share_qr_title">QR code</string>
+
     <!-- Send to Device -->
     <string name="send_tab_title">Send to Device</string>
     <string name="send_tab_empty">No other devices yet</string>

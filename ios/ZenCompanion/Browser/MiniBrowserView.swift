@@ -136,6 +136,7 @@ struct MiniBrowserView: View {
     @State private var paneWidth: CGFloat = 0
     /// The page the device sheet was opened for, with the title it had then.
     @State private var sendTabTarget: SendTabTarget?
+    @State private var qrTarget: SendTabTarget?
     /// Tabs other devices sent here, and the line that announces them.
     @State private var inbox = SendTabInbox.shared
 
@@ -436,6 +437,12 @@ struct MiniBrowserView: View {
         sendTabTarget = SendTabTarget(url: url, title: title)
     }
 
+    /// Shows the QR code of the page that is on screen now.
+    private func presentQRCode() {
+        guard let url = model.effectiveURL else { return }
+        qrTarget = SendTabTarget(url: url, title: model.pageTitle)
+    }
+
     /// The pill was tapped: the bar opens out of it with the scroll's own
     /// spring (no overshoot, so the domain never swings sideways), but the
     /// controls and the dock wait for the glass instead of rising with it.
@@ -553,6 +560,7 @@ struct MiniBrowserView: View {
                 overviewShown: overviewControls,
                 canSendToDevice: canSendToDevice,
                 onSendToDevice: presentSendToDevice,
+                onShowQRCode: presentQRCode,
                 onNewPage: { overviewControls ? openNewPage() : openNewPageFromBar() },
                 onOpenHistory: openHistory,
                 opensHistory: dockOpensHistory,
@@ -948,6 +956,9 @@ struct MiniBrowserView: View {
                 ) {
                     sendTabTarget = nil
                 }
+            }
+            .sheet(item: $qrTarget) { target in
+                QRCodeSheet(url: target.url, title: target.title) { qrTarget = nil }
             }
             .onChange(of: pageSwipe) { _, offset in
                 if offset < 0, pages.neighbours.next == nil, !revealingNewPage { revealingNewPage = true }

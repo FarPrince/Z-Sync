@@ -216,6 +216,8 @@ struct MiniBrowserChrome<NavBar: View>: View {
     /// page, never in private browsing.
     var canSendToDevice = false
     var onSendToDevice: () -> Void = {}
+    /// Shows the page's address as a QR code, from the share sheet.
+    var onShowQRCode: () -> Void = {}
     /// Whether a page is open behind the overview, so there is a browser to leave.
     var onNewPage: () -> Void = {}
     /// Opens the browser's own history from the overview.
@@ -1437,7 +1439,7 @@ struct MiniBrowserChrome<NavBar: View>: View {
     private var shareTile: some View {
         if model.effectiveURL != nil {
             Button {
-                model.presentShare()
+                model.presentShare(showQRCode: onShowQRCode)
             } label: {
                 tileLabel(systemName: "square.and.arrow.up", title: "browser.share")
             }
