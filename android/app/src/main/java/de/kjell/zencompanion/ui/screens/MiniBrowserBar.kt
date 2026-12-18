@@ -61,6 +61,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -279,11 +280,16 @@ internal fun barBottomGap(navigationInset: Dp): Dp =
  * plus a row gap of air.
  */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 internal fun dockNavigationInset(): Dp {
-    val navigation = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // Ignoring visibility: another window on top (the share sheet) can hide the
+    // bars for a moment, and the layout must not move with them.
+    val navigation = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
     val tappable = WindowInsets.tappableElement.asPaddingValues().calculateBottomPadding()
-    return if (tappable > 0.dp) navigation + BottomLift + RowGap else navigation
+    val inset = if (tappable > 0.dp) navigation + BottomLift + RowGap else navigation
+    return inset
 }
+
 /** Air above the first row, so the bar background does not end flush with it.
  *  Small on purpose: the band belongs to the page's last line, not to the bar. */
 private val TopGap = 6.dp

@@ -24,6 +24,8 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.net.Uri
+import android.print.PrintAttributes
+import android.print.PrintManager
 import android.os.Build
 import androidx.fragment.app.FragmentActivity
 import android.view.WindowManager
@@ -73,6 +75,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -232,7 +235,12 @@ import de.kjell.zencompanion.ui.components.openURLExternally
 import de.kjell.zencompanion.ui.components.openURLInApp
 import de.kjell.zencompanion.ui.motion.DragValue
 import de.kjell.zencompanion.ui.motion.rememberReducedMotion
+import de.kjell.zencompanion.ui.sendtab.SendToDeviceMenu
+import de.kjell.zencompanion.ui.share.LongScreenshot
+import de.kjell.zencompanion.ui.share.PageShareAction
+import de.kjell.zencompanion.ui.share.PageShareActions
 import de.kjell.zencompanion.ui.components.BookmarkSaveSheet
+import de.kjell.zencompanion.ui.sheets.QrCodeSheet
 import de.kjell.zencompanion.ui.theme.LocalZenColors
 import de.kjell.zencompanion.ui.theme.ZenMenu
 import de.kjell.zencompanion.ui.theme.ZenMenuGroup
@@ -299,6 +307,7 @@ internal fun pageRequestedSince(requests: Int, seen: Int): Boolean = requests > 
  * The pages themselves live in [pages]; closing this screen does not end them.
  */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 fun MiniBrowserScreen(
     pages: BrowserPages,
     /** Signed out the browser is the same, without the pin path. */
@@ -408,7 +417,9 @@ fun MiniBrowserScreen(
     }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val statusBars = WindowInsets.statusBars
+    // Ignoring visibility: another window on top (the share sheet) can hide
+    // the bars for a moment, and the deck must not move with them.
+    val statusBars = WindowInsets.statusBarsIgnoringVisibility
     val navigationInset = dockNavigationInset()
     val bottomBand = with(density) {
         pageBottomBand(navigationInset, minimalPageBand).toPx()
@@ -1713,6 +1724,7 @@ private fun BrowserPageScreen(
     /** The link or image a long press is asking about. */
     var hitMenu by remember { mutableStateOf<BrowserHitMenu?>(null) }
     /** The page being sent to another device, address and title. */
+    var qrTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     // One set for the screen: a page's file bridge and its download must match.
     val requests = rememberBrowserPageRequests(pages)
     // Keyed: a collector carried over to another page reads the old page's
@@ -1932,6 +1944,46 @@ private fun BrowserPageScreen(
     val effectiveUrl = state.failedUrl.takeIf { state.pageError != null && it.isNotEmpty() }
         ?: webView?.url
         ?: state.currentUrl.ifEmpty { session.startUrl }
+
+    // The share sheet's extra actions need a page that is on screen.
+    val pageShareActions = buildList {
+        if (webView != null && state.pageError == null && SendToDeviceMenu.isWebAddress(effectiveUrl)) {
+            add(PageShareAction.PRINT)
+            add(PageShareAction.QR_CODE)
+            add(PageShareAction.LONG_SCREENSHOT)
+        }
+    }
+    // The page's address and title are taken when the sheet opens, so a later
+    // navigation cannot change what a tap on it acts on.
+    val openShareSheet = {
+        val url = effectiveUrl
+        val title = state.currentTitle
+        // The pull-up menu closes with the share sheet's opening, or the
+        // screenshot would show it over the page.
+        viewModel.collapseMenu()
+        PageShareActions.listen { action ->
+            when (action) {
+                PageShareAction.PRINT -> webView?.let { printPage(context, it, title, url) }
+                PageShareAction.QR_CODE -> qrTarget = url to title
+                PageShareAction.LONG_SCREENSHOT -> scope.launch {
+                    // The menu and the share sheet take a moment to leave the
+                    // window; the copy must not catch them.
+                    delay(OverlayLeaveMillis)
+                    val host = context.activity()
+                    val shot = if (host != null && webView != null) {
+                        LongScreenshot.capture(host, webView)
+                    } else {
+                        null
+                    }
+                    if (shot != null) LongScreenshot.share(context, shot, title)
+                }
+            }
+        }
+        // A shortcut would outlive the private page, and a failed load has no
+        // page to add.
+        val addable = webView.takeUnless { session.isPrivate || state.pageError != null }
+        sharePage(context, addable, url, title, pageShareActions)
+    }
 
     // "Translate page" needs a web document to read: an empty new tab has
     // nothing to translate, and neither has a failed load, whose error panel
@@ -2936,12 +2988,7 @@ private fun BrowserPageScreen(
                             // is going translates all of it now.
                             session.translation.findInPageOpened()
                         },
-                        onShare = {
-                            // A shortcut would outlive the private page, and a
-                            // failed load has no page to add.
-                            val addable = webView.takeUnless { session.isPrivate || state.pageError != null }
-                            sharePage(context, addable, effectiveUrl, state.currentTitle)
-                        },
+                        onShare = openShareSheet,
                         onOpenDownloads = onOpenDownloads,
                         onPin = {
                             Haptics.perform(context, Haptics.Kind.CONFIRM)
@@ -3124,6 +3171,10 @@ private fun BrowserPageScreen(
 
     // The page's title, where it goes, and one check to save or move it.
     BrowserBookmarkSheetHost(viewModel, locked)
+
+    qrTarget?.let { target ->
+        QrCodeSheet(url = target.first, title = target.second, onDismiss = { qrTarget = null })
+    }
 
     // Keep the find bar's matches in sync with the query.
     LaunchedEffect(state.findVisible, state.findQuery) {
@@ -3955,6 +4006,16 @@ private fun FindStep(
             modifier = Modifier.size(20.dp),
         )
     }
+}
+
+/** How long the pull-up menu and the share sheet get to leave before a long screenshot. */
+private const val OverlayLeaveMillis = 450L
+
+/** Prints the page through the system's print dialog. */
+private fun printPage(context: Context, webView: WebView, title: String, url: String) {
+    val manager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return
+    val name = title.ifBlank { pageHost(url).orEmpty() }
+    manager.print(name, webView.createPrintDocumentAdapter(name), PrintAttributes.Builder().build())
 }
 
 /** How dark the page card goes while it stands back for the address. */

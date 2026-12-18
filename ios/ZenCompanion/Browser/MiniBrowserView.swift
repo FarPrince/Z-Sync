@@ -134,6 +134,7 @@ struct MiniBrowserView: View {
     /// How far the address bar swipe has moved the page.
     @State private var pageSwipe: CGFloat = 0
     @State private var paneWidth: CGFloat = 0
+    @State private var qrTarget: QRCodeTarget?
     /// Tabs other devices sent here, and the line that announces them.
     @State private var inbox = SendTabInbox.shared
 
@@ -420,6 +421,12 @@ struct MiniBrowserView: View {
 
     private var privateChrome: Bool { model.isPrivate && !overviewControls }
 
+    /// Shows the QR code of the page that is on screen now.
+    private func presentQRCode() {
+        guard let url = model.effectiveURL else { return }
+        qrTarget = QRCodeTarget(url: url, title: model.pageTitle)
+    }
+
     /// The pill was tapped: the bar opens out of it with the scroll's own
     /// spring (no overshoot, so the domain never swings sideways), but the
     /// controls and the dock wait for the glass instead of rising with it.
@@ -535,6 +542,7 @@ struct MiniBrowserView: View {
                 onPickSpace: pickSpace,
                 onOpenPages: openOverview,
                 overviewShown: overviewControls,
+                onShowQRCode: presentQRCode,
                 onNewPage: { overviewControls ? openNewPage() : openNewPageFromBar() },
                 onOpenHistory: openHistory,
                 opensHistory: dockOpensHistory,
@@ -921,6 +929,9 @@ struct MiniBrowserView: View {
                 }
             } message: {
                 Text("kept.close_all_message")
+            }
+            .sheet(item: $qrTarget) { target in
+                QRCodeSheet(url: target.url, title: target.title) { qrTarget = nil }
             }
             .onChange(of: pageSwipe) { _, offset in
                 if offset < 0, pages.neighbours.next == nil, !revealingNewPage { revealingNewPage = true }
@@ -2591,6 +2602,14 @@ private struct RecedingPageClip: Shape {
         guard radius > 0.5 else { return Path(rect.insetBy(dx: -2000, dy: -2000)) }
         return Path(roundedRect: rect, cornerRadius: radius, style: .continuous)
     }
+}
+
+/// The page the QR code sheet was opened for. Its address and title are taken
+/// when the share row is tapped, so a later navigation cannot swap the page.
+private struct QRCodeTarget: Identifiable {
+    let id = UUID()
+    let url: URL
+    let title: String
 }
 
 /// Gives up the first responder now, so the keyboard starts down in the same

@@ -191,5 +191,22 @@
                 <data android:mimeType="text/uri-list" />
             </intent-filter>
         </activity>
+
+        <!-- A tap on one of the page share sheet's extra actions (Print, QR
+             code, long screenshot, Send to Device); only the sheet fires it. -->
+        <receiver
+            android:name=".ui.share.PageShareReceiver"
+            android:exported="false" />
+
+        <!-- The long screenshot, handed to the share sheet as a file. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>

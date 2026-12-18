@@ -35,7 +35,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
@@ -943,6 +946,7 @@ private fun OverviewDrawerGrip(
  * switcher's deck and its gestures are left as they are.
  */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun OpenPagesGrid(
     pages: BrowserPages,
     openPages: List<OpenPage>,
@@ -1108,7 +1112,7 @@ private fun OpenPagesGrid(
                 state = gridState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding(),
+                    .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility),
                 contentPadding = PaddingValues(
                     start = cellPadding,
                     end = cellPadding,
