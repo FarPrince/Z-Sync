@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
@@ -61,6 +62,8 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -115,7 +118,6 @@ import de.kjell.zencompanion.ui.screens.PageRequests
 import de.kjell.zencompanion.ui.screens.activity
 import de.kjell.zencompanion.ui.screens.copyLink
 import de.kjell.zencompanion.ui.theme.LocalZenColors
-import de.kjell.zencompanion.ui.theme.chrome
 import de.kjell.zencompanion.ui.theme.ZenMenu
 import de.kjell.zencompanion.ui.theme.ZenMenuGroup
 import de.kjell.zencompanion.ui.theme.ZenMenuGroupGap
@@ -833,9 +835,16 @@ private fun PeekDockButton(
         onClick = onClick,
         shapes = IconButtonDefaults.shapes(),
         // The theme's tonal container is a translucent lift; over the dimmed
-        // spaces it would let them through. The chrome's own fill is solid.
+        // spaces it would let them through. The menu's own solid container and
+        // shadow make the buttons read like the More menu they sit beside.
+        modifier = Modifier.shadow(
+            elevation = MenuDefaults.ShadowElevation,
+            shape = CircleShape,
+            clip = false,
+        ),
         colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = LocalZenColors.current.chrome,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.onSurface,
         ),
     ) {
         Icon(imageVector = icon, contentDescription = description)
