@@ -59,6 +59,23 @@ class SearchEngineTests {
         assertEquals("https://duckduckgo.com/?q=kotlin+%26+swift+%3D+fast%3F", formatted)
     }
 
+    @Test
+    fun testQueryFromReadsBackOwnResultsPage() {
+        for (engine in listOf(SearchEngine.DUCKDUCKGO, SearchEngine.GOOGLE, SearchEngine.BING)) {
+            assertEquals("AT&T c++ a=b #1", engine.queryFrom(engine.formatQuery("AT&T c++ a=b #1")))
+        }
+        assertEquals("kotlin", SearchEngine.GOOGLE.queryFrom("https://google.com/search/?hl=en&q=kotlin&x=1"))
+    }
+
+    @Test
+    fun testQueryFromIgnoresOtherPages() {
+        assertNull(SearchEngine.GOOGLE.queryFrom("https://www.google.com/maps?q=zurich"))
+        assertNull(SearchEngine.GOOGLE.queryFrom("https://www.bing.com/search?q=zurich"))
+        assertNull(SearchEngine.GOOGLE.queryFrom("https://www.google.com/search?q="))
+        assertNull(SearchEngine.GOOGLE.queryFrom("https://www.google.com/search?tbm=isch"))
+        assertNull(SearchEngine.GOOGLE.queryFrom("javascript:alert(1)"))
+    }
+
     // The characters iOS had to start escaping: &, +, = and #.
     @Test
     fun testFormatQueryEscapesQuerySeparators() {

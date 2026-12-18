@@ -43,6 +43,29 @@ final class SearchEngineTests: XCTestCase {
         )
     }
 
+    func testQueryReadsBackOwnResultsPage() throws {
+        for engine in [SearchEngine.duckDuckGo, .google, .bing] {
+            let url = try XCTUnwrap(engine.searchURL(for: "AT&T c++ a=b #1"))
+            XCTAssertEqual(engine.query(from: url), "AT&T c++ a=b #1")
+        }
+        XCTAssertEqual(
+            SearchEngine.google.query(from: URL(string: "https://google.com/search/?hl=en&q=swift&x=1")!),
+            "swift"
+        )
+    }
+
+    func testQueryIgnoresOtherPages() {
+        for address in [
+            "https://www.google.com/maps?q=zurich",
+            "https://www.bing.com/search?q=zurich",
+            "https://www.google.com/search?q=",
+            "https://www.google.com/search?tbm=isch",
+            "ftp://www.google.com/search?q=zurich",
+        ] {
+            XCTAssertNil(SearchEngine.google.query(from: URL(string: address)!), address)
+        }
+    }
+
     func testSearchURLEscapesQuerySeparators() {
         XCTAssertEqual(
             SearchEngine.duckDuckGo.searchURL(for: "AT&T c++ a=b #1"),
