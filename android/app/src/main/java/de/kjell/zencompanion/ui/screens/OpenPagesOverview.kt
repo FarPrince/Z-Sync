@@ -5,13 +5,13 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.view.RoundedCorner
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -27,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -38,14 +38,13 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Share
@@ -68,6 +67,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,6 +79,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -87,16 +88,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
-import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.isTraversalGroup
@@ -106,7 +105,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -125,11 +126,13 @@ import de.kjell.zencompanion.ui.components.PinDestination
 import de.kjell.zencompanion.ui.components.PinDestinationModel
 import de.kjell.zencompanion.ui.components.ZenIconView
 import de.kjell.zencompanion.ui.motion.DragValue
+import de.kjell.zencompanion.ui.motion.rememberReducedMotion
+import de.kjell.zencompanion.ui.motion.springStiffness
 import de.kjell.zencompanion.ui.sendtab.SendToDeviceMenu
 import de.kjell.zencompanion.ui.theme.LocalZenColors
 import de.kjell.zencompanion.ui.theme.NebelwaldBackground
-import de.kjell.zencompanion.ui.theme.PrivatePageDark
 import de.kjell.zencompanion.ui.theme.PrivateInk
+import de.kjell.zencompanion.ui.theme.PrivatePageDark
 import de.kjell.zencompanion.ui.theme.ZenMenu
 import de.kjell.zencompanion.ui.theme.ZenMenuGroup
 import de.kjell.zencompanion.ui.theme.ZenMenuGroupGap
@@ -143,6 +146,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
@@ -292,9 +296,10 @@ private enum class DeckDrag { SIDEWAYS, UP, IGNORED }
 private enum class DeckTouch { TAP, DRAG, LIFTED }
 
 /**
- * Every open page as a card, the way the iPhone shows its running apps. The
- * deck slides sideways under the finger and comes to rest on a card. A card
- * opens with a tap and closes when it is pulled up; long press has the rest.
+ * Every open page as a card: the app switcher's deck or a grid, and the pinch
+ * that turns one into the other. While the fingers move, the cards only grow
+ * or shrink with them; past a point they snap over, each card flying from its
+ * place in the one layout to its place in the other (see [TabLayoutPinch]).
  */
 @Composable
 internal fun OpenPagesOverview(
@@ -308,6 +313,8 @@ internal fun OpenPagesOverview(
     saveKind: SaveKind,
     /** The app switcher (default) or a two-column grid of the same pages. */
     tabLayout: TabLayout = TabLayout.APP_SWITCHER,
+    /** A pinch chose the other layout: it is the setting from now on. */
+    onSetTabLayout: (TabLayout) -> Unit = {},
     /** Where the grid's cells are, for the page to fly into and out of. */
     gridFrames: GridCardFrames = remember { GridCardFrames() },
     /** The card the page itself stands in for right now. */
@@ -336,6 +343,304 @@ internal fun OpenPagesOverview(
     /** Opens the device list for a card's page. */
     onSendToDevice: (OpenPage) -> Unit,
 ) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val zen = LocalZenColors.current
+    val drawer = LocalSpacesDrawer.current
+    val reduceMotion = rememberReducedMotion()
+    // Fixed when the deck comes up: like the running apps, the deck reorders
+    // only the next time it opens, never under the finger or a tapped card.
+    val order = remember { pages.store.deckOrder().filter { it.id != excludedCardId }.map { it.id } }
+    // The deck's own numbers, written by the finger in the event that moved
+    // it: a card is where the finger is on the next frame, exactly as iOS
+    // assigns its @State in the drag.
+    val focus = remember {
+        DragValue(
+            (order.indexOf(activeId).takeIf { it >= 0 } ?: (order.size - 1).coerceAtLeast(0)).toFloat(),
+        )
+    }
+    val open = openPages.filter { it.id != excludedCardId }
+    // A popup can arrive while the deck is up; it is the newest.
+    val ordered = order.mapNotNull { id -> open.firstOrNull { it.id == id } } + open.filter { it.id !in order }
+
+    // Ahead of the setting by the moment it takes to come back around.
+    // One state for good, never keyed on the setting: the pinch's long-lived
+    // loop holds on to it.
+    var layout by remember { mutableStateOf(tabLayout) }
+    LaunchedEffect(tabLayout) { layout = tabLayout }
+    /** The fingers have the cards; letting go now takes them back. */
+    var tracking by remember { mutableStateOf(false) }
+    var morph by remember { mutableStateOf<TabLayoutMorph?>(null) }
+    val morphProgress = remember { DragValue(0f) }
+    val zoom = remember { DragValue(1f) }
+    /** The point that stays put while the cards grow or shrink. */
+    var zoomOrigin by remember { mutableStateOf(TransformOrigin.Center) }
+    var snapJob by remember { mutableStateOf<Job?>(null) }
+    val zoomed = Modifier.graphicsLayer {
+        transformOrigin = zoomOrigin
+        scaleX = zoom.value
+        scaleY = zoom.value
+    }
+
+    fun finishMorph() {
+        morph = null
+        zoom.snap(1f)
+    }
+    // A card grows into its page: whatever layout was still on its way is
+    // there at once, so the card starts from its place.
+    LaunchedEffect(expandingCardId) {
+        if (expandingCardId != null) {
+            snapJob?.cancel()
+            finishMorph()
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val screen = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
+        val motion = remember { spring<Float>(stiffness = springStiffness(0.42), visibilityThreshold = 0.0005f) }
+
+        /**
+         * The other layout takes over, fingers still down or just up. Every
+         * card goes from its place in the one to its place in the other while
+         * the zoom comes back to rest.
+         */
+        fun snapLayout(start: Offset) {
+            val target = if (layout == TabLayout.GRID) TabLayout.APP_SWITCHER else TabLayout.GRID
+            Haptics.perform(context, Haptics.Kind.IMPACT)
+            // Measured as they are drawn; taken back to where they rest.
+            val still = Offset(zoomOrigin.pivotFractionX * screen.width, zoomOrigin.pivotFractionY * screen.height)
+            fun rested(point: Offset) = still + (point - still) / zoom.value
+            val known = buildMap {
+                ordered.forEachIndexed { index, page ->
+                    gridFrames.bounds(page.id)?.let { put(index, Rect(rested(it.topLeft), rested(it.bottomRight))) }
+                }
+            }
+            val slots = PageGridGeometry(
+                width = screen.width,
+                density = density.density,
+                top = topInsetPx + with(density) { GridTopPadding.toPx() },
+            ).slots(ordered.size, known)
+            // The deck comes up on the card between the fingers.
+            val picked = if (target == TabLayout.APP_SWITCHER) PageGridGeometry.nearest(start, slots) else null
+            val rest = picked?.toFloat() ?: kotlin.math.round(focus.value)
+            focus.snap(rest)
+            tracking = false
+            layout = target
+            onSetTabLayout(target)
+            if (reduceMotion) {
+                finishMorph()
+                return
+            }
+            val toGrid = target == TabLayout.GRID
+            morphProgress.snap(if (toGrid) 0f else 1f)
+            morph = TabLayoutMorph(rest, ordered.mapIndexed { index, page -> page.id to slots[index] }.toMap())
+            snapJob = scope.launch {
+                // The cards are on screen where they were first, and go from there.
+                withFrameNanos { }
+                launch { zoom.animateTo(1f, motion) }
+                launch { morphProgress.animateTo(if (toGrid) 1f else 0f, motion) }
+            }.also { job ->
+                job.invokeOnCompletion { cause -> if (cause == null) finishMorph() }
+            }
+        }
+
+        val canPinch by rememberUpdatedState {
+            morph == null && snapJob?.isActive != true && reveal() >= 0.99f && expandingCardId == null &&
+                hiddenCardId == null && ordered.isNotEmpty() &&
+                (drawer == null || (!drawer.isTracking && !drawer.isOpen && drawer.progress == 0f))
+        }
+        val currentSnap by rememberUpdatedState(::snapLayout)
+        val currentOrdered by rememberUpdatedState(ordered)
+
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(screen) {
+                    var start = Offset.Zero
+                    detectTabLayoutPinch(
+                        onStart = { point ->
+                            if (!canPinch()) return@detectTabLayoutPinch false
+                            start = point
+                            // The deck shrinks on the spot. The grid grows out
+                            // from between the fingers, so the card under them
+                            // stays under them.
+                            zoomOrigin = if (layout == TabLayout.APP_SWITCHER) {
+                                TransformOrigin.Center
+                            } else {
+                                TransformOrigin(point.x / max(screen.width, 1f), point.y / max(screen.height, 1f))
+                            }
+                            tracking = true
+                            true
+                        },
+                        onChange = { spread, magnification ->
+                            if (tracking) {
+                                if (!reduceMotion) zoom.snap(TabLayoutPinch.zoom(layout, spread))
+                                if (TabLayoutPinch.snaps(layout, magnification)) currentSnap(start)
+                            }
+                        },
+                        onEnd = { magnification, velocity ->
+                            if (tracking) {
+                                if (velocity != null && TabLayoutPinch.snapsOnRelease(layout, magnification, velocity)) {
+                                    currentSnap(start)
+                                } else {
+                                    tracking = false
+                                    scope.launch { zoom.animateTo(1f, motion) }
+                                    // The grid that waited unseen loaded its
+                                    // cells' pictures; the deck's far cards
+                                    // have no use for them.
+                                    if (layout == TabLayout.APP_SWITCHER) {
+                                        currentOrdered.forEachIndexed { index, page ->
+                                            val away = index - focus.value
+                                            if (away <= -PICTURE_CARDS_BEHIND || away >= PICTURE_CARDS_AHEAD) {
+                                                pages.session(page.id)?.let(pages::dropShot)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                    )
+                },
+        ) {
+            if (tracking || morph != null) {
+                NebelwaldBackground(
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = reveal() },
+                    dark = zen.isDark,
+                )
+            }
+            // Under a pinch that may lead to it the grid is there already,
+            // unseen: its cells say where the cards will go.
+            if (layout == TabLayout.GRID || tracking) {
+                val shown = layout == TabLayout.GRID && morph == null
+                OpenPagesGrid(
+                    pages = pages,
+                    openPages = ordered,
+                    activeId = activeId,
+                    startId = if (layout == TabLayout.GRID) {
+                        activeId
+                    } else {
+                        ordered.getOrNull(focus.value.roundToInt())?.id
+                    },
+                    shown = shown,
+                    cardLayer = zoomed,
+                    keepsPictures = { layout != TabLayout.GRID },
+                    hiddenCardId = hiddenCardId,
+                    expandingCardId = expandingCardId,
+                    expansion = expansion,
+                    gridFrames = gridFrames,
+                    reveal = reveal,
+                    topInsetPx = topInsetPx,
+                    bottomBandPx = bottomBandPx,
+                    spaces = spaces,
+                    canPin = signedIn && spaces.isNotEmpty(),
+                    signedIn = signedIn,
+                    pinsIntoFolders = saveKind == SaveKind.PINNED,
+                    onOpen = onOpen,
+                    onPin = onPin,
+                    onShare = onShare,
+                    onBookmark = onBookmark,
+                    onSendToDevice = onSendToDevice,
+                )
+            }
+            if (layout == TabLayout.APP_SWITCHER && morph == null) {
+                OpenPagesDeck(
+                    pages = pages,
+                    openPages = openPages,
+                    order = order,
+                    focus = focus,
+                    cardLayer = zoomed,
+                    activeId = activeId,
+                    signedIn = signedIn,
+                    spaces = spaces,
+                    saveKind = saveKind,
+                    hiddenCardId = hiddenCardId,
+                    expandingCardId = expandingCardId,
+                    expansion = expansion,
+                    excludedCardId = excludedCardId,
+                    reveal = reveal,
+                    aheadReveal = aheadReveal,
+                    topInsetPx = topInsetPx,
+                    bottomBandPx = bottomBandPx,
+                    onOpen = onOpen,
+                    onPin = onPin,
+                    onShare = onShare,
+                    onBookmark = onBookmark,
+                    onSendToDevice = onSendToDevice,
+                )
+            }
+            morph?.let { move ->
+                val deck = PageDeckGeometry(screen, ordered.size, bottomBandPx, topInsetPx, density.density)
+                val near = Rect(0f, -screen.height * 0.25f, screen.width, screen.height * 1.25f)
+                Box(Modifier.fillMaxSize().then(zoomed).clearAndSetSemantics { }) {
+                    ordered.forEachIndexed { index, page ->
+                        val slot = move.slots[page.id] ?: return@forEachIndexed
+                        val away = index - move.focus
+                        if (!showsInDeck(away) && !slot.overlaps(near)) return@forEachIndexed
+                        androidx.compose.runtime.key(page.id) {
+                            MorphingPageCard(
+                                page = page,
+                                pages = pages,
+                                isCurrent = page.id == activeId,
+                                isFrontCard = index == ordered.size - 1,
+                                deckFrame = deck.frame(index.toFloat(), move.focus),
+                                slot = slot,
+                                cardSize = deck.cardSize,
+                                offset = away,
+                                progress = { morphProgress.value },
+                                reveal = reveal,
+                                modifier = Modifier.zIndex(index.toFloat()),
+                            )
+                        }
+                    }
+                }
+            }
+            // The grip on the cards' right edge: the cards and the spaces are
+            // one row, and the finger goes on from the last card into them.
+            if (drawer != null && expandingCardId == null) {
+                OverviewDrawerGrip(
+                    drawer = drawer,
+                    reveal = reveal,
+                    bottomBandPx = bottomBandPx,
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The open pages the way the iPhone shows its running apps. The deck slides
+ * sideways under the finger and comes to rest on a card. A card opens with a
+ * tap and closes when it is pulled up; long press has the rest.
+ */
+@Composable
+private fun OpenPagesDeck(
+    pages: BrowserPages,
+    openPages: List<OpenPage>,
+    /** The cards' order, fixed while the overview is up. */
+    order: List<String>,
+    focus: DragValue,
+    /** The pinch's zoom, on the cards alone. */
+    cardLayer: Modifier,
+    activeId: String?,
+    signedIn: Boolean,
+    spaces: List<ZenSpaces.ZenSpace>,
+    saveKind: SaveKind,
+    hiddenCardId: String?,
+    expandingCardId: String?,
+    expansion: () -> Float,
+    excludedCardId: String?,
+    reveal: () -> Float,
+    aheadReveal: () -> Float,
+    topInsetPx: Float,
+    bottomBandPx: Float,
+    onOpen: (OpenPage) -> Unit,
+    onPin: (OpenPage, PinDestination) -> Unit,
+    onShare: (OpenPage) -> Unit,
+    onBookmark: (OpenPage) -> Unit,
+    onSendToDevice: (OpenPage) -> Unit,
+) {
     val zen = LocalZenColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -346,19 +651,8 @@ internal fun OpenPagesOverview(
     // The card under the deck moves while the spaces come and go; a finger on
     // the deck is read in root coordinates, where that move does not show.
     var deckCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    // Fixed when the deck comes up: like the running apps, the deck reorders
-    // only the next time it opens, never under the finger or a tapped card.
-    val order = remember { pages.store.deckOrder().filter { it.id != excludedCardId }.map { it.id } }
     // Gone from the deck in the very frame the others have closed the gap.
     val closed = remember { mutableStateListOf<String>() }
-    // The deck's own numbers, written by the finger in the event that moved
-    // it: a card is where the finger is on the next frame, exactly as iOS
-    // assigns its @State in the drag.
-    val focus = remember {
-        DragValue(
-            (order.indexOf(activeId).takeIf { it >= 0 } ?: (order.size - 1).coerceAtLeast(0)).toFloat(),
-        )
-    }
     var liftedId by remember { mutableStateOf<String?>(null) }
     /**
      * The card a fling's spring is still settling on, while one is. A spring
@@ -374,34 +668,6 @@ internal fun OpenPagesOverview(
     var menuCardId by remember { mutableStateOf<String?>(null) }
 
     val open = openPages.filter { it.id != excludedCardId && it.id !in closed }
-    // The grid lays the cards out in the deck's order today, the page in use
-    // among them, not the store's own order.
-    val knownOpen = order.mapNotNull { id -> open.firstOrNull { it.id == id } }
-    val orderedOpen = knownOpen + open.filter { it.id !in order }
-    if (tabLayout == TabLayout.GRID) {
-        OpenPagesGrid(
-            pages = pages,
-            openPages = orderedOpen,
-            activeId = activeId,
-            hiddenCardId = hiddenCardId,
-            expandingCardId = expandingCardId,
-            expansion = expansion,
-            gridFrames = gridFrames,
-            reveal = reveal,
-            topInsetPx = topInsetPx,
-            bottomBandPx = bottomBandPx,
-            spaces = spaces,
-            canPin = signedIn && spaces.isNotEmpty(),
-            signedIn = signedIn,
-            pinsIntoFolders = saveKind == SaveKind.PINNED,
-            onOpen = onOpen,
-            onPin = onPin,
-            onShare = onShare,
-            onBookmark = onBookmark,
-            onSendToDevice = onSendToDevice,
-        )
-        return
-    }
     val known = order.mapNotNull { id -> open.firstOrNull { it.id == id } }
     // A popup can arrive while the deck is up; it is the newest.
     val cards = known + open.filter { it.id !in order }
@@ -598,7 +864,9 @@ internal fun OpenPagesOverview(
                                                 result = DeckTouch.LIFTED
                                                 break
                                             }
-                                            if (change == null) {
+                                            // Consumed before it got here: two fingers
+                                            // are turning the deck into the grid.
+                                            if (change == null || change.isConsumed) {
                                                 result = DeckTouch.LIFTED
                                                 break
                                             }
@@ -663,7 +931,7 @@ internal fun OpenPagesOverview(
                                             pulledAway = true
                                             break
                                         }
-                                        if (change == null) {
+                                        if (change == null || change.isConsumed) {
                                             pulledAway = true
                                             break
                                         }
@@ -717,7 +985,21 @@ internal fun OpenPagesOverview(
                                             DeckDrag.IGNORED -> Unit
                                         }
                                     }
-                                    if (pulledAway) return@awaitEachGesture
+                                    if (pulledAway) {
+                                        // No release: the deck goes back to rest on
+                                        // the nearest card, none of them lifted.
+                                        if (pulledDrawer) currentDrawer?.endTracking(0f)
+                                        val rest = kotlin.math.round(focus.value).coerceIn(0f, last)
+                                        scope.launch {
+                                            launch { focus.animateTo(rest, DeckOpenSpring) }
+                                            if (throwingId == null) {
+                                                launch { gap.animateTo(0f, spring(visibilityThreshold = 0.002f)) }
+                                                lift.animateTo(0f, spring(visibilityThreshold = 1f))
+                                                if (throwingId == null) liftedId = null
+                                            }
+                                        }
+                                        return@awaitEachGesture
+                                    }
                                     val speed = velocity.calculateVelocity()
                                     when (axis) {
                                         DeckDrag.SIDEWAYS -> {
@@ -759,7 +1041,7 @@ internal fun OpenPagesOverview(
                                             // card height: past it the card leaves.
                                             val far = lift.value < -deck.throwDistance
                                             if (lift.value < 0f && (thrown || far)) {
-                                                Haptics.perform(context, Haptics.Kind.SELECTION)
+                                                Haptics.perform(context, Haptics.Kind.IMPACT)
                                                 throwAway(page, speed.y)
                                             } else {
                                                 scope.launch {
@@ -792,7 +1074,8 @@ internal fun OpenPagesOverview(
                     } else {
                         Modifier
                     },
-                ),
+                )
+                .then(cardLayer),
         ) {
             cards.forEachIndexed { index, page ->
                 androidx.compose.runtime.key(page.id) {
@@ -829,6 +1112,7 @@ internal fun OpenPagesOverview(
                         pinsIntoFolders = saveKind == SaveKind.PINNED,
                         onClose = {
                             menuCardId = null
+                            Haptics.perform(context, Haptics.Kind.IMPACT)
                             throwAway(page)
                         },
                         onPin = { onPin(page, it) },
@@ -867,17 +1151,6 @@ internal fun OpenPagesOverview(
                 }
             }
         }
-
-        // The grip on the cards' right edge: the deck and the spaces are one
-        // row, and the finger goes on from the last card into them.
-        if (drawer != null && interactive) {
-            OverviewDrawerGrip(
-                drawer = drawer,
-                reveal = reveal,
-                bottomBandPx = bottomBandPx,
-                modifier = Modifier.align(Alignment.CenterEnd),
-            )
-        }
     }
 }
 
@@ -908,7 +1181,7 @@ private fun OverviewDrawerGrip(
 
 /**
  * The open pages as Safari's tab grid: two columns of page cards that scroll
- * down, each its picture, its name under it and its own close button. A long
+ * down, each its picture and its name under it. A long
  * press offers the deck's own actions (pin, copy, share, close). The app
  * switcher's deck and its gestures are left as they are.
  */
@@ -917,6 +1190,14 @@ private fun OpenPagesGrid(
     pages: BrowserPages,
     openPages: List<OpenPage>,
     activeId: String?,
+    /** The card the grid comes up on. */
+    startId: String?,
+    /** False while the grid only waits to say where its cells are. */
+    shown: Boolean,
+    /** The pinch's zoom, on the cards alone. */
+    cardLayer: Modifier,
+    /** The deck is taking over: a cell that goes leaves its picture to it. */
+    keepsPictures: () -> Boolean,
     /**
      * The card the page itself stands in for: its cell keeps its place, empty,
      * while the page flies into it.
@@ -957,15 +1238,46 @@ private fun OpenPagesGrid(
     val cells = openPages
     // The grid lands on the page in use: it can be taller than a screen, and
     // the card that matters must not wait below the fold when it comes up.
-    val gridState = rememberLazyGridState()
-    val pageInUse = cells.indexOfFirst { it.id == activeId }
-    LaunchedEffect(Unit) {
-        if (pageInUse >= 0) gridState.scrollToItem(pageInUse)
-    }
-    val cellPadding = 16.dp
-    val cellSpacing = 12.dp
-    Box(Modifier.fillMaxSize().onGloballyPositioned { gridFrames.grid = it }) {
-        NebelwaldBackground(
+    val gridState = rememberLazyGridState(
+        initialFirstVisibleItemIndex = cells.indexOfFirst { it.id == startId }.coerceAtLeast(0),
+    )
+    val currentDrawer by rememberUpdatedState(drawer)
+    val cardReveal: () -> Float = if (shown) reveal else { { 0f } }
+    val cellPadding = PageGridGeometry.Margin.dp
+    val cellSpacing = PageGridGeometry.ColumnSpacing.dp
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { gridFrames.grid = it }
+            // A swipe to the left beside the cards pulls the spaces in. The
+            // cards see the touch first and keep the swipes that start on them.
+            .pointerInput(Unit) {
+                // On the screen: the grid moves aside with the spaces.
+                fun rootX(position: Offset): Float = gridFrames.grid?.localToRoot(position)?.x ?: position.x
+                val tracker = VelocityTracker()
+                var startX = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { start ->
+                        tracker.resetTracking()
+                        startX = rootX(start)
+                    },
+                    onDragEnd = {
+                        currentDrawer?.let { if (it.isTracking) it.endTracking(-tracker.calculateVelocity().x) }
+                    },
+                    onDragCancel = { currentDrawer?.let { if (it.isTracking) it.endTracking(0f) } },
+                ) { change, _ ->
+                    val spaces = currentDrawer ?: return@detectHorizontalDragGestures
+                    val x = rootX(change.position)
+                    tracker.addPosition(change.uptimeMillis, Offset(x, 0f))
+                    val pull = startX - x
+                    if (pull > 0f || spaces.isTracking) {
+                        change.consume()
+                        spaces.track(pull.coerceAtLeast(0f))
+                    }
+                }
+            },
+    ) {
+        if (shown) NebelwaldBackground(
             modifier = Modifier
                 .fillMaxSize()
                 // While a card grows into its page the fog stays whole behind
@@ -1001,19 +1313,20 @@ private fun OpenPagesGrid(
                 state = gridState,
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(cardLayer)
                     .statusBarsPadding(),
                 contentPadding = PaddingValues(
                     start = cellPadding,
                     end = cellPadding,
                     // Clear of the Settings button that waits in the corner
-                    // (44 dp, 8 dp under the status bar): the first row's close
-                    // buttons must stay tappable, never open Settings.
-                    top = 64.dp,
+                    // (44 dp, 8 dp under the status bar): a tap on the first
+                    // row must never open Settings.
+                    top = GridTopPadding,
                     // Clear of the dock the overview draws at the bottom.
                     bottom = with(density) { bottomBandPx.toDp() } + 104.dp,
                 ),
                 horizontalArrangement = Arrangement.spacedBy(cellSpacing),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(PageGridGeometry.RowSpacing.dp),
             ) {
                 items(cells, key = { it.id }) { page ->
                     GridPageCard(
@@ -1023,7 +1336,8 @@ private fun OpenPagesGrid(
                         pages = pages,
                         // A card on its way to being the page is not the page.
                         isCurrent = page.id == activeId && page.id != expandingCardId,
-                        alpha = reveal,
+                        alpha = cardReveal,
+                        keepsPictures = keepsPictures,
                         // The page itself, or its growing card, stands in for
                         // the picture while it is on its way.
                         hidesPicture = page.id == hiddenCardId || page.id == expandingCardId,
@@ -1064,18 +1378,11 @@ private fun OpenPagesGrid(
                 expansion = expansion,
             )
         }
-        // The same one-row gesture as the deck's: the cards and the spaces
-        // behind them, so a swipe off their right edge pulls the spaces in.
-        if (drawer != null) {
-            OverviewDrawerGrip(
-                drawer = drawer,
-                reveal = reveal,
-                bottomBandPx = bottomBandPx,
-                modifier = Modifier.align(Alignment.CenterEnd),
-            )
-        }
     }
 }
+
+/** From the status bar to the grid's first row. */
+private val GridTopPadding = 64.dp
 
 /** A grid card's corner on screen. */
 internal val GridCardCorner = 14.dp
@@ -1156,7 +1463,7 @@ private fun GridCardFlight(
     }
 }
 
-/** One page in the grid: its picture, its name and its close button. */
+/** One page in the grid: its picture and its name. A swipe to the side closes it. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GridPageCard(
@@ -1169,6 +1476,7 @@ private fun GridPageCard(
      * tapped card keeps 1 while the rest go.
      */
     alpha: () -> Float,
+    keepsPictures: () -> Boolean,
     /** The page, or its growing card, is on its way into or out of this cell. */
     hidesPicture: Boolean,
     gridFrames: GridCardFrames,
@@ -1187,14 +1495,15 @@ private fun GridPageCard(
     onClose: () -> Unit,
 ) {
     val zen = LocalZenColors.current
+    val context = LocalContext.current
+    // Closed with a tap: the same knock a card thrown away gives.
+    val closeByHand = {
+        Haptics.perform(context, Haptics.Kind.IMPACT)
+        onClose()
+    }
     val surface = MaterialTheme.colorScheme.surface
     val session = remember(page.id) { pages.session(page.id) }
-    val title = when {
-        // A private page keeps its site to itself: one name for all of them.
-        page.isPrivate -> stringResource(R.string.kept_private_tab)
-        page.url.isEmpty() -> stringResource(R.string.kept_new_page)
-        else -> PageTitle.headline(page.title, page.url)
-    }
+    val title = cardTitle(page)
     val closeLabel = stringResource(R.string.kept_close_page)
     // The same words the deck's card says for the page on screen.
     val currentLabel = stringResource(R.string.kept_current_page)
@@ -1204,17 +1513,17 @@ private fun GridPageCard(
     // and a card scrolled out of the grid lets go of its own the way a card
     // far from the deck's focus does.
     LaunchedEffect(page.id) { session?.let(pages::loadShot) }
+    val currentKeepsPictures by rememberUpdatedState(keepsPictures)
     DisposableEffect(page.id) {
         onDispose {
             gridFrames.cells.remove(page.id)
-            session?.let(pages::dropShot)
+            if (!currentKeepsPictures()) session?.let(pages::dropShot)
         }
     }
-    // A swipe to the right throws the card away, the way Safari's tab grid
-    // closes a tab with a swipe; iOS does the same. Left stays still: on iOS
-    // it is the spaces drawer's pull, and the two grids move alike.
+    // A swipe to either side throws the card away, as on iOS. The spaces are
+    // pulled in from beside the cards (see `OpenPagesGrid`).
     val scope = rememberCoroutineScope()
-    val swipe = remember(page.id) { DragValue(0f, min = 0f) }
+    val swipe = remember(page.id) { DragValue(0f) }
     var thrown by remember(page.id) { mutableStateOf(false) }
     val currentOnClose by rememberUpdatedState(onClose)
     val screenWidth = LocalView.current.width.toFloat().coerceAtLeast(1f)
@@ -1227,14 +1536,25 @@ private fun GridPageCard(
             // on the width too, so a turned phone throws the card far enough.
             .pointerInput(page.id, screenWidth) {
                 val tracker = VelocityTracker()
+                // Where the cell stood and the finger came down, read before
+                // the card moves: a card beside the edge needs less of a swipe.
+                var cellAtStart: Rect? = null
+                var startX = 0f
                 fun settle() {
                     val velocity = tracker.calculateVelocity().x
                     val distance = swipe.value
-                    val flicked = distance > 30.dp.toPx() && velocity > 1200f
-                    if (distance > screenWidth * 0.3f || flicked) {
+                    val side = if (distance < 0f) -1f else 1f
+                    // Only speed in the swipe's own direction: a card thrown
+                    // back toward its cell stays.
+                    val flicked = abs(distance) > 30.dp.toPx() && velocity * side > 1200f
+                    val needed = cellAtStart?.let {
+                        GridCardThrow.distance(it, startX, distance < 0f, screenWidth, 40.dp.toPx())
+                    } ?: (screenWidth * 0.3f)
+                    if (abs(distance) > needed || flicked) {
                         thrown = true
+                        Haptics.perform(context, Haptics.Kind.IMPACT)
                         scope.launch {
-                            swipe.animateTo(screenWidth, tween(200), initialVelocity = velocity)
+                            swipe.animateTo(side * screenWidth, tween(200), initialVelocity = velocity)
                             currentOnClose()
                         }
                     } else {
@@ -1242,7 +1562,11 @@ private fun GridPageCard(
                     }
                 }
                 detectHorizontalDragGestures(
-                    onDragStart = { tracker.resetTracking() },
+                    onDragStart = { down ->
+                        tracker.resetTracking()
+                        cellAtStart = gridFrames.bounds(page.id)
+                        startX = (cellAtStart?.left ?: 0f) + down.x
+                    },
                     onDragEnd = { if (!thrown) settle() },
                     onDragCancel = {
                         if (!thrown) scope.launch { swipe.animateTo(0f, spring(dampingRatio = 0.8f)) }
@@ -1256,7 +1580,7 @@ private fun GridPageCard(
             }
             .graphicsLayer {
                 translationX = swipe.value
-                this.alpha = alpha() * (1f - min(0.7f, swipe.value / screenWidth))
+                this.alpha = alpha() * (1f - min(0.7f, abs(swipe.value) / screenWidth))
             },
     ) {
         // The menu sits outside the clipped picture, as it does on a deck card.
@@ -1264,8 +1588,7 @@ private fun GridPageCard(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    // Portrait, as the page itself is on a phone.
-                    .aspectRatio(0.75f)
+                    .aspectRatio(PageGridGeometry.Aspect)
                     // The browser flies the page into this picture and grows
                     // it back out of it, so it has to know where it is.
                     .onGloballyPositioned { gridFrames.cells[page.id] = it }
@@ -1274,14 +1597,13 @@ private fun GridPageCard(
                     .clip(shape)
                     .background(surface)
                     .combinedClickable(onClick = onOpen, onLongClick = onMenuOpen)
-                    // The card and its close button read as one node, as on a
-                    // deck card, so the close action rides along as a custom
-                    // one for TalkBack.
+                    // A card closes with a swipe; for TalkBack that is a
+                    // custom action, as on a deck card.
                     .semantics {
                         contentDescription = if (isCurrent) "$title, $currentLabel" else title
                         customActions = listOf(
                             CustomAccessibilityAction(closeLabel) {
-                                onClose()
+                                closeByHand()
                                 true
                             },
                         )
@@ -1311,31 +1633,6 @@ private fun GridPageCard(
                         .fillMaxSize()
                         .border(0.5.dp, zen.ink.copy(alpha = 0.08f), shape),
                 )
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        // 48 dp of touch around the circle, which itself
-                        // keeps the size the card draws it at.
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onClose),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.45f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = closeLabel,
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
             }
             PageCardMenu(
                 expanded = menuOpen,
@@ -1362,30 +1659,46 @@ private fun GridPageCard(
                         send()
                     }
                 },
-                onClose = onClose,
+                onClose = closeByHand,
             )
         }
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (page.isPrivate) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_incognito),
-                    contentDescription = null,
-                    tint = zen.ink,
-                    modifier = Modifier.size(16.dp),
-                )
-            } else if (page.url.isNotEmpty()) {
-                Favicon(urlString = page.url, size = 16.dp)
-            }
-            Spacer(Modifier.size(6.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                color = zen.ink,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+        Spacer(Modifier.height(PageGridGeometry.LabelGap.dp))
+        GridCardLabel(page)
+    }
+}
+
+/** A card's name, the same in the deck and in the grid. */
+@Composable
+private fun cardTitle(page: OpenPage): String = when {
+        // A private page keeps its site to itself: one name for all of them.
+        page.isPrivate -> stringResource(R.string.kept_private_tab)
+        page.url.isEmpty() -> stringResource(R.string.kept_new_page)
+        else -> PageTitle.headline(page.title, page.url)
+    }
+
+/** A grid card's icon and name, under its picture. */
+@Composable
+internal fun GridCardLabel(page: OpenPage) {
+    val zen = LocalZenColors.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (page.isPrivate) {
+            Icon(
+                painter = painterResource(R.drawable.ic_incognito),
+                contentDescription = null,
+                tint = zen.ink,
+                modifier = Modifier.size(14.dp),
             )
+        } else if (page.url.isNotEmpty()) {
+            Favicon(urlString = page.url, size = 14.dp)
         }
+        Spacer(Modifier.size(6.dp))
+        Text(
+            text = cardTitle(page),
+            style = MaterialTheme.typography.labelMedium,
+            color = zen.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -1422,21 +1735,13 @@ private fun OpenPageCard(
     modifier: Modifier = Modifier,
 ) {
     val zen = LocalZenColors.current
-    val title = when {
-        // A private page keeps its site to itself: one name for all of them.
-        page.isPrivate -> stringResource(R.string.kept_private_tab)
-        page.url.isEmpty() -> stringResource(R.string.kept_new_page)
-        else -> PageTitle.headline(page.title, page.url)
-    }
+    val title = cardTitle(page)
     val currentLabel = stringResource(R.string.kept_current_page)
     val closeLabel = stringResource(R.string.kept_close_page)
     val session = remember(page.id) { pages.session(page.id) }
     val cornerPx = rememberDeckCardCornerPx()
     val shape = remember(cornerPx) { RoundedCornerShape(cornerPx) }
     val surface = MaterialTheme.colorScheme.surface
-    val iconSide = 22.dp
-    val headerInset = 20.dp
-    val iconGap = 8.dp
 
     // Only the cards near the focus hold a picture. Derived, so the card does
     // not recompose with every frame of a swipe, only as it crosses the edge.
@@ -1503,13 +1808,7 @@ private fun OpenPageCard(
                 Modifier
                     .fillMaxSize()
                     .drawWithContent {
-                        val away = offset()
-                        val dim = if (dark) {
-                            if (away < 0f) min(0.45f, -away * 0.3f) else min(0.26f, away * 0.22f)
-                        } else {
-                            if (away < 0f) min(0.3f, -away * 0.2f) else min(0.16f, away * 0.14f)
-                        }
-                        drawRect(Color.Black, alpha = dim)
+                        drawRect(Color.Black, alpha = deckCardDim(offset(), dark))
                     },
             )
             // Dark: a faint light rim draws each card's edge over the one below.
@@ -1517,42 +1816,7 @@ private fun OpenPageCard(
                 Box(Modifier.fillMaxSize().border(0.75.dp, Color.White.copy(alpha = 0.14f), shape))
             }
         }
-        Row(
-            modifier = Modifier
-                .wrapContentSize(unbounded = true, align = Alignment.TopStart)
-                .offset(x = headerInset, y = -(iconSide + iconGap))
-                .graphicsLayer {
-                    alpha = reveal() * (1f - (max(0f, -offset() - 1.5f) * 2f).coerceAtMost(1f))
-                },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(iconGap),
-        ) {
-            if (page.isPrivate) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_incognito),
-                    contentDescription = null,
-                    tint = zen.ink,
-                    modifier = Modifier.size(iconSide),
-                )
-            } else if (page.url.isNotEmpty()) {
-                Favicon(urlString = page.url, size = iconSide)
-            } else {
-                Spacer(Modifier.size(iconSide))
-            }
-            val room = if (isFrontCard) width - headerInset * 2 else width * 0.727f - 12.dp
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = zen.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .widthIn(max = (room - iconSide - iconGap).coerceAtLeast(0.dp))
-                    .graphicsLayer {
-                        alpha = 1f - (abs(offset()) * 2.5f).coerceAtMost(1f)
-                    },
-            )
-        }
+        DeckCardHeader(page, isFrontCard, width, offset, reveal)
         PageCardMenu(
             expanded = menuOpen,
             page = page,
@@ -1581,6 +1845,68 @@ private fun OpenPageCard(
             onClose = onClose,
         )
     }
+}
+
+/** A deck card's icon and name, above the card. */
+@Composable
+internal fun DeckCardHeader(
+    page: OpenPage,
+    /** Nothing lies on top of this card, so its name has the whole width. */
+    isFrontCard: Boolean,
+    cardWidth: Dp,
+    offset: () -> Float,
+    reveal: () -> Float,
+) {
+    val zen = LocalZenColors.current
+    val iconSide = 22.dp
+    val headerInset = 20.dp
+    val iconGap = 8.dp
+    Row(
+        modifier = Modifier
+            .wrapContentSize(unbounded = true, align = Alignment.TopStart)
+            .offset(x = headerInset, y = -(iconSide + iconGap))
+            .graphicsLayer {
+                alpha = reveal() * (1f - (max(0f, -offset() - 1.5f) * 2f).coerceAtMost(1f))
+            },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(iconGap),
+    ) {
+        if (page.isPrivate) {
+            Icon(
+                painter = painterResource(R.drawable.ic_incognito),
+                contentDescription = null,
+                tint = zen.ink,
+                modifier = Modifier.size(iconSide),
+            )
+        } else if (page.url.isNotEmpty()) {
+            Favicon(urlString = page.url, size = iconSide)
+        } else {
+            Spacer(Modifier.size(iconSide))
+        }
+        val room = if (isFrontCard) cardWidth - headerInset * 2 else cardWidth * 0.727f - 12.dp
+        Text(
+            text = cardTitle(page),
+            style = MaterialTheme.typography.titleSmall,
+            color = zen.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .widthIn(max = (room - iconSide - iconGap).coerceAtLeast(0.dp))
+                .graphicsLayer {
+                    alpha = 1f - (abs(offset()) * 2.5f).coerceAtMost(1f)
+                },
+        )
+    }
+}
+
+/**
+ * How dark a card lies away from the focus: the ones behind more than the one
+ * on top. On a dark background the shadows hardly show, so it does more there.
+ */
+internal fun deckCardDim(away: Float, dark: Boolean): Float = if (dark) {
+    if (away < 0f) min(0.45f, -away * 0.3f) else min(0.26f, away * 0.22f)
+} else {
+    if (away < 0f) min(0.3f, -away * 0.2f) else min(0.16f, away * 0.14f)
 }
 
 /**
@@ -1653,7 +1979,7 @@ private val PrivateCoverCardWidth = 276.dp
  * favicon until then. Only the page: the status bar's strip is not part of a card.
  */
 @Composable
-private fun OpenPageShot(
+internal fun OpenPageShot(
     page: OpenPage,
     session: PageSession?,
     surface: Color,

@@ -1441,14 +1441,15 @@ private extension MiniBrowserView {
         let progress = min(1, max(0, -translation.height / pullTravel))
         let eased = 1 - pow(1 - progress, 1.7)
         let scale = 1 - (1 - card.scale) * eased
-        let cut = card.cut * eased
+        // The whole page under the finger, bottom edge with it, the way it
+        // goes into the app switcher: a grid cell's cut, taken from the
+        // bottom while the finger goes up, pulled the page down against it.
+        // The landing cuts it to the cell (see `landOnCard`).
         pagePose = PageCardPose(
             x: translation.width * 0.6,
-            // The bottom that still shows stays with the finger.
-            y: min(0, translation.height) + cut * scale,
+            y: min(0, translation.height),
             scale: scale,
-            corner: card.corner,
-            cut: cut
+            corner: card.corner
         )
         let appearing = min(1, max(0, (progress - 0.03) / 0.52))
         overviewReveal = appearing * appearing * (3 - 2 * appearing)

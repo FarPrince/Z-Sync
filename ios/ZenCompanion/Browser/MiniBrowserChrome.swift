@@ -799,7 +799,10 @@ struct MiniBrowserChrome<NavBar: View>: View {
     /// A new page, the middle of the dock: a wide capsule, on a page and over
     /// the overview alike.
     private var newPageButton: some View {
-        Button(action: dockTap(onNewPage)) {
+        Button(action: dockTap {
+            AppServices.haptics.mediumImpact()
+            onNewPage()
+        }) {
             Image(systemName: "plus")
                 .font(.system(size: overviewShown ? 20 : 19, weight: .semibold))
                 .foregroundStyle(ink)
