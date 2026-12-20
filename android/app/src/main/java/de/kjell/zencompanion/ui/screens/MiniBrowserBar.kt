@@ -4,6 +4,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectTapGestures
 import android.content.ClipData
+import de.kjell.zencompanion.util.Haptics
 import java.text.BreakIterator
 import android.content.ClipboardManager
 import androidx.compose.runtime.DisposableEffect
@@ -1992,6 +1993,7 @@ private fun Dock(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val zen = LocalZenColors.current
+        val context = LocalContext.current
         val pagesDescription = pluralStringResource(R.plurals.browser_page_count, pageCount, pageCount)
         DockButton(
             icon = Icons.Outlined.Add,
@@ -2018,7 +2020,10 @@ private fun Dock(
                 height = PagePlusHeight,
                 iconSize = PageDockIcon,
                 emphasized = true,
-                onClick = onNewPage,
+                onClick = {
+                    Haptics.perform(context, Haptics.Kind.IMPACT)
+                    onNewPage()
+                },
             )
         } else {
             LeaveBrowserButton(ink = ink, side = PageDockSide, iconSize = PageDockIcon, onClick = onClose)
@@ -2108,6 +2113,8 @@ internal fun OverviewDock(
     val side = lerp(DockSide, PageDockSide, p)
     val glyph = lerp(24.dp, PageDockIcon, p)
 
+    val context = LocalContext.current
+
     /** A tap opens a new page. */
     val plus: @Composable () -> Unit = {
         DockButton(
@@ -2119,7 +2126,10 @@ internal fun OverviewDock(
             iconSize = glyph,
             container = fill,
             emphasized = true,
-            onClick = onNewPage,
+            onClick = {
+                Haptics.perform(context, Haptics.Kind.IMPACT)
+                onNewPage()
+            },
         )
     }
 
