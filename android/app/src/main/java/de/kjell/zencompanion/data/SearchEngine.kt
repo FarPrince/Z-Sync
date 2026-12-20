@@ -29,6 +29,29 @@ data class SearchEngine(
 
     fun searchURL(query: String): String = formatQuery(query)
 
+    /**
+     * The query behind a results page of this engine, or null for any other
+     * address. The page must sit on the template's host and path and carry the
+     * query in the template's parameter, so only a search the engine itself
+     * produced is recognized; templates that put the query in the path are not.
+     */
+    fun queryFrom(url: String): String? {
+        val parameter = template.substringAfter('?', "").substringBefore('#').split('&')
+            .firstOrNull { it.substringAfter('=', "") == SearchEngines.PLACEHOLDER }
+            ?.substringBefore('=') ?: return null
+        val own = runCatching { URI(template.substringBefore('?')) }.getOrNull() ?: return null
+        val page = runCatching { URI(url.trim()) }.getOrNull() ?: return null
+        fun URI.site() = host?.lowercase()?.removePrefix("www.")
+        fun URI.route() = rawPath.orEmpty().trimEnd('/')
+        if (page.scheme?.lowercase() !in setOf("http", "https")) return null
+        if (page.site() == null || page.site() != own.site() || page.route() != own.route()) return null
+        val value = page.rawQuery.orEmpty().split('&')
+            .firstOrNull { it.substringBefore('=') == parameter && it.contains('=') }
+            ?.substringAfter('=') ?: return null
+        return runCatching { URLDecoder.decode(value, StandardCharsets.UTF_8.name()) }
+            .getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
     companion object {
         val DUCKDUCKGO = SearchEngine("duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q={query}", true)
         val GOOGLE = SearchEngine("google", "Google", "https://www.google.com/search?q={query}", true)

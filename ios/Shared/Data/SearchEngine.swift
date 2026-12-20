@@ -26,6 +26,36 @@ public struct SearchEngine: Identifiable, Hashable, Codable, Sendable {
         guard let encoded = query.addingPercentEncoding(withAllowedCharacters: Self.queryValueAllowed) else { return nil }
         return URL(string: template.replacingOccurrences(of: SearchEngine.queryPlaceholder, with: encoded))
     }
+
+    /// The query behind a results page of this engine, or nil for any other
+    /// address. The page must sit on the template's host and path and carry the
+    /// query in the template's parameter, so only a search the engine itself
+    /// produced is recognized; templates that put the query in the path are not.
+    public func query(from url: URL) -> String? {
+        guard let own = URLComponents(string: template.replacingOccurrences(of: SearchEngine.queryPlaceholder, with: "")),
+              let parameter = template.components(separatedBy: "?").dropFirst().first?
+                  .components(separatedBy: "#").first?
+                  .components(separatedBy: "&")
+                  .first(where: { $0.hasSuffix("={query}") })
+                  .map({ String($0.dropLast("={query}".count)) }),
+              let page = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let scheme = page.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let site = Self.site(page.host), site == Self.site(own.host),
+              Self.route(page.path) == Self.route(own.path)
+        else { return nil }
+        let value = page.queryItems?.first { $0.name == parameter }?.value?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return value?.isEmpty == false ? value : nil
+    }
+
+    private static func site(_ host: String?) -> String? {
+        guard let host = host?.lowercased() else { return nil }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+
+    private static func route(_ path: String) -> String {
+        path.hasSuffix("/") ? String(path.dropLast()) : path
+    }
 }
 
 extension SearchEngine {

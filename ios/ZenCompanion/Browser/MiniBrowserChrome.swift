@@ -359,7 +359,8 @@ struct MiniBrowserChrome<NavBar: View>: View {
         if text.isEmpty { return true }
         // The editor opens on the effective address (see
         // `prepareAddressForEditing`); the page's own one counts as well.
-        return text == model.effectiveURL?.absoluteString
+        return text == model.addressForEditing
+            || text == model.effectiveURL?.absoluteString
             || text == model.pageURL?.absoluteString
             || text == model.failedURL?.absoluteString
     }
