@@ -1209,6 +1209,21 @@ private fun SwipeableNavBar(
         val span = current.span()
         return if (span > 0f) current.offset() * (barWidth + gap) / span else current.offset()
     }
+    // On a wide screen (a tablet, a phone held sideways) the bar ends far from
+    // the screen's edges. What waits beside it would pop up in the middle of
+    // the page and vanish there again, so there the bars fade into each other
+    // and a new page brings no pill.
+    val floatMargin = with(LocalDensity.current) { 120.dp.toPx() }
+    fun floats(): Boolean = barWidth > 0 && current.span() - barWidth > floatMargin
+    fun progress(): Float {
+        val span = current.span()
+        return if (span > 0f) (abs(current.offset()) / span).coerceIn(0f, 1f) else 0f
+    }
+    fun peekAlpha(): Float = when {
+        current.offset() == 0f -> 0f
+        floats() -> progress()
+        else -> 1f
+    }
     SwipeTouchArea(
         swipe = swipe,
         allowsUp = true,
@@ -1220,14 +1235,14 @@ private fun SwipeableNavBar(
                 peek,
                 Modifier.graphicsLayer {
                     translationX = barOffset() - (barWidth + gap)
-                    alpha = if (current.offset() == 0f) 0f else 1f
+                    alpha = peekAlpha()
                 },
             )
         }
         if (peeks) swipe.next?.let { peek ->
             if (peek.url == null) {
                 NewPagePill(
-                    width = { (-barOffset() - gap).coerceAtLeast(0f) },
+                    width = { if (floats()) 0f else (-barOffset() - gap).coerceAtLeast(0f) },
                     start = { barOffset() + barWidth + gap },
                 )
             } else {
@@ -1235,12 +1250,17 @@ private fun SwipeableNavBar(
                     peek,
                     Modifier.graphicsLayer {
                         translationX = barOffset() + barWidth + gap
-                        alpha = if (current.offset() == 0f) 0f else 1f
+                        alpha = peekAlpha()
                     },
                 )
             }
         }
-        Box(Modifier.graphicsLayer { translationX = barOffset() }) { bar() }
+        Box(
+            Modifier.graphicsLayer {
+                translationX = barOffset()
+                alpha = if (floats()) 1f - progress() else 1f
+            },
+        ) { bar() }
     }
 }
 
