@@ -46,18 +46,24 @@ if (!window.__taraAutoconsent) {
 // contentpass; legal in Germany), gets its accept button.
 function bannerFallback(consent, accept) {
     const CONSENT = /(cookie|tracking|einwillig|zustimm|datenschutz|consent|privacy|personenbezogen|partner)/i;
-    const PAY = /(pur[- ]?abo|\bpur\b|contentpass|werbefrei|tracking-?frei|ohne (werbung|tracking)|abonnieren|abo abschließen|€|\beuro\b|subscribe|subscription|ad-?free)/i;
+    // An offer to read without tracking for money: a newsletter's
+    // "Subscribe" alone is no such offer.
+    const PAY = /(pur[- ]?abo|\w pur\b|contentpass|werbefrei|tracking-?frei|(ohne|frei von) (werbung|tracking)|ad-?free|without (ads|tracking)|(€|eur|euro)\s*(\/|pro|im|per|a)?\s*(monat|month|woche|week)|\/\s*monat)/i;
     // Whole labels only: "Ablehnen & abonnieren" costs money, and "für Utiq
     // jetzt ablehnen" turns down a single vendor.
     const NO = /^((alle|optionale|nicht notwendige|zusätzliche|weitere)? ?(cookies )?ablehnen|alles ablehnen|einwilligung ablehnen|nur (technisch )?(notwendige|erforderliche|essenzielle|essentielle)( cookies)?( (akzeptieren|zulassen|verwenden|erlauben|speichern))?|(alle )?(reject|decline|refuse|deny)( all)?( cookies)?|(use |accept )?(only )?(strictly )?necessary( cookies)?( only)?)\W*$/i;
     const YES = /^(alle[sn]?( cookies| zwecken)? (akzeptieren|zustimmen|zulassen|erlauben)|(akzeptieren|zustimmen|einwilligen|annehmen|alle annehmen|einverstanden|ich bin einverstanden|ich stimme zu|zulassen|geht klar|accept( all)?|agree|i agree|allow all)(\s*(und|&|and)\s*(weiter|schließen|continue|close))?|alle akzeptieren|accept all( cookies)?|accept (&|and) continue|ok(ay)?,? (verstanden|einverstanden))\W*$/i;
     const CLICKABLE = 'button,[role=button],a,input[type=button],input[type=submit]';
-    const frame = window.top !== window;
+    // A frame counts as a whole notice only when it is served by a consent
+    // manager (cmp.heise.de, consent.t-online.de, sp-spiegel-de.spiegel.de).
+    const consentFrame = window.top !== window &&
+        /(^|[.-])(cmp\d*|cmp-cdn|cp|consent|sp|sourcepoint|privacy|cookies?|gdpr)[.-]/i.test(location.hostname);
 
     const shown = (e) => {
         const r = e.getBoundingClientRect();
         const s = getComputedStyle(e);
-        return r.width > 30 && r.height > 12 && s.visibility !== 'hidden' && s.opacity !== '0';
+        return r.width > 30 && r.height > 12 && !e.disabled && e.getAttribute('aria-disabled') !== 'true' &&
+            s.visibility !== 'hidden' && s.opacity !== '0';
     };
     const clickables = (root, out) => {
         for (const e of root.querySelectorAll('*')) {
@@ -74,7 +80,7 @@ function bannerFallback(consent, accept) {
         for (let p = parent(b); p && p !== document.body && p !== document.documentElement; p = parent(p)) {
             if (getComputedStyle(p).position === 'fixed' || p.matches('dialog,[role=dialog],[role=alertdialog],[aria-modal=true]')) return p;
         }
-        return frame ? document.body : null;
+        return consentFrame ? document.body : null;
     };
     // textContent: some consent frames keep their text out of innerText.
     const textOf = (box) => (box.textContent || '') + ' ' + (box.shadowRoot ? box.shadowRoot.textContent : '');
