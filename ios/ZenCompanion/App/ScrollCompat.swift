@@ -9,9 +9,16 @@ enum PagerRelease {
     static let glide: CGFloat = 499
 
     /// The page a swipe turns to, or nil when it is too slow to turn one by
-    /// itself. `proposed` is where the glide would end without any snap.
-    static func flickedPage(proposed: CGFloat, velocity: CGFloat, pageWidth: CGFloat) -> Int? {
+    /// itself. `proposed` is where the glide would end without any snap,
+    /// `start` the page the swipe began on.
+    static func flickedPage(
+        proposed: CGFloat, velocity: CGFloat, start: Int, lastPage: Int, pageWidth: CGFloat
+    ) -> Int? {
         guard pageWidth > 0, abs(velocity) >= flickVelocity else { return nil }
+        // A glide that would run past the last or first page says nothing
+        // about where the finger let go: go by the page it began on.
+        if velocity < 0, proposed <= 0 { return max(start - 1, 0) }
+        if velocity > 0, proposed >= CGFloat(lastPage) * pageWidth { return min(start + 1, lastPage) }
         let position = (proposed - velocity * glide) / pageWidth
         // A tenth of a page on top: a flick that has barely moved the page
         // still leaves it. The snap allows one page per swipe at most.
@@ -41,7 +48,11 @@ struct PagerSnapBehavior: ScrollTargetBehavior {
         let width = context.containerSize.width
         guard width > 0 else { return }
         if let page = PagerRelease.flickedPage(
-            proposed: target.rect.minX, velocity: context.velocity.dx, pageWidth: width
+            proposed: target.rect.minX,
+            velocity: context.velocity.dx,
+            start: Int((context.originalTarget.rect.minX / width).rounded()),
+            lastPage: max(Int((context.contentSize.width / width).rounded()) - 1, 0),
+            pageWidth: width
         ) {
             target.rect.origin.x = CGFloat(page) * width
         }
