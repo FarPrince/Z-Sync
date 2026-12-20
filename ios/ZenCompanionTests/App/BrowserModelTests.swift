@@ -1026,3 +1026,31 @@ private final class SelectionSpy: HapticsPlaying {
     func selectionChanged() { selectionChanges += 1 }
     func mediumImpact() {}
 }
+
+/// Where a swipe on the spaces pager goes when the finger lets go.
+final class PagerReleaseTests: XCTestCase {
+    func testAQuickSwipeTurnsThePageHoweverShort() {
+        // Let go at 425 of 560, gliding to 267, and the same the other way.
+        XCTAssertEqual(PagerRelease.flickedPage(proposed: 267, velocity: -0.3165, pageWidth: 560), 0)
+        XCTAssertEqual(PagerRelease.flickedPage(proposed: 293, velocity: 0.3165, pageWidth: 560), 1)
+    }
+
+    func testAFlickBackReturnsToThePageItCameFrom() {
+        // Dragged from page 1 towards page 0, then flicked the other way.
+        XCTAssertEqual(PagerRelease.flickedPage(proposed: 650, velocity: 0.4, pageWidth: 560), 1)
+    }
+
+    func testASlowSwipeLeavesThePageToTheSnap() {
+        XCTAssertNil(PagerRelease.flickedPage(proposed: 400, velocity: -0.05, pageWidth: 560))
+        XCTAssertNil(PagerRelease.flickedPage(proposed: 400, velocity: -0.5, pageWidth: 0))
+    }
+
+    func testOnlyAPagerBetweenTwoPagesIsMoved() {
+        XCTAssertEqual(PagerRelease.nearestPage(offset: 270, pageWidth: 560), 0)
+        XCTAssertEqual(PagerRelease.nearestPage(offset: 290, pageWidth: 560), 1)
+        XCTAssertNil(PagerRelease.nearestPage(offset: 560, pageWidth: 560))
+        // Laid out on whole pixels, a page ends up slightly narrower.
+        XCTAssertNil(PagerRelease.nearestPage(offset: 353.67, pageWidth: 353.76))
+        XCTAssertNil(PagerRelease.nearestPage(offset: 100, pageWidth: 0))
+    }
+}

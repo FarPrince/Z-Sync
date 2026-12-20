@@ -151,6 +151,9 @@ struct SpacesBrowserView: View {
         ))
     }
 
+    /// The page the last swipe on the pager chose.
+    @State private var pagerChoice = PagerSnapBehavior.Choice()
+
     private var isSignedIn: Bool { account != nil }
 
     /// Scrolls the pager back to the selected space at once. Deferred one
@@ -164,6 +167,29 @@ struct SpacesBrowserView: View {
             }
         }
     }
+
+    /// The pager id of the page a swipe chose, which counts from the first
+    /// bookmarks page.
+    private func pagerID(forPage page: Int) -> Int {
+        let bookmarkPages = model.bookmarkSources.count
+        let lastSpace = max(model.snapshot.spaces.count, 1) - 1
+        return min(max(page - bookmarkPages, -bookmarkPages), lastSpace)
+    }
+
+    /// Turns the pager to the page a swipe chose.
+    private func turnPager(_ pager: ScrollViewProxy, toPage page: Int) {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+            pager.scrollTo(pagerID(forPage: page), anchor: .leading)
+        }
+    }
+
+    /// The switcher's highlight and the model follow the turn.
+    private func pagerIsTurning(toPage page: Int) {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+            model.pagerMoved(to: pagerID(forPage: page))
+        }
+    }
+
     private var isDemo: Bool { account?.isDemo == true }
 
     private var effectiveScheme: ColorScheme {
@@ -465,7 +491,7 @@ struct SpacesBrowserView: View {
                             // scroll view reaches into the side safe areas,
                             // so `.paging` steps further than a page is wide
                             // and every later space lands further left.
-                            .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
+                            .scrollTargetBehavior(PagerSnapBehavior(choice: pagerChoice))
                             // A new width builds a new pager. Paging keeps its
                             // offset in points, so after the width changes
                             // (full-screen spaces on or off, rotating, iPhone
@@ -518,6 +544,12 @@ struct SpacesBrowserView: View {
                             .onPagerSettleCompat { _, isIdle in
                                 model.pagerSettledChanged(isIdle)
                             }
+                            .onPagerReleaseCompat(
+                                pageWidth: width,
+                                choice: pagerChoice,
+                                turn: { turnPager(pager, toPage: $0) },
+                                onTurning: { pagerIsTurning(toPage: $0) }
+                            )
                             .onChange(of: model.selectedIndex) { _, _ in
                                 model.selectedIndexChangedFromPager()
                             }
@@ -1047,7 +1079,7 @@ struct SpacesBrowserView: View {
                     }
                     .scrollTargetLayout()
                 }
-                .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
+                .scrollTargetBehavior(PagerSnapBehavior(choice: pagerChoice))
                 .scrollDisabled(model.bookmarkSources.isEmpty)
                 // As in the spaces' pager: a new width builds a new pager, and
                 // the pages end at the safe area sideways.
@@ -1057,6 +1089,12 @@ struct SpacesBrowserView: View {
                     get: { model.pagerPosition },
                     set: { if let val = $0 { model.pagerMoved(to: val) } }
                 ))
+                .onPagerReleaseCompat(
+                    pageWidth: width,
+                    choice: pagerChoice,
+                    turn: { turnPager(pager, toPage: $0) },
+                    onTurning: { pagerIsTurning(toPage: $0) }
+                )
                 .onChange(of: width) { _, _ in realignPager(pager) }
                 .onChange(of: drawer.isOpen) { _, open in
                     if open { realignPager(pager) }
