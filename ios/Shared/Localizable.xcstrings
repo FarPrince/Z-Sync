@@ -357,6 +357,16 @@
         }
       }
     },
+    "bookmark.tabs_title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld tabs"
+          }
+        }
+      }
+    },
     "bookmark.zen_read_only": {
       "localizations": {
         "en": {
@@ -2073,12 +2083,22 @@
         }
       }
     },
+    "kept.select_actions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actions"
+          }
+        }
+      }
+    },
     "kept.select_close": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Close"
+            "value": "Close tabs"
           }
         }
       }

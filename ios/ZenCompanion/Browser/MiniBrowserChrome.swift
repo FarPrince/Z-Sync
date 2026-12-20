@@ -212,10 +212,6 @@ struct MiniBrowserChrome<NavBar: View>: View {
     /// The overview is up. The dock stays in place and its outer controls turn
     /// into the overview's: one set of buttons, never two stacked on each other.
     var overviewShown = false
-    /// Whether the page menu offers "Send to Device": signed in, on a web
-    /// page, never in private browsing.
-    var canSendToDevice = false
-    var onSendToDevice: () -> Void = {}
     /// Shows the page's address as a QR code, from the share sheet.
     var onShowQRCode: () -> Void = {}
     /// Whether a page is open behind the overview, so there is a browser to leave.
@@ -1218,11 +1214,6 @@ struct MiniBrowserChrome<NavBar: View>: View {
             }
             .menuCard(scheme)
 
-            if canSendToDevice {
-                sendToDeviceRow
-                    .menuCard(scheme)
-            }
-
             // The page tools, grouped into one card. The rows keep their
             // dividers inside it, so the card reads as a list rather than
             // three chips.
@@ -1707,33 +1698,6 @@ struct MiniBrowserChrome<NavBar: View>: View {
         }
         .buttonStyle(CardPressStyle())
         .disabled(model.blockingHost == nil)
-    }
-
-    /// Sends this page to another of the account's devices. Its own card, like
-    /// Site Settings: one destination, and the device list opens over the page.
-    private var sendToDeviceRow: some View {
-        Button {
-            closeMenu(then: onSendToDevice)
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "laptopcomputer.and.iphone")
-                    .font(.system(size: 16, weight: .semibold))
-                    .frame(width: 24)
-                    .foregroundStyle(Color.primary)
-                Text("send_tab.title")
-                    .zenFont(16, weight: .medium, design: .rounded)
-                    .menuRowText()
-                    .foregroundStyle(Color.primary)
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color.primary.opacity(0.35))
-            }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(CardPressStyle())
     }
 
     private var rowDivider: some View {

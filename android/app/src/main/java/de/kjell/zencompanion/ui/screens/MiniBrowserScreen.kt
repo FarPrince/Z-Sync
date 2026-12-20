@@ -180,7 +180,6 @@ import de.kjell.zencompanion.sync.BookmarksReadOnlyException
 import de.kjell.zencompanion.sync.BookmarksSyncService
 import de.kjell.zencompanion.sync.BookmarkNode
 import de.kjell.zencompanion.sync.ZenSpaces
-import de.kjell.zencompanion.sync.SendTabProvider
 import de.kjell.zencompanion.sync.SpacesSyncService
 import de.kjell.zencompanion.ui.BrowserRepository
 import de.kjell.zencompanion.ui.browser.BrowserDownload
@@ -227,6 +226,8 @@ import de.kjell.zencompanion.data.SaveKind
 import de.kjell.zencompanion.data.TabLayout
 import de.kjell.zencompanion.data.TranslationSettings
 import de.kjell.zencompanion.data.siteTranslationKey
+import de.kjell.zencompanion.ui.components.BookmarkDraft
+import de.kjell.zencompanion.ui.components.PinDestination
 import de.kjell.zencompanion.ui.components.PinDestinationPicker
 import de.kjell.zencompanion.ui.components.SaveKindMenuButton
 import de.kjell.zencompanion.ui.components.nonBrowserApp
@@ -240,7 +241,6 @@ import de.kjell.zencompanion.ui.share.PageShareAction
 import de.kjell.zencompanion.ui.share.PageShareActions
 import de.kjell.zencompanion.ui.components.BookmarkSaveSheet
 import de.kjell.zencompanion.ui.sheets.QrCodeSheet
-import de.kjell.zencompanion.ui.sheets.SendToDeviceSheet
 import de.kjell.zencompanion.ui.theme.LocalZenColors
 import de.kjell.zencompanion.ui.theme.ZenMenu
 import de.kjell.zencompanion.ui.theme.ZenMenuGroup
@@ -332,8 +332,6 @@ fun MiniBrowserScreen(
     tabLayout: TabLayout = TabLayout.APP_SWITCHER,
     /** A long press on a link previews it; off falls back to the plain menu. */
     linkPreviews: Boolean = true,
-    /** Sends the current page to another device of this account. */
-    sendTabProvider: SendTabProvider,
     /** The essentials row of the search layer, resolved from its source. */
     essentials: List<SearchEssential> = emptyList(),
     /** The browser goes with nothing left on screen. */
@@ -491,9 +489,9 @@ fun MiniBrowserScreen(
     var pullPassedPoint by remember { mutableStateOf(false) }
     /** Why pinning a page from the overview failed. */
     var pinErrorRes by remember { mutableStateOf<Int?>(null) }
-    /** The page whose bookmark sheet the overview opened, and the one whose device list it did. */
+    /** The page whose bookmark sheet the overview opened, or the pages whose one shared sheet it did. */
     var overviewBookmark by remember { mutableStateOf<MiniBrowserViewModel?>(null) }
-    var overviewSend by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var overviewBookmarkMany by remember { mutableStateOf<List<MiniBrowserViewModel>?>(null) }
     var confirmCloseAll by remember { mutableStateOf(false) }
     var plusMenuOpen by remember { mutableStateOf(false) }
     /** The card the page stands in for; it shows once the page lands. */
@@ -1124,7 +1122,6 @@ fun MiniBrowserScreen(
                     minimalChrome = minimalChrome,
                     showsLockCover = !showOverview || pageFloats,
                     linkPreviews = linkPreviews,
-                    sendTabProvider = sendTabProvider,
                     essentials = essentials,
                     chromeAlpha = { chromeAlpha.value },
                     // A new page flies in on its own color, not on its way there.
@@ -1150,6 +1147,33 @@ fun MiniBrowserScreen(
                             PaddingValues(top = topBand.toDp(), bottom = bottomBand.toDp())
                         },
                     )
+                }
+            }
+        }
+
+        /** Saves the pages one after the other; the first failure stops the rest. */
+        fun pinPages(picked: List<OpenPage>, destination: PinDestination) {
+            scope.launch {
+                try {
+                    for (page in picked) {
+                        // Leaving the browser must not cut the write off.
+                        withContext(NonCancellable) {
+                            browserRepository.addTab(
+                                url = page.url,
+                                title = PageTitle.headline(page.title, page.url),
+                                spaceId = destination.spaceId,
+                                folderId = if (saveKind == SaveKind.NORMAL) null else destination.folderId,
+                                kind = saveKind,
+                            )
+                        }
+                        // With "Keep tabs after pinning" on, the page stays in the tab view.
+                        if (!BrowserSettings.getKeepPinnedTabs(context)) pages.close(page.id)
+                    }
+                    Haptics.perform(context, Haptics.Kind.CONFIRM)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    pinErrorRes = FriendlyError.messageRes(e)
                 }
             }
         }
@@ -1184,29 +1208,8 @@ fun MiniBrowserScreen(
                         topInsetPx = topBand,
                         bottomBandPx = bottomBand,
                         onOpen = ::closeOverview,
-                        onPin = { page, destination ->
-                            scope.launch {
-                                try {
-                                    // Leaving the browser must not cut the write off.
-                                    withContext(NonCancellable) {
-                                        browserRepository.addTab(
-                                            url = page.url,
-                                            title = PageTitle.headline(page.title, page.url),
-                                            spaceId = destination.spaceId,
-                                            folderId = if (saveKind == SaveKind.NORMAL) null else destination.folderId,
-                                            kind = saveKind,
-                                        )
-                                    }
-                                    Haptics.perform(context, Haptics.Kind.CONFIRM)
-                                    // With "Keep tabs after pinning" on, the page stays in the tab view.
-                                    if (!BrowserSettings.getKeepPinnedTabs(context)) pages.close(page.id)
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    pinErrorRes = FriendlyError.messageRes(e)
-                                }
-                            }
-                        },
+                        onPin = { page, destination -> pinPages(listOf(page), destination) },
+                        onPinMany = ::pinPages,
                         onSaveGroup = { group, space ->
                             scope.launch {
                                 val saved = pages.store.savablePagesIn(group.id)
@@ -1244,7 +1247,9 @@ fun MiniBrowserScreen(
                                 overviewBookmark = model
                             }
                         },
-                        onSendToDevice = { page -> overviewSend = page.url to page.title },
+                        onBookmarkMany = { picked ->
+                            overviewBookmarkMany = picked.mapNotNull { pages.session(it.id)?.viewModel }
+                        },
                     )
                 }
             }
@@ -1359,15 +1364,7 @@ fun MiniBrowserScreen(
         }
 
         overviewBookmark?.let { BrowserBookmarkSheetHost(it) }
-        overviewSend?.let { target ->
-            SendToDeviceSheet(
-                provider = sendTabProvider,
-                url = target.first,
-                title = target.second,
-                onDismiss = { overviewSend = null },
-                onSent = { overviewSend = null },
-            )
-        }
+        overviewBookmarkMany?.let { TabsBookmarkSheet(it, onDismiss = { overviewBookmarkMany = null }) }
 
         pinErrorRes?.let { message ->
             AlertDialog(
@@ -1469,6 +1466,53 @@ internal fun liveBookmarkStore(appContext: Context): BookmarkStore = object : Bo
                 appContext.getString(FriendlyError.messageRes(error))
             }
     }
+
+/**
+ * One bookmark sheet for several pages: where they go, then one check saves
+ * them all. A page already bookmarked stays where it is.
+ */
+@Composable
+internal fun TabsBookmarkSheet(models: List<MiniBrowserViewModel>, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var drafts by remember(models) { mutableStateOf<List<Pair<MiniBrowserViewModel, BookmarkDraft>>?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(models) {
+        val store = liveBookmarkStore(context.applicationContext)
+        drafts = models.mapNotNull { model ->
+            model.installBookmarks(store)
+            model.makeBookmarkDraft()?.takeIf { it.existing == null }?.let { model to it }
+        }
+    }
+    val ready = drafts ?: return
+    val first = ready.firstOrNull()?.second
+    if (first == null) {
+        LaunchedEffect(Unit) { onDismiss() }
+        return
+    }
+    BookmarkSaveSheet(
+        // The card names the tabs, not the first one.
+        draft = first.copy(title = stringResource(R.string.bookmark_tabs_title, ready.size), url = ""),
+        isSaving = saving,
+        error = error,
+        titleEditable = false,
+        onDismiss = { if (!saving) onDismiss() },
+        onSave = { _, destination ->
+            saving = true
+            error = null
+            scope.launch {
+                var failure: String? = null
+                for ((model, draft) in ready) {
+                    failure = model.commitBookmark(draft.copy(destination = destination))
+                    if (failure != null) break
+                }
+                saving = false
+                if (failure == null) onDismiss() else error = failure
+            }
+        },
+    )
+}
 
 /** The bookmark sheet for a page's open draft: save or move, then close. */
 @Composable
@@ -1608,8 +1652,6 @@ private fun BrowserPageScreen(
     showsLockCover: Boolean,
     /** A long press on a link previews it; off falls back to the plain menu. */
     linkPreviews: Boolean,
-    /** Sends the current page to another device of this account. */
-    sendTabProvider: SendTabProvider,
     /** The essentials row of the search layer, resolved from its source. */
     essentials: List<SearchEssential>,
     /** The bar's opacity: it goes as the page becomes a card. */
@@ -1682,7 +1724,6 @@ private fun BrowserPageScreen(
     /** The link or image a long press is asking about. */
     var hitMenu by remember { mutableStateOf<BrowserHitMenu?>(null) }
     /** The page being sent to another device, address and title. */
-    var sendTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var qrTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     // One set for the screen: a page's file bridge and its download must match.
     val requests = rememberBrowserPageRequests(pages)
@@ -2836,16 +2877,6 @@ private fun BrowserPageScreen(
                             }
                         },
                         onNewPage = openNewPageFromBar,
-                        canSendToDevice = SendToDeviceMenu.isVisible(
-                            signedIn = signedIn,
-                            isPrivate = session.isPrivate,
-                            url = effectiveUrl,
-                        ),
-                        onSendToDevice = {
-                            Haptics.perform(context, Haptics.Kind.SELECTION)
-                            viewModel.collapseMenu()
-                            sendTarget = effectiveUrl to state.currentTitle
-                        },
                         pageCount = pageCount,
                         onOpenPages = onOpenOverview,
                         canReturnToOpener = pages.canReturnToOpener(session.id),
@@ -3143,16 +3174,6 @@ private fun BrowserPageScreen(
 
     qrTarget?.let { target ->
         QrCodeSheet(url = target.first, title = target.second, onDismiss = { qrTarget = null })
-    }
-
-    sendTarget?.let { target ->
-        SendToDeviceSheet(
-            provider = sendTabProvider,
-            url = target.first,
-            title = target.second,
-            onDismiss = { sendTarget = null },
-            onSent = { sendTarget = null },
-        )
     }
 
     // Keep the find bar's matches in sync with the query.
