@@ -746,6 +746,9 @@ private fun OpenPagesDeck(
             // The throw takes the deck's focus over; no fling is left to end.
             settleTarget = null
             scope.launch {
+                // Accepted is closed: a pinch into the grid can take the deck
+                // and this flight away before it lands.
+                var closedPage = false
                 try {
                     launch { gap.animateTo(1f, spring(stiffness = 500f, visibilityThreshold = 0.002f)) }
                     lift.animateTo(
@@ -759,9 +762,11 @@ private fun OpenPagesDeck(
                     lift.snap(0f)
                     gap.snap(0f)
                     focus.snap(target)
+                    closedPage = true
                     pages.close(page.id)
                 } finally {
                     throwingId = null
+                    if (!closedPage) pages.close(page.id)
                 }
             }
         }
@@ -1554,8 +1559,12 @@ private fun GridPageCard(
                         thrown = true
                         Haptics.perform(context, Haptics.Kind.IMPACT)
                         scope.launch {
-                            swipe.animateTo(side * screenWidth, tween(200), initialVelocity = velocity)
-                            currentOnClose()
+                            // Closed even if a pinch takes the grid away mid-flight.
+                            try {
+                                swipe.animateTo(side * screenWidth, tween(200), initialVelocity = velocity)
+                            } finally {
+                                currentOnClose()
+                            }
                         }
                     } else {
                         scope.launch { swipe.animateTo(0f, spring(dampingRatio = 0.8f), velocity) }

@@ -74,9 +74,8 @@ final class TabLayoutPinchTests: XCTestCase {
         let right = CGRect(x: 205, y: 100, width: 180, height: 240)
         let left = CGRect(x: 8, y: 100, width: 180, height: 240)
         let full = 393 * 0.3
-        let outward = GridCardThrow.distance(cell: right, startX: 300, toLeft: false, screenWidth: 393)
-        XCTAssertLessThan(outward, 80)
-        XCTAssertLessThan(GridCardThrow.distance(cell: left, startX: 90, toLeft: true, screenWidth: 393), 80)
+        XCTAssertEqual(GridCardThrow.distance(cell: right, startX: 300, toLeft: false, screenWidth: 393), 65.1, accuracy: 0.01)
+        XCTAssertEqual(GridCardThrow.distance(cell: left, startX: 90, toLeft: true, screenWidth: 393), 63, accuracy: 0.01)
         XCTAssertEqual(GridCardThrow.distance(cell: left, startX: 90, toLeft: false, screenWidth: 393), full, accuracy: 0.01)
         XCTAssertEqual(GridCardThrow.distance(cell: right, startX: 380, toLeft: false, screenWidth: 393), 40)
     }

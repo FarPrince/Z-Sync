@@ -209,6 +209,9 @@ final class OverviewTouch {
     /// The card swipe under way set off on the card. SwiftUI hands a card
     /// touches from just beside it too, and those belong to the spaces.
     var swipeStartedOnCard = false
+    /// The swiped card's cell where it rested when the swipe began: the
+    /// close distance is read from it, not from the card on its way out.
+    var swipeCell: CGRect?
 }
 
 /// A card between the two layouts. Both its places are fixed; only the share

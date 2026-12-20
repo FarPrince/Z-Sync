@@ -987,6 +987,7 @@ struct OpenPagesOverview: View {
             .updating($gridSwipe) { value, swipe, _ in
                 if swipe == nil {
                     touch.swipeStartedOnCard = startsOnCard(page, at: value.startLocation)
+                    touch.swipeCell = gridFrames.frames[page.id]
                     swipe = GridSwipe(
                         id: page.id,
                         sideways: touch.swipeStartedOnCard
@@ -1015,7 +1016,7 @@ struct OpenPagesOverview: View {
         _ page: OpenPage, swiped: CGFloat, heading: CGFloat, startX: CGFloat, screenWidth: CGFloat
     ) -> Bool {
         let toLeft = swiped < 0
-        let needed = gridFrames.frames[page.id].map {
+        let needed = touch.swipeCell.map {
             GridCardThrow.distance(cell: $0, startX: startX, toLeft: toLeft, screenWidth: screenWidth)
         } ?? screenWidth * 0.3
         // Only speed in the swipe's own direction: a card thrown back toward
@@ -1043,6 +1044,7 @@ struct OpenPagesOverview: View {
             if let page = visiblePages.first(where: { page in
                 gridFrames.frames[page.id].map { PageGridGeometry.isOnCard(pan.start, cells: CollectionOfOne($0)) } ?? false
             }) {
+                touch.swipeCell = gridFrames.frames[page.id]
                 gridPan = thrownGridCard == nil && spacesDrawer?.isTracking != true ? .card(id: page.id, x: 0) : nil
             } else {
                 gridPan = pan.translation.width < 0 && spacesDrawer != nil ? .drawer : nil
