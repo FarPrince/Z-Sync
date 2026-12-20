@@ -24,8 +24,8 @@ android {
         applicationId = "de.kjell.zencompanion"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "2.0"
+        versionCode = 18
+        versionName = "2.1.1"
         // The side-by-side CI build passes its own monotonic code (see
         // .github/workflows/upstream-sync.yml); otherwise the line above.
         providers.gradleProperty("zsyncVersionCode").orNull?.toIntOrNull()?.let { versionCode = it }
@@ -44,6 +44,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // The store screenshots clear the app's data: an app of its own
+            // beside the installed one (design/store-screenshots/run.py).
+            if (providers.gradleProperty("storeScreenshots").isPresent) applicationIdSuffix = ".screenshots"
+        }
         release {
             // AGP 9.3+: R8 shrinking, optimization, and obfuscation, plus
             // resource shrinking. Default Android keep rules are included.
@@ -159,6 +164,12 @@ dependencies {
     implementation("androidx.webkit:webkit:1.18.0")
     // The page's pull-to-refresh indicator.
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+    // The home-screen widgets.
+    implementation("androidx.glance:glance-appwidget:1.2.0")
+    // Glance brings WorkManager 2.7.1, whose Room 2.2.5 keep rules do not keep
+    // WorkDatabase_Impl's constructor under R8 full mode: the release build
+    // crashed at launch (2.1). A current WorkManager brings a current Room.
+    implementation("androidx.work:work-runtime-ktx:2.11.2")
     // On-device page translation: page text never leaves the phone, no key.
     implementation("com.google.mlkit:translate:17.0.3")
     // The page's language id; unbundled, so the model is not in the APK.

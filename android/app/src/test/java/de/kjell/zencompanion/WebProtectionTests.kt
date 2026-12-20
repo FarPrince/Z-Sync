@@ -2,7 +2,6 @@ package de.kjell.zencompanion
 
 import de.kjell.zencompanion.data.BlockCategory
 import de.kjell.zencompanion.data.ContentBlockingSettings
-import de.kjell.zencompanion.data.LinkProtection
 import de.kjell.zencompanion.data.ProtectionRules
 import de.kjell.zencompanion.data.ProtectionScript
 import de.kjell.zencompanion.data.WebProtection
@@ -14,23 +13,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WebProtectionTests {
-    /** The cases both apps share: `shared/contract/protection/link-protection.json`. */
-    @Test
-    fun linkProtectionFollowsTheSharedCases() {
-        val cases = FixtureLoader.json("link-protection").getJSONArray("cases")
-        assertTrue(cases.length() > 0)
-        for (i in 0 until cases.length()) {
-            val case = cases.getJSONObject(i)
-            val expected = if (case.isNull("expect")) null else case.getString("expect")
-            val actual = LinkProtection.clean(
-                case.getString("url"),
-                linkTracking = case.optBoolean("linkTracking", true),
-                amp = case.optBoolean("amp", true),
-            )
-            assertEquals(case.getString("name"), expected, actual)
-        }
-    }
-
     @Test
     fun everyProtectionStartsOn() {
         val settings = ContentBlockingSettings()
@@ -40,25 +22,25 @@ class WebProtectionTests {
     @Test
     fun theSitesAdsAndTrackersSwitchIsItsProtectionSwitch() {
         val settings = ContentBlockingSettings().withSite(BlockCategory.TRACKERS, "www.News.example", on = false)
-        assertFalse(settings.protects(WebProtection.LINK_TRACKING, "news.example"))
-        assertTrue(settings.protects(WebProtection.LINK_TRACKING, "other.example"))
+        assertFalse(settings.protects(WebProtection.REFERRER, "news.example"))
+        assertTrue(settings.protects(WebProtection.REFERRER, "other.example"))
         // A page with no host (an empty tab) keeps the protections.
-        assertTrue(settings.protects(WebProtection.LINK_TRACKING, null))
+        assertTrue(settings.protects(WebProtection.REFERRER, null))
     }
 
     @Test
     fun aSwitchInSettingsTurnsOneProtectionOff() {
-        val settings = ContentBlockingSettings().withProtection(WebProtection.AMP, on = false)
-        assertFalse(settings.protects(WebProtection.AMP, "news.example"))
-        assertTrue(settings.protects(WebProtection.LINK_TRACKING, "news.example"))
-        assertTrue(settings.withProtection(WebProtection.AMP, on = true).protects(WebProtection.AMP))
+        val settings = ContentBlockingSettings().withProtection(WebProtection.GLOBAL_PRIVACY_CONTROL, on = false)
+        assertFalse(settings.protects(WebProtection.GLOBAL_PRIVACY_CONTROL, "news.example"))
+        assertTrue(settings.protects(WebProtection.REFERRER, "news.example"))
+        assertTrue(settings.withProtection(WebProtection.GLOBAL_PRIVACY_CONTROL, on = true).protects(WebProtection.GLOBAL_PRIVACY_CONTROL))
     }
 
     @Test
     fun storedProtectionsComeBackAndNoStoredValueMeansAllOn() {
         assertEquals(WebProtection.defaults, WebProtection.fromStorage(null))
-        val some = setOf(WebProtection.AMP, WebProtection.REFERRER).map { it.storageKey }.toSet()
-        assertEquals(setOf(WebProtection.AMP, WebProtection.REFERRER), WebProtection.fromStorage(some))
+        val some = setOf(WebProtection.GLOBAL_PRIVACY_CONTROL, WebProtection.REFERRER).map { it.storageKey }.toSet()
+        assertEquals(setOf(WebProtection.GLOBAL_PRIVACY_CONTROL, WebProtection.REFERRER), WebProtection.fromStorage(some))
         assertEquals(emptySet<WebProtection>(), WebProtection.fromStorage(emptySet()))
         // Keys are unique, so one protection never reads another's value.
         assertEquals(WebProtection.entries.size, WebProtection.entries.map { it.storageKey }.toSet().size)
@@ -85,7 +67,7 @@ class WebProtectionTests {
         val script = ProtectionScript.source(onlyGpc, skip = emptySet())!!
         assertTrue(script.contains(""""gpc":true"""))
         assertTrue(script.contains(""""fingerprint":false"""))
-        assertTrue(script.contains(""""amp":false"""))
+        assertTrue(script.contains(""""referrer":false"""))
     }
 
     @Test

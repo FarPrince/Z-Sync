@@ -45,6 +45,7 @@ import de.kjell.zencompanion.ui.screens.sameTabUrl
 import de.kjell.zencompanion.ui.sendtab.ReceivedTabs
 import de.kjell.zencompanion.ui.sendtab.SendTabReceiver
 import de.kjell.zencompanion.util.FriendlyError
+import de.kjell.zencompanion.widget.WidgetLink
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -485,6 +486,19 @@ class AppViewModel(
     private val _launcherAction = MutableStateFlow<LauncherAction?>(null)
     val launcherAction: StateFlow<LauncherAction?> = _launcherAction
 
+    // Links that arrived behind it, oldest first: more than one can come in
+    // while the onboarding covers the spaces screen.
+    private val laterIncomingLinks = ArrayDeque<String>()
+
+    /** Every link that has not opened yet, in order, for the saved state. */
+    val waitingIncomingLinks: List<String>
+        get() = listOfNotNull(_incomingLink.value) + laterIncomingLinks
+
+    // Where a tap on a home-screen widget asked to go; the spaces screen takes
+    // it once it is up, like a link from another app.
+    private val _widgetLink = MutableStateFlow<WidgetLink?>(null)
+    val widgetLink: StateFlow<WidgetLink?> = _widgetLink
+
     private var reloadJob: Job? = null
     /** A reload asked for while one was running; it runs right after. */
     private var reloadQueued = false
@@ -516,6 +530,10 @@ class AppViewModel(
     private var reviewArmedThisProcess = false
     /** The onboarding ran at this launch: the review waits for a later one. */
     private var onboardingShownThisLaunch = false
+
+    /** A link or a widget opened the app: the release notes wait for a plain start. */
+    private var launchHasLink = false
+    private var whatsNewShownThisLaunch = false
 
     // A cold start is the only open that counts: one process launch, one
     // consideration of where the app should open.
@@ -692,6 +710,8 @@ class AppViewModel(
     }
 
     fun selectSpace(index: Int) {
+        // Without spaces the pager's last page stands in for them.
+        if (_browser.value.snapshot.spaces.isEmpty()) return hideBookmarks()
         val space = _browser.value.snapshot.spaces.getOrNull(index) ?: return
         _browser.value = _browser.value.copy(selectedIndex = index, bookmarksPage = null)
         browserRepository.setLastSpaceId(space.id)
@@ -775,13 +795,10 @@ class AppViewModel(
             if (fresh.spaces.isEmpty()) {
                 // Sync worked but the account has no spaces: Zen Sync is
                 // likely not enabled on the desktop yet. Dedicated help state.
-                // The bookmarks page has no space to sit in front of, and iOS
-                // drops back to the space list here too.
                 _browser.value = _browser.value.copy(
                     loading = false,
                     loadErrorRes = null,
                     zeroSpaces = true,
-                    bookmarksPage = null,
                     snapshot = fresh,
                 )
                 return
@@ -885,6 +902,8 @@ class AppViewModel(
 
     internal fun requestReviewIfEligible() {
         if (browserRepository.isDemo()) return
+        // Not over the What's New sheet, nor right after it.
+        if (whatsNewShownThisLaunch) return
         val firstAsk = !preferencesRepository.didRequestReview()
         if (!firstAsk) {
             val lastAskedAt = preferencesRepository.lastReviewRequestedAt() ?: return
@@ -1090,6 +1109,14 @@ class AppViewModel(
         onboardingShownThisLaunch = true
     }
 
+    val mayShowWhatsNew: Boolean
+        get() = !launchHasLink && !onboardingShownThisLaunch && !whatsNewShownThisLaunch
+
+    /** The What's New sheet came up: the review prompt waits for a later launch. */
+    fun noteWhatsNewShown() {
+        whatsNewShownThisLaunch = true
+    }
+
     fun setSpacesFullScreen(enabled: Boolean) {
         preferencesRepository.setSpacesFullScreen(enabled)
         _preferences.value = _preferences.value.copy(spacesFullScreen = enabled)
@@ -1215,12 +1242,25 @@ class AppViewModel(
      */
     fun openLinkFromAnotherApp(url: String) {
         val address = sameTabUrl(url) ?: return
-        _incomingLink.value = address
+        launchHasLink = true
+        if (address in waitingIncomingLinks) return
+        if (_incomingLink.value == null) _incomingLink.value = address else laterIncomingLinks.add(address)
     }
 
-    /** The spaces screen took the link: it opens exactly once. */
+    /** The spaces screen took the link: it opens exactly once, and the next one follows. */
     fun consumeIncomingLink() {
-        _incomingLink.value = null
+        _incomingLink.value = laterIncomingLinks.removeFirstOrNull()
+    }
+
+    /** A widget was tapped. A page it names opens like a link from another app. */
+    fun openWidgetLink(link: WidgetLink) {
+        launchHasLink = true
+        if (link is WidgetLink.Open) openLinkFromAnotherApp(link.url) else _widgetLink.value = link
+    }
+
+    /** The spaces screen acted on the widget's tap: exactly once. */
+    fun consumeWidgetLink() {
+        _widgetLink.value = null
     }
 
     /** Takes what a widget or shortcut asked for, to be opened once the spaces screen is up. */

@@ -38,6 +38,13 @@ class SettingsStorageTests {
     }
 
     @Test
+    fun onlyALargeTabletStartsWithTheDesktopSite() {
+        assertFalse(BrowserSettings.desktopSiteByDefault(411))
+        assertFalse(BrowserSettings.desktopSiteByDefault(673))
+        assertTrue(BrowserSettings.desktopSiteByDefault(800))
+    }
+
+    @Test
     fun newPreferencesPersist() {
         val repository = repository()
         repository.setTabLayout(TabLayout.GRID)
