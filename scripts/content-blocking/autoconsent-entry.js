@@ -18,9 +18,11 @@ if (!window.__taraAutoconsent) {
             autoAction: accept ? 'optIn' : 'optOut',
             isMainWorld: true,
             // The heuristic detector can only decline; accepting an unknown
-            // banner is left to bannerFallback.
+            // banner is left to bannerFallback. 'tier1' declines, or closes a
+            // notice that asks for nothing ("OK"); 'tier2' would also accept
+            // a notice whose only button is "Accept", which Decline never does.
             enableHeuristicDetection: !accept,
-            heuristicMode: accept ? 'off' : 'tier2',
+            heuristicMode: accept ? 'off' : 'tier1',
             enableHeuristicHitTest: true,
             detectMultipleCmps: true,
             // It only hides the notice, which then returns on every page; the
@@ -41,16 +43,13 @@ if (!window.__taraAutoconsent) {
 
 // A banner autoconsent left on screen, answered by its own buttons.
 // Accepting: any consent notice gets its accept button.
-// Declining: a notice with a free decline button gets that one. A notice that
-// offers none, only "accept, or pay for a subscription" (Pur-Abo,
-// contentpass; legal in Germany), gets its accept button.
+// Declining: a notice with a free decline button gets that one. A notice
+// without one, such as "accept, or pay for a subscription", stays on screen
+// for the reader.
 function bannerFallback(consent, accept) {
     const CONSENT = /(cookie|tracking|einwillig|zustimm|datenschutz|consent|privacy|personenbezogen|partner)/i;
-    // An offer to read without tracking for money: a newsletter's
-    // "Subscribe" alone is no such offer.
-    const PAY = /(pur[- ]?abo|\w pur\b|contentpass|werbefrei|tracking-?frei|(ohne|frei von) (werbung|tracking)|ad-?free|without (ads|tracking)|(€|eur|euro)\s*(\/|pro|im|per|a)?\s*(monat|month|woche|week)|\/\s*monat)/i;
     // Whole labels only: "Ablehnen & abonnieren" costs money, and "für Utiq
-    // jetzt ablehnen" turns down a single vendor.
+    // jetzt ablehnen" turns down a single vendor; neither is "Reject all".
     const NO = /^((alle|optionale|nicht notwendige|zusätzliche|weitere)? ?(cookies )?ablehnen|alles ablehnen|einwilligung ablehnen|nur (technisch )?(notwendige|erforderliche|essenzielle|essentielle)( cookies)?( (akzeptieren|zulassen|verwenden|erlauben|speichern))?|(alle )?(reject|decline|refuse|deny)( all)?( cookies)?|(use |accept )?(only )?(strictly )?necessary( cookies)?( only)?)\W*$/i;
     const YES = /^(alle[sn]?( cookies| zwecken)? (akzeptieren|zustimmen|zulassen|erlauben)|(akzeptieren|zustimmen|einwilligen|annehmen|alle annehmen|einverstanden|ich bin einverstanden|ich stimme zu|zulassen|geht klar|accept( all)?|agree|i agree|allow all)(\s*(und|&|and)\s*(weiter|schließen|continue|close))?|alle akzeptieren|accept all( cookies)?|accept (&|and) continue|ok(ay)?,? (verstanden|einverstanden))\W*$/i;
     const CLICKABLE = 'button,[role=button],a,input[type=button],input[type=submit]';
@@ -59,6 +58,7 @@ function bannerFallback(consent, accept) {
     const consentFrame = window.top !== window &&
         /(^|[.-])(cmp\d*|cmp-cdn|cp|consent|sp|sourcepoint|privacy|cookies?|gdpr)[.-]/i.test(location.hostname);
 
+    // Shown and clickable: a disabled button ignores the click.
     const shown = (e) => {
         const r = e.getBoundingClientRect();
         const s = getComputedStyle(e);
@@ -85,18 +85,16 @@ function bannerFallback(consent, accept) {
     // textContent: some consent frames keep their text out of innerText.
     const textOf = (box) => (box.textContent || '') + ' ' + (box.shadowRoot ? box.shadowRoot.textContent : '');
     // The first shown button whose whole label matches, in a consent notice.
-    const find = (pattern, also) => {
+    const find = (pattern) => {
         for (const b of clickables(document, [])) {
             const t = label(b);
             if (!t || t.length > 40 || !pattern.test(t) || !shown(b)) continue;
             const box = noticeOf(b);
             if (!box) continue;
-            const text = textOf(box);
-            if (CONSENT.test(text) && (!also || also(box, text))) return b;
+            if (CONSENT.test(textOf(box))) return b;
         }
         return null;
     };
-    const declines = (box) => clickables(box, []).some((e) => shown(e) && NO.test(label(e)));
 
     let tries = 0;
     const tick = () => {
@@ -110,9 +108,7 @@ function bannerFallback(consent, accept) {
         const busy = /^(running|openPopupDetected)/.test(state);
         const settled = /^(nothingDetected|done|opt(Out|In)(Succeeded|Failed))$/.test(state);
         if (!busy && (accept || settled || tries > 10)) {
-            const button = accept
-                ? find(YES)
-                : find(NO) || find(YES, (box, text) => PAY.test(text) && !declines(box));
+            const button = find(accept ? YES : NO);
             if (button) {
                 button.click();
                 return;
