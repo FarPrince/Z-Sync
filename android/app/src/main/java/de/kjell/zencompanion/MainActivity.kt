@@ -733,6 +733,7 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
             onMoveTab = { id, spaceId, folderId -> viewModel.moveTab(id, spaceId, folderId) },
             onPinTab = { id, spaceId -> viewModel.pinTab(id, spaceId) },
             onOpenBrowser = { url, title -> openBrowser(url, title, openedFromSpace = url != null) },
+            onOpenBookmark = { url, title -> openBrowser(url, title, savedLink = true) },
             onDismissSyncSetupHint = { viewModel.dismissSyncSetupHint() },
             // The browser card covers this strip while the spaces are open.
             contentStartInset = widthDp - travelDp,

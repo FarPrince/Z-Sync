@@ -59,6 +59,8 @@ internal fun SpacesPager(
     onMoveTab: (String, String, String?) -> Unit,
     onPinTab: (String, String) -> Unit,
     onOpenUrl: (String, String?) -> Unit,
+    /** A bookmark is no tab of a space: the options for those do not apply to it. */
+    onOpenBookmark: (String, String?) -> Unit,
     /** Owned by `SpacesBrowserScreen`, which reads the live position for the background. */
     pagerState: PagerState,
     /** The same live swipe the background uses, so the tiles change with it. */
@@ -186,7 +188,7 @@ internal fun SpacesPager(
                         BookmarksPage(
                             source = source,
                             showsSourceInTitle = bookmarkPageCount > 1,
-                            onOpenUrl = onOpenUrl,
+                            onOpenUrl = onOpenBookmark,
                             isActive = page == pagerState.settledPage,
                         )
                     }

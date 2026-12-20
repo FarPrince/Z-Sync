@@ -96,6 +96,7 @@ fun SpacesBrowserScreen(
     onMoveTab: (String, String, String?) -> Unit,
     onPinTab: (String, String) -> Unit,
     onOpenBrowser: (url: String?, title: String?) -> Unit = { _, _ -> },
+    onOpenBookmark: (url: String, title: String?) -> Unit = { _, _ -> },
     onDismissSyncSetupHint: () -> Unit = {},
     /** Width of the browser card that covers the spaces while it is open. */
     contentStartInset: Dp = 0.dp,
@@ -181,6 +182,7 @@ fun SpacesBrowserScreen(
                         onMoveTab = onMoveTab,
                         onPinTab = onPinTab,
                         onOpenUrl = { url, title -> onOpenBrowser(url, title) },
+                        onOpenBookmark = onOpenBookmark,
                         pagerState = pagerState,
                         swipe = swipe,
                         systemDark = systemDark,

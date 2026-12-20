@@ -7,7 +7,7 @@ import org.junit.Test
 
 /**
  * Same script as iOS `DesktopViewportScript` (see `DesktopViewportTests.swift`),
- * but a screen wider than the desktop width keeps its own.
+ * but a window wider than the desktop width keeps its own.
  */
 class DesktopViewportScriptTests {
 
@@ -19,8 +19,10 @@ class DesktopViewportScriptTests {
     @Test
     fun scriptRewritesViewportTagsToTheDesktopWidth() {
         val source = DesktopViewportScript.source
-        assertTrue(source.contains("var wanted = 'width=' + Math.max(980, Math.round(window.screen.width));"))
+        assertTrue(source.contains("var wanted = 'width=' + Math.max(980, Math.round(window.outerWidth));"))
         assertTrue(source.contains("meta[name=\"viewport\" i]"))
+        // The window turns, or is resized in split screen.
+        assertTrue(source.contains("window.addEventListener('resize', fix);"))
         // Later tags too, as single-page apps swap them on navigation.
         assertTrue(source.contains("new MutationObserver"))
         // A replaced head arrives as one node with the tag inside it.
