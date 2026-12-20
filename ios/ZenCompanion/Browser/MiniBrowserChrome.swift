@@ -2481,6 +2481,7 @@ struct MiniBrowserTopBar: View {
                 expandsFromTap: expandsFromTap
             )
             .offset(x: barOffset)
+            .opacity(floatsInPage ? 1 - swipeProgress : 1)
             .background { peekBars }
             .simultaneousGesture(swipeGesture, including: minimized ? .none : .all)
             .onChange(of: fingerDown) { _, down in
@@ -2512,6 +2513,21 @@ struct MiniBrowserTopBar: View {
     /// that is itself still empty.
     private var offersNewPage: Bool { pages.neighbours.next == nil && model.pageURL != nil }
 
+    /// How much of a whole swipe to the next page is done, 0 to 1.
+    private var swipeProgress: Double {
+        pageSpan > 0 ? min(1, Double(abs(swipeOffset) / pageSpan)) : 0
+    }
+
+    /// On a wide screen (iPad, an iPhone held sideways) the bar ends far from
+    /// the screen's edges. What waits beside it would pop up in the middle of
+    /// the page and vanish there again, so there the bars fade into each other
+    /// and a new page brings no pill.
+    private var floatsInPage: Bool { Self.floatsInPage(barWidth: barWidth, pageSpan: pageSpan) }
+
+    static func floatsInPage(barWidth: CGFloat, pageSpan: CGFloat) -> Bool {
+        barWidth > 0 && pageSpan - barWidth > 120
+    }
+
     /// The neighbours' bars wait just off the edges and follow the finger.
     @ViewBuilder
     private var peekBars: some View {
@@ -2523,10 +2539,11 @@ struct MiniBrowserTopBar: View {
                 }
                 if let next = neighbours.next, !revealsNewPage {
                     peekBar(next).offset(x: barOffset + barSpan)
-                } else if offersNewPage || revealsNewPage, barOffset < 0 {
+                } else if offersNewPage || revealsNewPage, barOffset < 0, !floatsInPage {
                     newPagePill
                 }
             }
+            .opacity(floatsInPage ? swipeProgress : 1)
         }
     }
 
