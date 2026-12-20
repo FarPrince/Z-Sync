@@ -5,7 +5,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Same script as iOS `DesktopViewportScript`: see `DesktopViewportTests.swift`. */
+/**
+ * Same script as iOS `DesktopViewportScript` (see `DesktopViewportTests.swift`),
+ * but a screen wider than the desktop width keeps its own.
+ */
 class DesktopViewportScriptTests {
 
     @Test
@@ -16,7 +19,7 @@ class DesktopViewportScriptTests {
     @Test
     fun scriptRewritesViewportTagsToTheDesktopWidth() {
         val source = DesktopViewportScript.source
-        assertTrue(source.contains("var wanted = 'width=980';"))
+        assertTrue(source.contains("var wanted = 'width=' + Math.max(980, Math.round(window.screen.width));"))
         assertTrue(source.contains("meta[name=\"viewport\" i]"))
         // Later tags too, as single-page apps swap them on navigation.
         assertTrue(source.contains("new MutationObserver"))

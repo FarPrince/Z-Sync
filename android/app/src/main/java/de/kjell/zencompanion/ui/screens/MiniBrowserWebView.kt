@@ -1706,10 +1706,10 @@ internal object PageZoomScript {
  * later. Pages without a viewport tag already get the WebView's wide viewport.
  *
  * iOS port: `DesktopViewportScript` in `Browser/DesktopViewportScript.swift`
- * builds the same script.
+ * builds the same script for iPhone; an iPad does not need it.
  */
 internal object DesktopViewportScript {
-    /** Chrome's and Safari's layout width for a desktop page on a phone. */
+    /** Chrome's and Safari's layout width for a desktop page on a phone; a wider screen keeps its own. */
     const val WIDTH = 980
 
     val source: String = """
@@ -1720,7 +1720,7 @@ internal object DesktopViewportScript {
           } catch (e) {
             return;
           }
-          var wanted = 'width=$WIDTH';
+          var wanted = 'width=' + Math.max($WIDTH, Math.round(window.screen.width));
           function fix() {
             var tags = document.querySelectorAll('meta[name="viewport" i]');
             for (var i = 0; i < tags.length; i++) {

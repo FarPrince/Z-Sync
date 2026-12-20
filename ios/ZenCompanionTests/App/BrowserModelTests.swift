@@ -855,6 +855,24 @@ final class BrowserModelTests: XCTestCase {
         XCTAssertEqual(model.pagerPosition, 2, "a space tap moves the pager off the bookmarks page")
     }
 
+    func testBookmarksPageIsReachableWithoutSpaces() {
+        let model = makeModel(FakeSpacesRepository())
+        model.setBookmarkSources([.local])
+
+        model.showBookmarks()
+        XCTAssertEqual(model.pagerPosition, -1)
+
+        model.pagerMoved(to: 0)
+        XCTAssertFalse(model.isShowingBookmarks)
+        XCTAssertEqual(model.pagerPosition, 0)
+    }
+
+    func testBarFloatsOnlyWhereTheScreenIsMuchWiderThanIt() {
+        XCTAssertFalse(MiniBrowserTopBar.floatsInPage(barWidth: 370, pageSpan: 414), "iPhone upright")
+        XCTAssertTrue(MiniBrowserTopBar.floatsInPage(barWidth: 560, pageSpan: 1222), "iPad sideways")
+        XCTAssertFalse(MiniBrowserTopBar.floatsInPage(barWidth: 0, pageSpan: 1222), "not laid out yet")
+    }
+
     func testSigningOutLeavesTheBookmarksPage() {
         let model = makeModel(FakeSpacesRepository())
         model.setBookmarkSources([.local])

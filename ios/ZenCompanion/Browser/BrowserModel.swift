@@ -269,10 +269,9 @@ final class BrowserModel {
         }
     }
 
-    /// The drawer row and the switcher's bookmark glyph: jumps the pager to
-    /// the bookmarks page. Only exists while there is a pager to jump in.
+    /// A widget's way in: jumps the pager to the bookmarks page.
     func showBookmarks() {
-        guard !snapshot.spaces.isEmpty, let first = firstBookmarksPage else { return }
+        guard let first = firstBookmarksPage else { return }
         pagerMoved(to: first)
     }
 
@@ -472,7 +471,6 @@ final class BrowserModel {
                 // likely not enabled on the desktop yet. Dedicated help view.
                 loadError = nil
                 zeroSpaces = true
-                bookmarkPage = nil
                 snapshot = fresh
                 reloading = false
                 loading = false

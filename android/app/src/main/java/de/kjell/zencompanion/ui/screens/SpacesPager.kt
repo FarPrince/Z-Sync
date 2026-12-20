@@ -65,6 +65,8 @@ internal fun SpacesPager(
     swipe: State<SpaceSwipePosition>,
     /** System dark mode, the fallback for spaces without a theme of their own. */
     systemDark: Boolean,
+    /** The page that stands in for the spaces while there are none. */
+    spacelessHome: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -192,7 +194,14 @@ internal fun SpacesPager(
             }
             return@HorizontalPager
         }
-        val space = spaces[spaceIndex]
+        if (spaces.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.widthIn(max = ZenLayout.MaxContentWidth).fillMaxHeight()) { spacelessHome() }
+            }
+            return@HorizontalPager
+        }
+        // The pages can outlive the spaces by a frame when an account goes.
+        val space = spaces.getOrNull(spaceIndex) ?: return@HorizontalPager
         val spaceEssentials = essentialsBySpace[space.id].orEmpty()
         val prevSpace = pagerTarget(page - 1, bookmarkPageCount)?.let(spaces::getOrNull)
         val nextSpace = pagerTarget(page + 1, bookmarkPageCount)?.let(spaces::getOrNull)
