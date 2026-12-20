@@ -97,20 +97,18 @@ struct NebelwaldBackground: View {
             ZStack {
                 Nebelwald.base(scheme)
                 if size.width > 0, size.height > 0 {
-                    // There at once: the size arrives a moment after the view,
-                    // and inside an animation the fog would fade in over the
-                    // nearly white base.
-                    Group {
-                        TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { context in
-                            NebelwaldFog(size: size, drift: reduceMotion ? 0 : Self.drift(at: context.date), scheme: scheme)
-                        }
-                        grain
+                    TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { context in
+                        NebelwaldFog(size: size, drift: reduceMotion ? 0 : Self.drift(at: context.date), scheme: scheme)
                     }
-                    .transition(.identity)
+                    grain
                 }
             }
             .frame(width: size.width, height: size.height)
             .clipped()
+            // All there at once: the size arrives a moment after the view, and
+            // when an animation has started by then, the fog would fade in
+            // over the nearly white base. The drift runs off the clock.
+            .transaction { $0.animation = nil }
         }
         .allowsHitTesting(false)
     }
