@@ -33,6 +33,9 @@ concurrency:
 env:
   UPSTREAM: Kjell6/Tara-Browser
   GH_TOKEN: ${{ github.token }}
+  # The merge step adds an `upstream` remote, which `gh` would otherwise pick as
+  # the repository for releases and issues.
+  GH_REPO: ${{ github.repository }}
 
 jobs:
   sync:
