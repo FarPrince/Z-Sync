@@ -3,6 +3,11 @@ package de.kjell.zencompanion.ui.screens
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectTapGestures
+import android.content.ClipData
+import de.kjell.zencompanion.util.Haptics
+import java.text.BreakIterator
+import android.content.ClipboardManager
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -68,6 +73,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.insert
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -153,6 +161,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import kotlin.math.abs
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
@@ -167,6 +176,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.coerceIn
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -234,6 +245,13 @@ private val BarHeight = 38.dp
 private val PageDockSide = 40.dp
 /** The search field keeps M3's full 48: it is typed into, not glanced at. */
 private val ComposerHeight = 48.dp
+/** A long address wraps instead of scrolling sideways, up to this many lines;
+ *  past them the field scrolls inside itself. */
+private const val ComposerMaxLines = 5
+/** The field's ends stay round as it grows: one line still looks like the pill. */
+private val ComposerShape = RoundedCornerShape(ComposerHeight / 2)
+/** Air above and below the text once it runs to more than one line. */
+private val ComposerTextPadding = 12.dp
 /** Glyphs in the page's slimmer rows: smaller than M3's 24, so they keep the
  *  air around them that the full-size buttons give theirs. */
 private val PageDockIcon = 20.dp
@@ -862,9 +880,18 @@ internal fun MiniBrowserBar(
                     }
                     if (hidesTopBar) {
                         // Minimal controls: the dock is the only chrome, so the page
-                        // switch is dragged on it. It stays still — only the page
-                        // moves — and an upward drag does nothing here.
-                        SwipeTouchArea(swipe = swipe, allowsUp = false) { dock() }
+                        // switch and the pull up to the pages are dragged on it.
+                        // It stays still — only the page moves — and its touch
+                        // area starts a little above it, where the bar would be;
+                        // not while the menu's row is back right above it.
+                        val reach = if (state.menuExpanded) 0.dp else DockSwipeReach
+                        SwipeTouchArea(
+                            swipe = swipe,
+                            allowsUp = true,
+                            modifier = Modifier.reachingUp(reach),
+                        ) {
+                            Box(Modifier.padding(top = reach)) { dock() }
+                        }
                     } else {
                         dock()
                     }
@@ -1194,6 +1221,21 @@ private fun SwipeableNavBar(
         val span = current.span()
         return if (span > 0f) current.offset() * (barWidth + gap) / span else current.offset()
     }
+    // On a wide screen (a tablet, a phone held sideways) the bar ends far from
+    // the screen's edges. What waits beside it would pop up in the middle of
+    // the page and vanish there again, so there the bars fade into each other
+    // and a new page brings no pill.
+    val floatMargin = with(LocalDensity.current) { 120.dp.toPx() }
+    fun floats(): Boolean = barWidth > 0 && current.span() - barWidth > floatMargin
+    fun progress(): Float {
+        val span = current.span()
+        return if (span > 0f) (abs(current.offset()) / span).coerceIn(0f, 1f) else 0f
+    }
+    fun peekAlpha(): Float = when {
+        current.offset() == 0f -> 0f
+        floats() -> progress()
+        else -> 1f
+    }
     SwipeTouchArea(
         swipe = swipe,
         allowsUp = true,
@@ -1205,14 +1247,14 @@ private fun SwipeableNavBar(
                 peek,
                 Modifier.graphicsLayer {
                     translationX = barOffset() - (barWidth + gap)
-                    alpha = if (current.offset() == 0f) 0f else 1f
+                    alpha = peekAlpha()
                 },
             )
         }
         if (peeks) swipe.next?.let { peek ->
             if (peek.url == null) {
                 NewPagePill(
-                    width = { (-barOffset() - gap).coerceAtLeast(0f) },
+                    width = { if (floats()) 0f else (-barOffset() - gap).coerceAtLeast(0f) },
                     start = { barOffset() + barWidth + gap },
                 )
             } else {
@@ -1220,21 +1262,39 @@ private fun SwipeableNavBar(
                     peek,
                     Modifier.graphicsLayer {
                         translationX = barOffset() + barWidth + gap
-                        alpha = if (current.offset() == 0f) 0f else 1f
+                        alpha = peekAlpha()
                     },
                 )
             }
         }
-        Box(Modifier.graphicsLayer { translationX = barOffset() }) { bar() }
+        Box(
+            Modifier.graphicsLayer {
+                translationX = barOffset()
+                alpha = if (floats()) 1f - progress() else 1f
+            },
+        ) { bar() }
     }
 }
 
+/** How far above the dock its swipes start in minimal mode. */
+private val DockSwipeReach = 24.dp
+
 /**
- * The touch target the page switch is dragged on: the upper row normally, the
- * dock in minimal mode. A pull upwards is only read where the page may leave
- * into the overview ([allowsUp]); the dock passes `false`, so an upward drag
- * there does nothing and only sideways moves the page. The chrome under the
- * finger never moves itself.
+ * Lays the content out [reach] taller than it takes room for, the extra above:
+ * a touch area that starts above the chrome it belongs to. The content must
+ * pad its own top by [reach].
+ */
+private fun Modifier.reachingUp(reach: Dp): Modifier = layout { measurable, constraints ->
+    val extra = reach.roundToPx()
+    val maxHeight = if (constraints.hasBoundedHeight) constraints.maxHeight + extra else Constraints.Infinity
+    val placeable = measurable.measure(constraints.copy(maxHeight = maxHeight))
+    layout(placeable.width, (placeable.height - extra).coerceAtLeast(0)) { placeable.place(0, -extra) }
+}
+
+/**
+ * The touch target the page switch and the pull up to the pages are dragged
+ * on: the upper row normally, the dock in minimal mode. A pull upwards is only
+ * read where [allowsUp]. The chrome under the finger never moves itself.
  */
 @Composable
 private fun SwipeTouchArea(
@@ -1944,6 +2004,7 @@ private fun Dock(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val zen = LocalZenColors.current
+        val context = LocalContext.current
         val pagesDescription = pluralStringResource(R.plurals.browser_page_count, pageCount, pageCount)
         DockButton(
             icon = Icons.Outlined.Add,
@@ -1970,7 +2031,10 @@ private fun Dock(
                 height = PagePlusHeight,
                 iconSize = PageDockIcon,
                 emphasized = true,
-                onClick = onNewPage,
+                onClick = {
+                    Haptics.perform(context, Haptics.Kind.IMPACT)
+                    onNewPage()
+                },
             )
         } else {
             LeaveBrowserButton(ink = ink, side = PageDockSide, iconSize = PageDockIcon, onClick = onClose)
@@ -2025,7 +2089,7 @@ private fun LeaveBrowserButton(ink: Color, side: Dp = DockSide, iconSize: Dp = 2
 
 /**
  * The overview's controls, drawn exactly where the browser's dock has its own.
- * A long press on the plus closes everything. With the spaces behind the
+ * A long press on the archive closes everything. With the spaces behind the
  * browser the row ends on them, where a browser without one ends on its close.
  */
 @Composable
@@ -2034,11 +2098,11 @@ internal fun OverviewDock(
     onOpenHistory: () -> Unit,
     /** The button opens the history, so it wears the history glyph. */
     opensHistory: Boolean = false,
-    onPlusLongPress: () -> Unit,
+    onArchiveLongPress: () -> Unit,
     onLeave: () -> Unit,
     /** The spaces lie behind the browser: the way out goes to them. */
     leavesToSpaces: Boolean = false,
-    plusMenu: @Composable () -> Unit,
+    archiveMenu: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     /**
      * 0 the overview's own dock, 1 the page's: sizes and glyphs morph between
@@ -2063,26 +2127,24 @@ internal fun OverviewDock(
     val side = lerp(DockSide, PageDockSide, p)
     val glyph = lerp(24.dp, PageDockIcon, p)
 
-    /** A tap opens a new page, a long press closes everything. */
+    val context = LocalContext.current
+
+    /** A tap opens a new page. */
     val plus: @Composable () -> Unit = {
-        Box {
-            DockButton(
-                icon = Icons.Outlined.Add,
-                description = stringResource(R.string.kept_new_page),
-                tint = zen.ink,
-                onLongClick = onPlusLongPress,
-                // The same label the custom action carries: a long press is
-                // invisible to TalkBack, so the action has to be listed.
-                onLongClickLabel = stringResource(R.string.kept_close_all_label),
-                width = lerp(OverviewPlusWidth, PagePlusWidth, p),
-                height = lerp(OverviewPlusHeight, PagePlusHeight, p),
-                iconSize = glyph,
-                container = fill,
-                emphasized = true,
-                onClick = onNewPage,
-            )
-            plusMenu()
-        }
+        DockButton(
+            icon = Icons.Outlined.Add,
+            description = stringResource(R.string.kept_new_page),
+            tint = zen.ink,
+            width = lerp(OverviewPlusWidth, PagePlusWidth, p),
+            height = lerp(OverviewPlusHeight, PagePlusHeight, p),
+            iconSize = glyph,
+            container = fill,
+            emphasized = true,
+            onClick = {
+                Haptics.perform(context, Haptics.Kind.IMPACT)
+                onNewPage()
+            },
+        )
     }
 
     // Morphing into the page's dock, the buttons look like the page's but
@@ -2101,32 +2163,44 @@ internal fun OverviewDock(
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        DockButton(
-            icon = dockIcon,
-            description = stringResource(if (opensHistory) R.string.archive_history else R.string.archive_title),
-            tint = zen.ink,
-            width = side,
-            height = side,
-            container = fill,
-            onClick = onOpenHistory,
-            face = { color ->
-                Box(contentAlignment = Alignment.Center) {
-                    if (p < 1f) {
-                        Icon(
-                            dockIcon,
-                            contentDescription = null,
-                            tint = color,
-                            modifier = Modifier.size(glyph).graphicsLayer { alpha = 1f - p },
-                        )
-                    }
-                    if (p > 0f) {
-                        Box(Modifier.graphicsLayer { alpha = p }) {
-                            PageCountBadge(count = pageCount, color = color, small = true)
+        // A tap opens the archive, a long press closes everything.
+        Box {
+            DockButton(
+                icon = dockIcon,
+                description = stringResource(if (opensHistory) R.string.archive_history else R.string.archive_title),
+                tint = zen.ink,
+                width = side,
+                height = side,
+                container = fill,
+                onClick = onOpenHistory,
+                // With no pages there is nothing to close: no long press and
+                // no TalkBack action.
+                onLongClick = if (pageCount > 0) onArchiveLongPress else null,
+                longPressStyle = true,
+                // The same label the custom action carries: a long press is
+                // invisible to TalkBack, so the action has to be listed.
+                onLongClickLabel = stringResource(R.string.kept_close_all_label),
+                face = { color ->
+                    Box(contentAlignment = Alignment.Center) {
+                        if (p < 1f) {
+                            Icon(
+                                dockIcon,
+                                // The face takes the icon's place, so it carries the label.
+                                contentDescription = stringResource(if (opensHistory) R.string.archive_history else R.string.archive_title),
+                                tint = color,
+                                modifier = Modifier.size(glyph).graphicsLayer { alpha = 1f - p },
+                            )
+                        }
+                        if (p > 0f) {
+                            Box(Modifier.graphicsLayer { alpha = p }) {
+                                PageCountBadge(count = pageCount, color = color, small = true)
+                            }
                         }
                     }
-                }
-            },
-        )
+                },
+            )
+            archiveMenu()
+        }
         Spacer(Modifier.weight(1f))
         if (leavesToSpaces) {
             // The spaces lie behind the browser: only three buttons, the plus
@@ -2219,9 +2293,14 @@ internal fun DockButton(
     iconSize: Dp = 24.dp,
     /** A fill of its own instead of the chrome's (the overview's dock morphing). */
     container: Color? = null,
+    /**
+     * The press look of a button with a long press, also while that long
+     * press is off for now: the look does not switch as it comes and goes.
+     */
+    longPressStyle: Boolean = onLongClick != null,
 ) {
     val glow = LocalBarGlow.current
-    if (onLongClick == null && glow == null) {
+    if (!longPressStyle && glow == null) {
         FilledTonalIconButton(
             onClick = onClick,
             modifier = modifier.size(width, height),
@@ -2497,6 +2576,9 @@ private fun ComposerBar(
         }
         synced = incoming
     }
+    // The field's text now and just before its last change: a Cut takes the
+    // text out of the field before its copy reaches the clipboard.
+    val recentText = remember { RecentFieldText() }
     LaunchedEffect(fieldState) {
         snapshotFlow {
             TextFieldValue(
@@ -2505,6 +2587,7 @@ private fun ComposerBar(
                 composition = fieldState.composition,
             )
         }.collect { value ->
+            recentText.update(value.text)
             if (value != synced) {
                 synced = value
                 published.addLast(value)
@@ -2516,9 +2599,11 @@ private fun ComposerBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .pane(DockShape, barColor, onGlass = true)
+            .pane(ComposerShape, barColor, onGlass = true)
             .padding(horizontal = 6.dp)
-            .height(ComposerHeight),
+            .heightIn(min = ComposerHeight),
+        // The buttons stay in the middle of the field, however many lines the
+        // address runs to.
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Left: leave the field. Android browsers put the way back here, and
@@ -2542,10 +2627,44 @@ private fun ComposerBar(
             ScopePill(scope)
             Spacer(Modifier.width(8.dp))
         }
+        // The glue drawn into an address is not part of it: what is copied or
+        // cut is the address as typed. Compose copies the text it draws, and
+        // takes no stand-in clipboard, so a copy that carries the glue is put
+        // back without it while the field is open.
+        val context = LocalContext.current
+        DisposableEffect(context) {
+            val manager = context.getSystemService(ClipboardManager::class.java)
+            val listener = ClipboardManager.OnPrimaryClipChangedListener {
+                val clip = manager?.primaryClip ?: return@OnPrimaryClipChangedListener
+                val text = clip.takeIf { it.itemCount == 1 }?.getItemAt(0)?.text
+                if (text == null || !text.contains(WrapPoint)) return@OnPrimaryClipChangedListener
+                // Only a copy out of this field: the text without the glue is
+                // part of what the field holds. Anything else is left alone.
+                val clean = withoutWrapPoints(text)
+                if (!recentText.holds(clean, fieldState.text.toString())) {
+                    return@OnPrimaryClipChangedListener
+                }
+                val label = clip.description?.label ?: ""
+                manager.setPrimaryClip(ClipData.newPlainText(label, clean))
+            }
+            manager?.addPrimaryClipChangedListener(listener)
+            onDispose { manager?.removePrimaryClipChangedListener(listener) }
+        }
         BasicTextField(
             state = fieldState,
-            lineLimits = TextFieldLineLimits.SingleLine,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = zen.ink),
+            // A long address wraps onto more lines, so all of it can be read.
+            // It is still one line of text: Enter is Go, and line breaks that
+            // come in with pasted or dictated text become spaces.
+            lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = ComposerMaxLines),
+            inputTransformation = AddressLineTransformation,
+            outputTransformation = AddressWrapTransformation,
+            // Lines are filled one after the other, never balanced, and a long
+            // run is never split with a hyphen.
+            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                color = zen.ink,
+                lineBreak = LineBreak.Simple,
+                hyphens = Hyphens.None,
+            ),
             cursorBrush = SolidColor(zen.ink),
             keyboardOptions = KeyboardOptions(
                 imeAction = ImeAction.Go,
@@ -2555,6 +2674,7 @@ private fun ComposerBar(
             onKeyboardAction = { onSubmitAddress(fieldState.text.toString()) },
             modifier = Modifier
                 .weight(1f)
+                .padding(vertical = ComposerTextPadding)
                 .focusRequester(focusRequester)
                 // Enter on a hardware keyboard means the same Go a soft
                 // keyboard sends. It arrives as a key, so it is answered here
@@ -2644,6 +2764,83 @@ private fun ScopePill(scope: AddressScope) {
             .padding(horizontal = 10.dp, vertical = 4.dp),
     )
 }
+
+/**
+ * The address is one line of text even when it wraps: line breaks that arrive
+ * with pasted or dictated text become spaces, the way a single-line field
+ * takes them. Enter itself never gets here; it is Go.
+ */
+internal val AddressLineTransformation = InputTransformation {
+    // One space for each break character, so the text keeps its length and
+    // the caret and selection stay where they are.
+    for (index in 0 until length) {
+        val char = charAt(index)
+        if (char == '\n' || char == '\r') replace(index, index + 1, " ")
+    }
+}
+
+/** Glue that takes no space: no line may break where it stands. */
+private const val WrapPoint = '\u2060'
+
+/**
+ * How the address wraps on screen. A line may only end at a space: everything
+ * between two spaces (a URL, a long run of letters) runs to the end of the
+ * line and goes on with the next character, instead of breaking early at its
+ * slashes, dashes and question marks and leaving the line short. A run longer
+ * than a line then breaks at the line's last character. Only the drawing
+ * changes: the field's text stays the address as typed.
+ */
+internal val AddressWrapTransformation = OutputTransformation {
+    // Every glue is its own tracked change, and tracking them costs more the
+    // more there are: a text far past any address keeps the usual breaks.
+    if (length > MaxGluedLength) return@OutputTransformation
+    for (index in wrapGluePositions(toString()).asReversed()) {
+        insert(index, WrapPoint.toString())
+    }
+}
+
+/** Past this many characters the field wraps the usual way. */
+private const val MaxGluedLength = 2_000
+
+/**
+ * Where the glue goes: between two whole characters (never inside an emoji
+ * or a letter with its accent) when neither is a space.
+ */
+internal fun wrapGluePositions(text: String): List<Int> {
+    val positions = mutableListOf<Int>()
+    val characters = BreakIterator.getCharacterInstance()
+    characters.setText(text)
+    var boundary = characters.next()
+    while (boundary != BreakIterator.DONE && boundary < text.length) {
+        if (!text[boundary - 1].isWhitespace() && !text[boundary].isWhitespace()) {
+            positions.add(boundary)
+        }
+        boundary = characters.next()
+    }
+    return positions
+}
+
+/** The field's text now and before its last change, for the copy cleanup. */
+internal class RecentFieldText {
+    private var current = ""
+    private var previous = ""
+
+    fun update(text: String) {
+        if (text == current) return
+        previous = current
+        current = text
+    }
+
+    /** Whether [clean] is part of what the field holds or just held. */
+    fun holds(clean: String, now: String): Boolean {
+        if (clean.isEmpty()) return false
+        return listOf(now, current, previous).any { !it.contains(WrapPoint) && it.contains(clean) }
+    }
+}
+
+/** Drops the wrap points from what the field copies or cuts. */
+internal fun withoutWrapPoints(text: CharSequence): String = text.toString().replace(WrapPoint.toString(), "")
+
 
 /**
  * Open eyes for a normal page; lowered lids once it is private. The field is

@@ -53,11 +53,15 @@ import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import de.kjell.zencompanion.StoreScreenshots
+import de.kjell.zencompanion.BuildConfig
+import de.kjell.zencompanion.data.BlockCategory
 import de.kjell.zencompanion.data.BrowserSettings
 import de.kjell.zencompanion.data.ContentBlocking
 import de.kjell.zencompanion.data.ContentBlockingSettings
+import de.kjell.zencompanion.data.LinkCleaner
+import de.kjell.zencompanion.data.LinkCleaning
 import de.kjell.zencompanion.data.ForceDarkSchedule
-import de.kjell.zencompanion.data.LinkProtection
 import de.kjell.zencompanion.data.SitePermission
 import de.kjell.zencompanion.data.SitePermissionStore
 import de.kjell.zencompanion.data.WebProtection
@@ -234,6 +238,16 @@ internal fun MiniBrowserWebView(
     val routeChange by rememberUpdatedState(onRouteChange)
     val consent = remember { ConsentScriptSlot(handledReload = blockingReload) }
     val protection = remember { ProtectionScriptSlot() }
+    val linkCleaner = remember { LinkCleaner { SystemClock.uptimeMillis() } }
+    // Link cleaning follows tracker blocking: off in Settings, for the page
+    // the reader is on, for a host the link leads to, or while the page shows
+    // without blocking, the link loads as it is.
+    fun cleaningAllowed(pageUrl: String?): (String?) -> Boolean {
+        val settings = ContentBlocking.settings.value
+        val pageHost = pageUrl?.let(LinkCleaning::host)
+        val on = !blocker.showingOriginal && settings.isOn(BlockCategory.TRACKERS, pageHost)
+        return { host -> on && settings.isOn(BlockCategory.TRACKERS, host) }
+    }
     val pageZoomSlot = remember { PageZoomSlot() }
     val desktopViewport = remember { DesktopViewportSlot() }
     // Element hiding runs in every frame when the WebView can; otherwise once
@@ -343,7 +357,12 @@ internal fun MiniBrowserWebView(
                     },
                 ),
             )
-            webView.addressRewrite = ::httpsUpgrade
+            // A typed address, a link from another app or a bookmark: cleaned,
+            // then upgraded to HTTPS.
+            webView.addressRewrite = { url ->
+                val cleaned = linkCleaner.cleaned(url, cleaningAllowed(webView.url))
+                cleaned?.let { httpsUpgrade(it) ?: it } ?: httpsUpgrade(url)
+            }
             // The document-start script needs the WebView feature once; older
             // WebViews get it when the page commits (see `onPageCommitVisible`).
             val mediaAtDocumentStart =
@@ -631,7 +650,8 @@ internal fun MiniBrowserWebView(
                         // A private page without its profile gets nothing,
                         // asked before the cache or the network could answer.
                         if (!canLoad) return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
-                        if (!blocker.shouldBlock(request.url, request.isForMainFrame)) return null
+                        if (BuildConfig.DEBUG) StoreScreenshots.response(request.url)?.let { return it }
+                        if (!blocker.shouldBlock(request.url, request.isForMainFrame, request.requestHeaders.orEmpty())) return null
                         return blockedResponse()
                     }
 
@@ -829,21 +849,6 @@ internal fun MiniBrowserWebView(
                             }
                             BrowserLinkAction.BLOCK -> true
                             BrowserLinkAction.LOAD_IN_WEBVIEW -> {
-                                // Tracking parameters, redirect wrappers and AMP
-                                // viewers are taken off before the page loads.
-                                if (request.isForMainFrame && request.method == "GET") {
-                                    val protection = ContentBlocking.settings.value
-                                    val host = request.url.host
-                                    val cleaned = LinkProtection.clean(
-                                        request.url.toString(),
-                                        linkTracking = protection.protects(WebProtection.LINK_TRACKING, host),
-                                        amp = protection.protects(WebProtection.AMP, host),
-                                    )
-                                    if (cleaned != null) {
-                                        view.loadUrl(cleaned)
-                                        return true
-                                    }
-                                }
                                 val now = SystemClock.uptimeMillis()
                                 if (request.isForMainFrame && request.hasGesture()) linkTapAt = now
                                 val tapped = request.hasGesture() ||
@@ -871,13 +876,42 @@ internal fun MiniBrowserWebView(
                                     blockedRedirect(request.url.toString())
                                     true
                                 } else {
+                                    // Tracking parameters, redirect links and AMP
+                                    // viewers come off before the page loads; the
+                                    // cleaned address is upgraded to HTTPS on its way.
+                                    val cleaned = if (request.isForMainFrame && request.method == "GET") {
+                                        linkCleaner.cleaned(request.url.toString(), cleaningAllowed(view.url))
+                                    } else {
+                                        null
+                                    }
                                     // A link or redirect to an http:// page; a POST can't be replayed, and stays.
-                                    val secure = if (request.isForMainFrame && request.method == "GET") {
+                                    val secure = if (cleaned == null && request.isForMainFrame && request.method == "GET") {
                                         httpsUpgrade(request.url.toString())
                                     } else {
                                         null
                                     }
-                                    if (secure != null) {
+                                    // A redirect link the page followed on its own is
+                                    // judged by where it leads, as if the page went there.
+                                    val cleanedRedirect = cleaned != null &&
+                                        !request.isRedirect &&
+                                        !request.hasGesture() &&
+                                        PopupBlocking.blocksRedirect(
+                                            fromUrl = view.url,
+                                            toUrl = cleaned,
+                                            navigationInFlight = navigationInFlight,
+                                            pageFinishedAt = pageFinishedAt,
+                                            lastTouchAt = lastTouchAt,
+                                            appLoadAt = AppLoadClock.at(view),
+                                            now = SystemClock.uptimeMillis(),
+                                        )
+                                    if (cleaned != null && cleanedRedirect) {
+                                        linkCleaner.forget()
+                                        blockedRedirect(cleaned)
+                                        true
+                                    } else if (cleaned != null) {
+                                        view.loadUrl(cleaned)
+                                        true
+                                    } else if (secure != null) {
                                         view.loadUrl(secure)
                                         true
                                     } else {
@@ -1226,7 +1260,15 @@ internal fun MiniBrowserWebView(
             forceDarkSlot.sync(view, forceDark, forceDarkActive)
             if (blockingReload != consent.handledReload) {
                 consent.handledReload = blockingReload
-                view.reload()
+                // A page that came from a cleaned link, now without tracker
+                // blocking: the link loads as it was instead.
+                val original = linkCleaner.original(view.url, blocker.showingOriginal, cleaningAllowed(view.url))
+                if (original != null) {
+                    if (blocker.showingOriginal) blocker.restoreOriginal(original)
+                    view.loadUrl(original)
+                } else {
+                    view.reload()
+                }
             }
             // Before the reload below, so the desktop page starts with it.
             desktopViewport.sync(view, desktopSite)
@@ -1717,10 +1759,10 @@ internal object PageZoomScript {
  * later. Pages without a viewport tag already get the WebView's wide viewport.
  *
  * iOS port: `DesktopViewportScript` in `Browser/DesktopViewportScript.swift`
- * builds the same script.
+ * builds the same script for iPhone; an iPad does not need it.
  */
 internal object DesktopViewportScript {
-    /** Chrome's and Safari's layout width for a desktop page on a phone. */
+    /** Chrome's and Safari's layout width for a desktop page on a phone; a wider window keeps its own. */
     const val WIDTH = 980
 
     val source: String = """
@@ -1731,14 +1773,17 @@ internal object DesktopViewportScript {
           } catch (e) {
             return;
           }
-          var wanted = 'width=$WIDTH';
           function fix() {
+            // The window, not the screen: in split screen it is the narrower one.
+            var wanted = 'width=' + Math.max($WIDTH, Math.round(window.outerWidth));
             var tags = document.querySelectorAll('meta[name="viewport" i]');
             for (var i = 0; i < tags.length; i++) {
               if (tags[i].getAttribute('content') !== wanted) tags[i].setAttribute('content', wanted);
             }
           }
           fix();
+          // Turned, or split screen resized.
+          window.addEventListener('resize', fix);
           new MutationObserver(function (records) {
             for (var i = 0; i < records.length; i++) {
               var record = records[i];
