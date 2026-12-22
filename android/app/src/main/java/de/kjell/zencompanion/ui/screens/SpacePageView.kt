@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -111,12 +113,13 @@ internal fun SpacePageView(
                 when (item) {
                     is ZenSpaces.ZenItem.Tab -> {
                         item(key = item.id) {
-                            // SuperPins: a pinned tab sits on a background of its own.
+                            // SuperPins: a pinned tab sits on a background of its own,
+                            // white at 40% on light spaces and 7% on dark ones.
                             Box(
                                 Modifier
                                     .padding(horizontal = 12.dp, vertical = 2.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(LocalZenColors.current.ink.copy(alpha = 0.08f)),
+                                    .background(Color.White.copy(alpha = if (space.theme?.isDarkTheme ?: isSystemInDarkTheme()) 0.07f else 0.4f)),
                             ) {
                                 TabRow(
                                     tab = item.tab,

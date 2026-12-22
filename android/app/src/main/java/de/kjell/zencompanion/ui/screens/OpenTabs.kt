@@ -41,6 +41,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -296,7 +303,7 @@ internal fun OpenTabRow(tabs: OpenTabs, page: OpenPage, modifier: Modifier = Mod
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .weight(1f)
-                    .alpha(if (unloaded) UnloadedAlpha else 1f),
+                    .then(if (unloaded) Modifier.alpha(UnloadedAlpha).grayscale() else Modifier),
             ) {
                 Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
                     if (page.isPrivate) {
@@ -363,5 +370,17 @@ internal fun OpenTabRow(tabs: OpenTabs, page: OpenPage, modifier: Modifier = Mod
     }
 }
 
+/** The mod greys an unloaded tab out as well as fading it. */
+private fun Modifier.grayscale(): Modifier = drawWithContent {
+    val paint = Paint().apply {
+        colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+    }
+    drawIntoCanvas { canvas ->
+        canvas.saveLayer(Rect(0f, 0f, size.width, size.height), paint)
+        drawContent()
+        canvas.restore()
+    }
+}
+
 /** How faint an unloaded tab is drawn. */
-private const val UnloadedAlpha = 0.55f
+private const val UnloadedAlpha = 0.5f

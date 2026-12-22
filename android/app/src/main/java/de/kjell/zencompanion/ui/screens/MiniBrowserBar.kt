@@ -1570,7 +1570,7 @@ private fun NavControls(
     Box(modifier = modifier.fillMaxWidth().heightIn(min = BarHeight)) {
         // The address target takes the room, and back, forward and reload sit
         // together at the bar's end, as Zen's Back Forward mod places them.
-        // Back and forward stay in place while they lead nowhere, dimmed.
+        // Back and forward are hidden while they lead nowhere, as the mod does.
         Row(
             modifier = Modifier
                 .matchParentSize()
@@ -1600,18 +1600,22 @@ private fun NavControls(
                     .semantics { contentDescription = listOfNotNull(name, connection).joinToString(", ") },
             )
 
-            NavGlyph(
-                icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                description = stringResource(R.string.browser_back),
-                enabled = canGoBack,
-                onClick = onBack,
-            )
-            NavGlyph(
-                icon = Icons.AutoMirrored.Outlined.ArrowForward,
-                description = stringResource(R.string.browser_forward),
-                enabled = canGoForward,
-                onClick = onForward,
-            )
+            if (canGoBack) {
+                NavGlyph(
+                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    description = stringResource(R.string.browser_back),
+                    enabled = true,
+                    onClick = onBack,
+                )
+            }
+            if (canGoForward) {
+                NavGlyph(
+                    icon = Icons.AutoMirrored.Outlined.ArrowForward,
+                    description = stringResource(R.string.browser_forward),
+                    enabled = true,
+                    onClick = onForward,
+                )
+            }
             NavGlyph(
                 icon = if (isLoading) Icons.Outlined.Close else Icons.Outlined.Refresh,
                 description = stringResource(
@@ -1633,7 +1637,7 @@ private fun NavControls(
             dimmed = effectiveUrl.isEmpty(),
             leadingInset = BarPadding,
             // Back, forward and reload: the address gets the rest.
-            trailingInset = BarPadding + GlyphWidth * 3,
+            trailingInset = BarPadding + GlyphWidth * (1 + (if (canGoBack) 1 else 0) + (if (canGoForward) 1 else 0)),
             // Not matchParentSize: the label decides the row's height, so a
             // large text size grows the bar instead of drawing the domain out
             // of its top and bottom.
