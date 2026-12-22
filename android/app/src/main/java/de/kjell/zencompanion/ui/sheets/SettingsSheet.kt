@@ -802,13 +802,9 @@ private fun SettingsLaunchDestinationRow(
     onSetLaunchDestination: (LaunchDestination) -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    // Spaces need an account: signed out the choice is the last tab.
-    val displayed = if (!signedIn && launchDestination == LaunchDestination.SPACES) {
-        LaunchDestination.LAST_TAB
-    } else {
-        launchDestination
-    }
-    val options = LaunchDestination.entries.filter { signedIn || it != LaunchDestination.SPACES }
+    val displayed = launchDestination
+    // The last tab is only listed on a phone that still has it chosen.
+    val options = LaunchDestination.entries.filter { it != LaunchDestination.LAST_TAB || launchDestination == it }
 
     Box(modifier = Modifier.fillMaxWidth()) {
         ZenListItem(

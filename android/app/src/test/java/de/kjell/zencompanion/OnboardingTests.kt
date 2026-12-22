@@ -98,9 +98,9 @@ class OnboardingTests {
     }
 
     @Test
-    fun savedSpacesStartStaysWhileSignedOut() {
+    fun spacesStartIsReachableSignedOut() {
         val choices = OnboardingChoices(launchDestination = LaunchDestination.SPACES)
-        assertEquals(LaunchDestination.LAST_TAB, choices.shownLaunchDestination(signedIn = false))
+        assertEquals(LaunchDestination.SPACES, choices.shownLaunchDestination(signedIn = false))
         assertEquals(LaunchDestination.SPACES, choices.shownLaunchDestination(signedIn = true))
         assertEquals(LaunchDestination.SPACES, choices.launchDestination)
     }

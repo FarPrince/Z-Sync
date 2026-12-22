@@ -212,7 +212,7 @@ data class PreferencesState(
     /** The app's own bookmarks are on: their page sits before the first space. */
     val bookmarksCustomEnabled: Boolean = true,
     /** What a cold start opens: the last tab (default), search or the sidebar. */
-    val launchDestination: LaunchDestination = LaunchDestination.LAST_TAB,
+    val launchDestination: LaunchDestination = LaunchDestination.SPACES,
     /** The spaces open over the whole width, with a handle at the start edge to go back. */
     val spacesFullScreen: Boolean = false,
     /** A tab tapped in a space floats over the spaces as a preview card. */

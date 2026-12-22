@@ -726,7 +726,7 @@ internal fun PrivacyControls(
 
 @Composable
 internal fun StartChoices(selection: LaunchDestination, showsSpaces: Boolean, onSelect: (LaunchDestination) -> Unit) {
-    val options = LaunchDestination.entries.filter { showsSpaces || it != LaunchDestination.SPACES }
+    val options = LaunchDestination.entries.filter { it != LaunchDestination.LAST_TAB }
     SegmentedColumn {
         options.forEachIndexed { index, destination ->
             SegmentedChoice(

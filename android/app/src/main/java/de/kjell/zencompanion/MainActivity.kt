@@ -56,6 +56,7 @@ import de.kjell.zencompanion.ui.browser.AppOffer
 import de.kjell.zencompanion.ui.browser.BrowserDefaults
 import de.kjell.zencompanion.data.BrowserSettings
 import de.kjell.zencompanion.ui.browser.BrowserPages
+import de.kjell.zencompanion.util.PageTitle
 import de.kjell.zencompanion.ui.browser.BackgroundPlayback
 import de.kjell.zencompanion.ui.browser.PeekOrigin
 import de.kjell.zencompanion.ui.browser.PictureInPicture
@@ -380,7 +381,7 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
     val launchIntoLastPage = !launchDeferred &&
         launchDestination == LaunchDestination.LAST_TAB &&
         pages.store.lastUsedPage() != null
-    val launchIntoSpaces = signedIn && launchDestination == LaunchDestination.SPACES
+    val launchIntoSpaces = launchDestination == LaunchDestination.SPACES
     // The browser is the app's screen; the sidebar (the spaces and the open
     // tabs) lies behind it on the right. With no page open the app starts on
     // the sidebar, otherwise on the page.
@@ -438,7 +439,17 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
     /** Opens a page in the one browser and closes the drawer over it. */
     fun openPage(url: String?, title: String?, openedFromSpace: Boolean, appOffer: AppOffer? = null) {
         pages.updateSpaces(spaces, currentSpace.id)
-        pages.open(url, title, openedFromSpace, appOffer = appOffer)
+        // A space's pin that is still open as a page comes back as that page.
+        val pinnedPage = url?.let { link ->
+            pages.store.pages.value.firstOrNull {
+                it.pinnedUrl != null && PageTitle.sameDocument(it.pinnedUrl, link)
+            }
+        }
+        if (pinnedPage != null) {
+            pages.activate(pinnedPage.id)
+        } else {
+            pages.open(url, title, openedFromSpace, appOffer = appOffer)
+        }
         // A sheet would cover the page; close it like tapping a link does.
         showSettings = false
         drawer.showRequestedPage()

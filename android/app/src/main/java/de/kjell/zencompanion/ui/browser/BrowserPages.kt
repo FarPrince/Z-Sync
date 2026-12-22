@@ -502,11 +502,10 @@ class BrowserPages(
         // The desktop choice stays with the page the same way.
         viewModel.onPageDesktopChange = { next -> store.updateDesktop(id, next) }
         if (page.desktop == null) store.updateDesktop(id, desktop)
-        // A pinned page belongs to its space: it leaves the open tabs.
+        // A pinned page belongs to its space: the sidebar lists it there, still open.
         viewModel.onPinStarted = { url -> store.markPinned(id, url) }
         viewModel.onPinFailed = { store.unmarkPinned(id) }
-        viewModel.onPinned = { url ->
-            store.pinned(id, url, PageTitle::sameDocument)
+        viewModel.onPinned = { _ ->
             sessions[id]?.let(::holdReleasedShot)
         }
         val session = PageSession(
@@ -990,7 +989,7 @@ class BrowserPages(
         val state = session?.viewModel?.state?.value
         return OpenPagesStore.PageExit(
             failed = state?.pageError != null,
-            pinnedHere = PageTitle.sameDocument(page.pinnedUrl.orEmpty(), page.url),
+            pinnedHere = false,
             browsedAway = session?.webView?.canGoBack() ?: (state?.canGoBack == true),
         )
     }

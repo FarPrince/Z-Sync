@@ -273,30 +273,6 @@ class OpenPagesTests {
     }
 
     @Test
-    fun pinningAPageTakesItOutOfTheList() {
-        val pages = store()
-        val page = pages.open(a)
-        pages.promote(page.id) { exit }
-
-        pages.pinned(page.id, a, ::sameDocument)
-
-        assertFalse(pages.page(page.id)!!.isKept)
-        assertTrue(store().pages.value.isEmpty())
-    }
-
-    @Test
-    fun aPinOfAnEarlierAddressLeavesAMovedPageKept() {
-        val pages = store()
-        val page = pages.open(a)
-        pages.promote(page.id) { exit }
-        pages.update(page.id, b, "")
-
-        pages.pinned(page.id, a, ::sameDocument)
-
-        assertTrue(pages.page(page.id)!!.isKept)
-    }
-
-    @Test
     fun aPagesWayBackEndsWhenItsOpenerGoesWithTheBrowser() {
         val pages = store()
         // A space's untouched tab: it is the one that does not stay.
@@ -367,20 +343,6 @@ class OpenPagesTests {
 
         assertEquals(listOf(page.id), pages.pages.value.map { it.id })
         assertEquals(listOf(a), store().pages.value.map { it.url })
-    }
-
-    @Test
-    fun aPageThatWasPinnedStaysOnceTheUserBrowsesOn() {
-        val pages = store()
-        val page = pages.open(a)
-        pages.promote(page.id) { exit }
-
-        pages.pinned(page.id, a, ::sameDocument)
-        assertFalse(pages.page(page.id)!!.isKept)
-
-        pages.update(page.id, b, "")
-        pages.endSession { exit }
-        assertEquals(listOf(page.id), pages.pages.value.map { it.id })
     }
 
     @Test

@@ -407,14 +407,6 @@ class OpenPagesStore(
         _pages.value = _pages.value.map { if (it.id == id) it.copy(pinnedUrl = url) else it }
     }
 
-    /** Pinned, the page belongs to the space. A page that moved on stays what it was. */
-    fun pinned(id: String, url: String, sameDocument: (String, String) -> Boolean) {
-        val page = page(id) ?: return
-        if (!page.isKept || !sameDocument(url, page.url)) return
-        // Still on screen, it stays if the user browses on from here.
-        if (id == _activeId.value) release(id) else discard(id)
-    }
-
     /**
      * Ends a page the reader closed: the menu, the card thrown away, the last
      * one of a close-all, `window.close()`. Back on screen comes the page that

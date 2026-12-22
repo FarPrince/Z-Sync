@@ -97,6 +97,11 @@ internal class OpenTabs(
     val onSaveGroup: (PageGroup, ZenSpaces.ZenSpace) -> Unit,
     val onBookmark: (OpenPage) -> Unit,
 ) {
+    /** The open pages the list shows: one pinned into a space is that space's row now. */
+    val listed: List<OpenPage> = openPages.filterNot { page ->
+        page.pinnedUrl != null && PageTitle.sameDocument(page.pinnedUrl, page.url)
+    }
+
     /** Whether a synced tab is one of the open pages already: the sidebar lists it once. */
     fun isOpen(url: String): Boolean = openPages.any { it.url == url }
 }
@@ -169,8 +174,9 @@ internal fun OpenTabsHost(
                             kind = saveKind,
                         )
                     }
-                    // Saved into the space, the page is its tab now.
-                    pages.close(page.id)
+                    // Saved into the space, the page stays open: the sidebar
+                    // moves its row from the open pages to the space's pins.
+                    pages.store.markPinned(page.id, page.url)
                     Haptics.perform(context, Haptics.Kind.CONFIRM)
                 } catch (e: CancellationException) {
                     throw e
@@ -197,7 +203,7 @@ internal fun OpenTabsHost(
                         )
                     }
                     Haptics.perform(context, Haptics.Kind.CONFIRM)
-                    saved.forEach { pages.close(it.id) }
+                    saved.forEach { pages.store.markPinned(it.id, it.url) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -265,9 +271,10 @@ internal fun SidebarToolbar(modifier: Modifier = Modifier) {
 @Composable
 internal fun OpenTabsColumn(modifier: Modifier = Modifier) {
     val tabs = LocalOpenTabs.current ?: return
-    if (tabs.openPages.isEmpty()) return
+    val listed = tabs.listed
+    if (listed.isEmpty()) return
     Column(modifier) {
-        for (page in tabs.openPages) OpenTabRow(tabs, page)
+        for (page in listed) OpenTabRow(tabs, page)
     }
 }
 

@@ -18,9 +18,10 @@ enum class SaveKind(val storageValue: String) {
 }
 
 /**
- * What a cold start of the app opens: a new search tab, the page that was on
- * screen last (default), or the sidebar. The tab switcher an earlier version
- * offered is gone: its stored choice reads as the last tab.
+ * What a cold start of the app opens: the sidebar (default) or a new search
+ * tab. The last tab is no longer offered, but a phone that chose it keeps it.
+ * The tab switcher an earlier version offered is gone: its stored choice
+ * reads as the sidebar.
  */
 enum class LaunchDestination(val key: String) {
     SEARCH("search"),
@@ -30,7 +31,7 @@ enum class LaunchDestination(val key: String) {
 
     companion object {
         fun fromStorage(value: String?): LaunchDestination =
-            entries.firstOrNull { it.key == value } ?: LAST_TAB
+            entries.firstOrNull { it.key == value } ?: SPACES
     }
 }
 
@@ -371,7 +372,7 @@ object BrowserSettings {
         return if (prefs.getBoolean(KEY_LEGACY_OPEN_INTO_SEARCH, false)) {
             LaunchDestination.SEARCH
         } else {
-            LaunchDestination.LAST_TAB
+            LaunchDestination.SPACES
         }
     }
 
