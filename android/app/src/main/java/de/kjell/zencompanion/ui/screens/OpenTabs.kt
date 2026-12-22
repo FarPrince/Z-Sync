@@ -111,6 +111,11 @@ internal class OpenTabs(
         home?.id == space.id
     }
 
+    /** The open page a space's pin stands in for, if one is open. */
+    fun pageForPin(url: String): OpenPage? = openPages.firstOrNull {
+        it.pinnedUrl != null && PageTitle.sameDocument(it.pinnedUrl, url)
+    }
+
     /** Whether a synced tab is one of the open pages already: the sidebar lists it once. */
     fun isOpen(url: String): Boolean = openPages.any { it.url == url }
 }

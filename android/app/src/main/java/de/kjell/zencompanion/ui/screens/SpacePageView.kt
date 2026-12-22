@@ -128,7 +128,12 @@ internal fun SpacePageView(
                                     currentFolderId = null,
                                     spaceName = moveSpaceName,
                                     moveFolders = moveFolders,
-                                    onDelete = { onDeleteTab(item.id) },
+                                    // As in Zen, closing a pin that is open closes the
+                                    // page and keeps the pin; only a pin at rest is deleted.
+                                    onDelete = {
+                                        val open = openTabs?.pageForPin(item.tab.url)
+                                        if (open != null) openTabs.onClose(open.id) else onDeleteTab(item.id)
+                                    },
                                     onRename = { label -> onRenameTab(item.tab.id, label) },
                                     onMove = { folderId -> onMoveTab(item.tab.id, folderId) },
                                     onOpenUrl = onOpenUrl,
