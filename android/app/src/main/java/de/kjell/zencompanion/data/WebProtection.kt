@@ -11,12 +11,6 @@ import java.net.URLDecoder
  * iOS port: `WebProtection` in `Browser/ContentBlocking/WebProtection.swift`.
  */
 enum class WebProtection(internal val storageKey: String) {
-    /** Tracking parameters and redirect wrappers are taken off a link before it loads. */
-    LINK_TRACKING("link_tracking"),
-
-    /** An AMP page is swapped for the page it stands for. */
-    AMP("amp"),
-
     /** Values that tell one phone from another are held at common ones. */
     FINGERPRINTING("fingerprinting"),
 
@@ -45,154 +39,6 @@ enum class WebProtection(internal val storageKey: String) {
 }
 
 /**
- * Changes to an address before the WebView loads it: tracking parameters off,
- * redirect wrappers and AMP viewers replaced by the page they point to.
- * Returns null when the address stays as it is. Pure text, so it runs the same
- * in unit tests; the cases are `shared/contract/protection/link-protection.json`.
- *
- * iOS port: `LinkProtection` in `Browser/ContentBlocking/WebProtection.swift`.
- */
-internal object LinkProtection {
-    /** Parameters that only say where a click came from. Names compare in lower case. */
-    private val trackingParameters = setOf(
-        "fbclid", "gclid", "gclsrc", "dclid", "gbraid", "wbraid", "msclkid", "twclid", "ttclid",
-        "yclid", "ysclid", "li_fat_id", "igshid", "mc_eid", "mc_cid", "_hsenc", "_hsmi", "mkt_tok",
-        "vero_id", "vero_conv", "oly_enc_id", "oly_anon_id", "_openstat", "wickedid",
-    )
-    private const val TRACKING_PREFIX = "utm_"
-
-    /** Parameters the AMP viewers add to the page's own address. */
-    private val ampParameters = setOf("amp_js_v", "amp_gsa", "usqp", "amp_lite")
-
-    fun clean(url: String, linkTracking: Boolean, amp: Boolean): String? {
-        if (!linkTracking && !amp) return null
-        var current = url
-        // An unwrapped address can itself be a wrapper (a redirect to an AMP viewer).
-        repeat(2) {
-            val next = step(current, linkTracking, amp) ?: return current.takeIf { it != url }
-            current = next
-        }
-        return current.takeIf { it != url }
-    }
-
-    private fun step(url: String, linkTracking: Boolean, amp: Boolean): String? {
-        val parts = split(url) ?: return null
-        if (amp) ampTarget(parts)?.let { return strippedUrl(it, linkTracking, ampParameters) ?: it }
-        if (!linkTracking) return null
-        redirectTarget(parts)?.let { return strippedUrl(it, linkTracking = true) ?: it }
-        return stripped(parts, linkTracking = true)
-    }
-
-    /** An address cut into the pieces the rules read; the query stays as written. */
-    private class Parts(
-        val scheme: String,
-        val host: String,
-        val path: String,
-        val query: String?,
-        val fragment: String?,
-        /** Everything before the path: scheme, user, host and port as written. */
-        val origin: String,
-    )
-
-    private fun split(url: String): Parts? {
-        val schemeEnd = url.indexOf("://")
-        if (schemeEnd < 0) return null
-        val scheme = url.substring(0, schemeEnd).lowercase()
-        if (scheme != "http" && scheme != "https") return null
-        var rest = url.substring(schemeEnd + 3)
-        var fragment: String? = null
-        rest.indexOf('#').takeIf { it >= 0 }?.let {
-            fragment = rest.substring(it + 1)
-            rest = rest.substring(0, it)
-        }
-        var query: String? = null
-        rest.indexOf('?').takeIf { it >= 0 }?.let {
-            query = rest.substring(it + 1)
-            rest = rest.substring(0, it)
-        }
-        val slash = rest.indexOf('/')
-        val authority = if (slash >= 0) rest.substring(0, slash) else rest
-        val path = if (slash >= 0) rest.substring(slash) else ""
-        val host = authority.substringAfterLast('@').substringBefore(':').lowercase()
-        if (host.isEmpty()) return null
-        return Parts(scheme, host, path, query, fragment, url.substring(0, schemeEnd + 3) + authority)
-    }
-
-    private fun rebuild(parts: Parts, query: String?): String = buildString {
-        append(parts.origin)
-        append(parts.path)
-        if (!query.isNullOrEmpty()) append('?').append(query)
-        parts.fragment?.let { append('#').append(it) }
-    }
-
-    private fun isTracking(name: String): Boolean {
-        val key = name.lowercase()
-        return key in trackingParameters || key.startsWith(TRACKING_PREFIX)
-    }
-
-    /** [url] without its tracking parameters, or null when it had none. */
-    private fun strippedUrl(url: String, linkTracking: Boolean, extra: Set<String> = emptySet()): String? =
-        split(url)?.let { stripped(it, linkTracking, extra) }
-
-    private fun stripped(parts: Parts, linkTracking: Boolean, extra: Set<String> = emptySet()): String? {
-        val query = parts.query ?: return null
-        val pieces = query.split('&')
-        val kept = pieces.filterNot { piece ->
-            val name = decode(piece.substringBefore('=')).lowercase()
-            (linkTracking && isTracking(name)) || name in extra
-        }
-        if (kept.size == pieces.size) return null
-        return rebuild(parts, kept.joinToString("&"))
-    }
-
-    /** The page behind a social or search redirect, when the address names one. */
-    private fun redirectTarget(parts: Parts): String? {
-        val parameter = when {
-            parts.host in FACEBOOK_REDIRECT_HOSTS && parts.path == "/l.php" -> "u"
-            parts.host == "l.instagram.com" && parts.path == "/" -> "u"
-            isGoogleHost(parts.host) && parts.path == "/url" -> return queryValue(parts, "url") ?: queryValue(parts, "q")
-            else -> return null
-        }
-        return queryValue(parts, parameter)
-    }
-
-    private val FACEBOOK_REDIRECT_HOSTS = setOf(
-        "l.facebook.com", "lm.facebook.com", "l.messenger.com", "www.facebook.com", "facebook.com",
-    )
-
-    private fun isGoogleHost(host: String): Boolean {
-        val name = host.removePrefix("www.")
-        return name == "google.com" || (name.startsWith("google.") && name.length in 8..12)
-    }
-
-    /** The decoded value of one parameter when it is an http(s) address with a host. */
-    private fun queryValue(parts: Parts, name: String): String? {
-        val piece = parts.query?.split('&')?.firstOrNull { it.substringBefore('=') == name } ?: return null
-        val value = decode(piece.substringAfter('=', ""))
-        return value.takeIf { split(it) != null }
-    }
-
-    private fun decode(text: String): String =
-        runCatching { URLDecoder.decode(text.replace("+", "%2B"), "UTF-8") }.getOrDefault(text)
-
-    /** The address an AMP viewer or cache wraps, as an https address. */
-    private fun ampTarget(parts: Parts): String? {
-        val inner = when {
-            (parts.host == "www.google.com" || parts.host == "google.com") && parts.path.startsWith("/amp/s/") ->
-                parts.path.removePrefix("/amp/s/")
-            (parts.host == "cdn.ampproject.org" || parts.host.endsWith(".cdn.ampproject.org")) &&
-                Regex("^/[cvi]/s/").containsMatchIn(parts.path) ->
-                parts.path.substring(5)
-            else -> return null
-        }
-        // The first piece must look like a host: "localhost-only" is not one.
-        val host = inner.substringBefore('/')
-        if (!host.contains('.') || host.startsWith('.') || host.endsWith('.')) return null
-        return "https://" + inner + (parts.query?.let { "?$it" } ?: "")
-    }
-}
-
-/**
  * The paths a request filter can't express. Google's sign-in prompt is a
  * frame from `accounts.google.com/gsi/iframe/select`; the "Sign in with
  * Google" button is another path, so a page that offers the button works.
@@ -208,9 +54,8 @@ internal object ProtectionRules {
 
 /**
  * The page script behind the protections that run in the page: Global Privacy
- * Control, fingerprint values, cookie lifetime, referrer policy, `ping`
- * links and AMP pages. One script for every site; the sites turned off are
- * checked at its top, the same way the cookie banner script does it.
+ * Control, fingerprint values, cookie lifetime and referrer policy. One
+ * script for every site; the sites turned off are checked at its top, the same way the cookie banner script does it.
  *
  * iOS port: `ProtectionScript` in `Browser/ContentBlocking/WebProtection.swift`
  * holds the same script.
@@ -220,14 +65,12 @@ internal object ProtectionScript {
     fun source(settings: ContentBlockingSettings, skip: Set<String>): String? {
         fun on(protection: WebProtection) = settings.protects(protection)
         val any = on(WebProtection.GLOBAL_PRIVACY_CONTROL) || on(WebProtection.FINGERPRINTING) ||
-            on(WebProtection.COOKIE_EXPIRY) || on(WebProtection.REFERRER) ||
-            on(WebProtection.LINK_TRACKING) || on(WebProtection.AMP)
+            on(WebProtection.COOKIE_EXPIRY) || on(WebProtection.REFERRER)
         if (!any) return null
         val sites = skip.sorted().joinToString(",") { "\"" + it.replace("\\", "").replace("\"", "") + "\"" }
         val flags = """{"skip":[$sites],"gpc":${on(WebProtection.GLOBAL_PRIVACY_CONTROL)},""" +
             """"fingerprint":${on(WebProtection.FINGERPRINTING)},"cookies":${on(WebProtection.COOKIE_EXPIRY)},""" +
-            """"referrer":${on(WebProtection.REFERRER)},"link":${on(WebProtection.LINK_TRACKING)},""" +
-            """"amp":${on(WebProtection.AMP)}}"""
+            """"referrer":${on(WebProtection.REFERRER)}}"""
         return "$BODY($flags);"
     }
 
@@ -245,8 +88,6 @@ internal object ProtectionScript {
   function define(target, name, getter) {
     try { Object.defineProperty(target, name, { get: getter, configurable: true }); } catch (e) {}
   }
-  var isTop = false;
-  try { isTop = window.self === window.top; } catch (e) {}
 
   // Global Privacy Control: the page's own way to read the request not to sell or share.
   if (flags.gpc) define(Navigator.prototype, 'globalPrivacyControl', function () { return true; });
@@ -295,6 +136,8 @@ internal object ProtectionScript {
         return toBlob.apply(copy || this, arguments);
       };
       CanvasRenderingContext2D.prototype.getImageData = function () {
+        // A colour picker reads a pixel or two; only a read of a whole drawing is a fingerprint.
+        if (arguments[2] * arguments[3] < 64) return readPixels.apply(this, arguments);
         var copy = noisy(this.canvas);
         return copy ? readPixels.apply(copy.getContext('2d'), arguments) : readPixels.apply(this, arguments);
       };
@@ -344,33 +187,6 @@ internal object ProtectionScript {
         childList: true, subtree: true, attributes: true, attributeFilter: ['content', 'name']
       });
     } catch (e) {}
-  }
-
-  // A link's `ping` tells another site about the click.
-  if (flags.link) {
-    document.addEventListener('click', function (event) {
-      var node = event.target;
-      var link = node && node.closest ? node.closest('a[ping],area[ping]') : null;
-      if (link) link.removeAttribute('ping');
-    }, true);
-  }
-
-  // An AMP page names the real one; go there once.
-  if (flags.amp && isTop) {
-    document.addEventListener('DOMContentLoaded', function () {
-      try {
-        var root = document.documentElement;
-        if (!root.hasAttribute('amp') && !root.hasAttribute(String.fromCharCode(9889))) return;
-        var tag = document.querySelector('link[rel~="canonical"]');
-        var target = tag && tag.href;
-        if (!target || (target.indexOf('https://') !== 0 && target.indexOf('http://') !== 0)) return;
-        if (target.split('#')[0] === location.href.split('#')[0]) return;
-        var mark = 'zsync-amp:' + target;
-        if (sessionStorage.getItem(mark)) return;
-        sessionStorage.setItem(mark, '1');
-        location.replace(target);
-      } catch (e) {}
-    });
   }
 })"""
 }

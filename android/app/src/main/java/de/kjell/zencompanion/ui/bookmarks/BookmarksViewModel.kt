@@ -7,7 +7,6 @@ import de.kjell.zencompanion.R
 import de.kjell.zencompanion.data.AppEvents
 import de.kjell.zencompanion.data.BookmarksSaving
 import de.kjell.zencompanion.data.BookmarksSource
-import de.kjell.zencompanion.data.BrowserSettings
 import de.kjell.zencompanion.data.LocalBookmarks
 import de.kjell.zencompanion.data.localBookmarkTree
 import de.kjell.zencompanion.sync.BookmarkMovePlacement
@@ -80,11 +79,8 @@ internal class BookmarksState(
     /** Where the file work of the app's own list runs; IO unless a test says otherwise. */
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    /**
-     * Zen only: the page shows just the Bookmarks Toolbar's contents. Read
-     * again on every [BookmarksSaving.changes], which the setting emits.
-     */
-    private var toolbarOnly = source == BookmarksSource.ZEN && BrowserSettings.getBookmarksZenToolbarOnly(context)
+    /** Zen only: the page shows just the Bookmarks Toolbar's contents. */
+    private val toolbarOnly = source == BookmarksSource.ZEN
 
     private val _state = MutableStateFlow(
         BookmarksUiState(source = source, expanded = BookmarksExpansion.get(source)),
@@ -155,7 +151,6 @@ internal class BookmarksState(
         started = true
         scope.launch {
             BookmarksSaving.changes.collect {
-                refreshToolbarOnly()
                 load(fetchNetwork = active)
             }
         }
@@ -185,14 +180,6 @@ internal class BookmarksState(
             }
         }
         scope.launch { load(fetchNetwork = false) }
-    }
-
-    /** Re-reads the setting; the rows follow it at once, without waiting for a load. */
-    private fun refreshToolbarOnly() {
-        val next = source == BookmarksSource.ZEN && BrowserSettings.getBookmarksZenToolbarOnly(context)
-        if (next == toolbarOnly) return
-        toolbarOnly = next
-        publish(_state.value.tree)
     }
 
     /** The page came into view (true) or went one page away (false). */
@@ -311,7 +298,7 @@ internal class BookmarksState(
 
     /** Move destinations for [row] from its menu. */
     fun moveDestinations(row: BookmarkRow, topLevelName: String, folderFallback: String): List<BookmarkFolderEntry> =
-        BookmarksModel.moveDestinations(_state.value.tree, source, row.id, topLevelName, folderFallback)
+        BookmarksModel.moveDestinations(_state.value.tree, source, row.id, topLevelName, folderFallback, toolbarOnly)
 
     /**
      * The sibling relation [index] means among [parentId]'s displayed children,

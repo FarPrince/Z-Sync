@@ -3,10 +3,8 @@ package de.kjell.zencompanion
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
-import de.kjell.zencompanion.data.BookmarksSource
 import de.kjell.zencompanion.data.BrowserControlsMode
 import de.kjell.zencompanion.data.BrowserSettings
-import de.kjell.zencompanion.data.TabLayout
 import de.kjell.zencompanion.ui.AndroidPreferencesRepository
 import de.kjell.zencompanion.ui.PreferencesState
 import org.junit.Assert.assertEquals
@@ -27,87 +25,69 @@ class SettingsStorageTests {
         val state = repository().load()
 
         assertEquals(BrowserControlsMode.STANDARD, state.controlsMode)
-        assertEquals(TabLayout.APP_SWITCHER, state.tabLayout)
         assertEquals(100, state.pageZoom)
         assertFalse(state.requestDesktopSite)
         assertTrue(state.linkPreviews)
-        assertFalse(state.dockOpensHistory)
-        assertTrue(state.saveClosedTabs)
-        assertFalse(state.keepPinnedTabs)
         assertFalse(state.openSpaceLinksExternally)
+    }
+
+    @Test
+    fun onlyALargeTabletStartsWithTheDesktopSite() {
+        assertFalse(BrowserSettings.desktopSiteByDefault(411))
+        assertFalse(BrowserSettings.desktopSiteByDefault(673))
+        assertTrue(BrowserSettings.desktopSiteByDefault(800))
     }
 
     @Test
     fun newPreferencesPersist() {
         val repository = repository()
-        repository.setTabLayout(TabLayout.GRID)
         repository.setPageZoom(150)
         repository.setRequestDesktopSite(true)
         repository.setLinkPreviews(false)
-        repository.setDockOpensHistory(true)
-        repository.setSaveClosedTabs(false)
-        repository.setKeepPinnedTabs(true)
         repository.setOpenSpaceLinksExternally(true)
 
         val state = repository().load()
-        assertEquals(TabLayout.GRID, state.tabLayout)
         assertEquals(150, state.pageZoom)
         assertTrue(state.requestDesktopSite)
         assertFalse(state.linkPreviews)
-        assertTrue(state.dockOpensHistory)
-        assertFalse(state.saveClosedTabs)
-        assertTrue(state.keepPinnedTabs)
         assertTrue(state.openSpaceLinksExternally)
     }
 
     @Test
-    fun bookmarkSwitchesDefaultToCustomOnZenOffAndPersist() {
-        val fresh = repository().load()
-        assertTrue(fresh.bookmarksCustomEnabled)
-        assertFalse(fresh.bookmarksZenEnabled)
-
-        repository().setBookmarkSourceEnabled(BookmarksSource.ZEN, true)
-        repository().setBookmarkSourceEnabled(BookmarksSource.LOCAL, false)
-        val both = repository().load()
-        assertFalse(both.bookmarksCustomEnabled)
-        assertTrue(both.bookmarksZenEnabled)
-
-        repository().setBookmarkSourceEnabled(BookmarksSource.LOCAL, true)
+    fun theCustomBookmarksSwitchDefaultsOnAndPersists() {
         assertTrue(repository().load().bookmarksCustomEnabled)
-        assertTrue(repository().load().bookmarksZenEnabled)
+
+        repository().setCustomBookmarksEnabled(false)
+        assertFalse(repository().load().bookmarksCustomEnabled)
+
+        repository().setCustomBookmarksEnabled(true)
+        assertTrue(repository().load().bookmarksCustomEnabled)
     }
 
     @Test
-    fun aLegacyZenSourceMigratesToZenOnCustomOff() {
+    fun aLegacyZenSourceMigratesToCustomOff() {
         context.prefs.edit().putString("bookmarks_source", "zen").apply()
 
-        val state = repository().load()
-        assertFalse(state.bookmarksCustomEnabled)
-        assertTrue(state.bookmarksZenEnabled)
+        assertFalse(repository().load().bookmarksCustomEnabled)
     }
 
     @Test
     fun aLegacyLocalOrUnknownSourceMigratesToCustomOn() {
         context.prefs.edit().putString("bookmarks_source", "local").apply()
         assertTrue(repository().load().bookmarksCustomEnabled)
-        assertFalse(repository().load().bookmarksZenEnabled)
 
         context.prefs.edit().putString("bookmarks_source", "elsewhere").apply()
         assertTrue(repository().load().bookmarksCustomEnabled)
-        assertFalse(repository().load().bookmarksZenEnabled)
     }
 
     @Test
-    fun storedSwitchesWinOverTheLegacySource() {
+    fun aStoredSwitchWinsOverTheLegacySource() {
         context.prefs.edit()
             .putString("bookmarks_source", "zen")
             .putBoolean("bookmarksCustomEnabled", true)
-            .putBoolean("bookmarksZenEnabled", false)
             .apply()
 
-        val state = repository().load()
-        assertTrue(state.bookmarksCustomEnabled)
-        assertFalse(state.bookmarksZenEnabled)
+        assertTrue(repository().load().bookmarksCustomEnabled)
     }
 
     @Test
@@ -139,17 +119,6 @@ class SettingsStorageTests {
             .apply()
 
         assertFalse(repository().load().openSpaceLinksExternally)
-    }
-
-    @Test
-    fun browserPasskeysAreOffUntilTurnedOn() {
-        assertFalse(BrowserSettings.getBrowserPasskeys(context))
-
-        BrowserSettings.setBrowserPasskeys(context, true)
-        assertTrue(BrowserSettings.getBrowserPasskeys(context))
-
-        BrowserSettings.setBrowserPasskeys(context, false)
-        assertFalse(BrowserSettings.getBrowserPasskeys(context))
     }
 
     private fun repository() = AndroidPreferencesRepository(context)

@@ -271,11 +271,12 @@ object BrowserHistory {
 
     /** The desktop's history, read by a sync, folded into the list. */
     fun mergeSynced(entries: List<ZenHistory.Entry>, deleted: Set<String>) {
-        synchronized(loadLock) {
+        val changed = synchronized(loadLock) {
             if (cleared) return
-            _visits.update { withSyncedHistory(it, entries, deleted) }
+            val merged = withSyncedHistory(_visits.value, entries, deleted)
+            (merged != _visits.value).also { if (it) _visits.value = merged }
         }
-        scheduleSave()
+        if (changed) scheduleSave()
     }
 
     /** The record ids a sync wrote pages under, by address, so the next sync names the same records. */
@@ -328,9 +329,6 @@ object BrowserHistory {
         pendingSave?.cancel()
         pendingSave = scope.launch { write() }
     }
-
-    fun suggestions(text: String, current: String?, limit: Int = 2): List<BrowserVisit> =
-        visitSuggestions(_visits.value, text, current, limit)
 
     private fun scheduleSave() {
         pendingSave?.cancel()

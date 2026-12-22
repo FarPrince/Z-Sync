@@ -62,7 +62,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.kjell.zencompanion.R
-import de.kjell.zencompanion.data.KeptPageLifetime
 import de.kjell.zencompanion.ui.theme.LocalZenColors
 import kotlinx.coroutines.delay
 
@@ -253,91 +252,6 @@ private fun CookieBanner(modifier: Modifier) {
             Box(Modifier.weight(1f).height(26.dp).background(Color(0xFF2966D9), CircleShape), contentAlignment = Alignment.Center) {
                 Text("Accept all", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
             }
-        }
-    }
-}
-
-// endregion
-
-// region Archive
-
-private class DemoTab(val id: String, val icon: Int, val title: String, val age: String, val hours: Double)
-
-/** One tab for every step between two choices, so each choice moves a tab. */
-private val DemoTabs = listOf(
-    DemoTab("a", R.drawable.onboarding_fav_wikipedia, "Aurora", "Now", 0.0),
-    DemoTab("b", R.drawable.onboarding_fav_googledocs, "Packing list", "13 hours", 13.0),
-    DemoTab("f", R.drawable.onboarding_fav_github, "Side project", "2 days", 48.0),
-    DemoTab("c", R.drawable.onboarding_fav_youtube, "Bike repair", "4 days", 96.0),
-    DemoTab("d", R.drawable.onboarding_fav_nytimes, "Best films", "2 weeks", 336.0),
-    DemoTab("e", R.drawable.onboarding_fav_reddit, "Headphones", "6 weeks", 1008.0),
-)
-
-/**
- * Open tabs and the Archive as two cards. Picking a time moves every older
- * tab down into the Archive, one row sliding from card to card.
- */
-@Composable
-internal fun ArchiveDemo(after: KeptPageLifetime) {
-    val zen = LocalZenColors.current
-    fun archived(tab: DemoTab) = after.millis?.let { tab.hours * 3_600_000 >= it } ?: false
-    val open = DemoTabs.filterNot(::archived)
-    val gone = DemoTabs.filter(::archived)
-    val headerH = 44f
-    val rowH = 38f
-    val emptyH = 32f
-    val padBottom = 14f
-    fun paneHeight(n: Int) = headerH + (if (n == 0) emptyH else n * rowH) + padBottom
-    val springy = spring<Dp>(dampingRatio = 0.85f, stiffness = 160f)
-    val firstH by animateDpAsState(paneHeight(open.size).dp, springy, label = "pane1")
-    val secondTop = firstH + 12.dp
-    val secondH by animateDpAsState(paneHeight(gone.size).dp, springy, label = "pane2")
-    val designHeight = (paneHeight(DemoTabs.size) + 12 + paneHeight(0)).dp
-    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        val scale = minOf(0.88f, maxHeight / designHeight)
-        val width = minOf(maxWidth - 40.dp, DemoWidth - 20.dp) / scale
-        Box(Modifier.requiredSize(width, designHeight).graphicsLayer { scaleX = scale; scaleY = scale }) {
-            Pane(R.string.onboarding_archive_open_tabs, Icons.Rounded.Layers, firstH, open.isEmpty(), Modifier)
-            Pane(R.string.onboarding_archive_archive, Icons.Outlined.Archive, secondH, gone.isEmpty(), Modifier.offset(y = secondTop))
-            DemoTabs.forEach { tab ->
-                val inArchive = archived(tab)
-                val slot = if (inArchive) gone.indexOf(tab) else open.indexOf(tab)
-                val target = if (inArchive) secondTop + (headerH + slot * rowH).dp else (headerH + slot * rowH).dp
-                val y by animateDpAsState(target, springy, label = "row${tab.id}")
-                Row(
-                    Modifier.offset(y = y).padding(horizontal = 18.dp).fillMaxWidth().height(rowH.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    OnboardingAsset(tab.icon, 26.dp, 7.dp)
-                    Text(tab.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = zen.ink, maxLines = 1, modifier = Modifier.weight(1f))
-                    Text(tab.age, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = zen.ink.copy(alpha = 0.45f))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Pane(title: Int, icon: ImageVector, height: Dp, empty: Boolean, modifier: Modifier) {
-    val zen = LocalZenColors.current
-    val shape = RoundedCornerShape(26.dp)
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(height)
-            .shadow(3.dp, shape, ambientColor = Color.Black.copy(alpha = 0.15f))
-            .clip(shape)
-            .background(zen.cell)
-            .padding(horizontal = 18.dp)
-            .padding(top = 12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(icon, contentDescription = null, tint = zen.ink.copy(alpha = 0.45f), modifier = Modifier.size(18.dp))
-            Text(stringResource(title), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = zen.ink.copy(alpha = 0.45f))
-        }
-        AnimatedVisibility(empty, enter = fadeIn(tween(300, 200)), exit = fadeOut(tween(100)), modifier = Modifier.offset(y = 34.dp)) {
-            Text(stringResource(R.string.onboarding_archive_empty), fontSize = 17.sp, fontWeight = FontWeight.Medium, color = zen.ink.copy(alpha = 0.35f))
         }
     }
 }

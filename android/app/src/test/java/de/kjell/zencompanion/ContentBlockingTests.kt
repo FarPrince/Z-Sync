@@ -9,6 +9,7 @@ import de.kjell.zencompanion.data.CosmeticPayload
 import de.kjell.zencompanion.data.COSMETIC_LOADING
 import de.kjell.zencompanion.data.FilterList
 import de.kjell.zencompanion.data.FilterListUpdates
+import de.kjell.zencompanion.data.ListSnapshot
 import de.kjell.zencompanion.data.blockingCategory
 import de.kjell.zencompanion.data.blockingSiteKey
 import de.kjell.zencompanion.data.cosmeticCSS
@@ -134,6 +135,17 @@ class ContentBlockingTests {
     }
 
     @Test
+    fun publishingListsStartsAFreshMatchCache() {
+        val old = ListSnapshot(emptyMap())
+        val blocker = BlockList.parse("[Adblock Plus 2.0]\n||ads.example^\n")
+        val published = ListSnapshot(old.lists + ("easylist" to blocker))
+        // A lookup still holding the old snapshot caches its miss there,
+        // without hiding the newly published list's verdict.
+        assertEquals(emptyList<String>(), old.matching("ads.example", "news.example"))
+        assertEquals(listOf("easylist"), published.matching("ads.example", "news.example"))
+    }
+
+    @Test
     fun bundledListWinsWhenTheDownloadIsOlder() {
         val bundled = parsedList("202611010000")
         val older = parsedList("202610242150")
@@ -167,23 +179,18 @@ class ContentBlockingTests {
     }
 
     @Test
-    fun acceptTurnsTheBundledScriptToOptIn() {
-        // The real bundle: a later one without these strings must fail here,
-        // not quietly keep declining.
+    fun theWrapperHandsTheModeToTheBundle() {
+        // The real bundle reads the chosen answer from the wrapper's variable.
         val bundle = File("src/main/assets/content-blocking/autoconsent.js").readText()
-        val notImplemented =
-            """optIn(){throw new Error("Not Implemented")}openCmp(){throw new Error("Not Implemented")}async test(){let e=this.getTargetButton()"""
-        assertTrue(bundle.contains("""autoAction:"optOut",isMainWorld"""))
-        assertTrue(bundle.contains(notImplemented))
+        assertTrue(bundle.contains("taraCookieMode"))
 
         val decline = consentScriptSource(bundle, emptySet(), CookieBannerMode.DECLINE)
+        assertTrue(decline.contains("""var taraCookieMode = "decline";"""))
         assertTrue(decline.contains(bundle))
 
         val accept = consentScriptSource(bundle, emptySet(), CookieBannerMode.ACCEPT)
-        assertTrue(accept.contains("""autoAction:"optIn",isMainWorld"""))
-        assertFalse(accept.contains("""autoAction:"optOut",isMainWorld"""))
-        assertFalse(accept.contains(notImplemented))
-        assertTrue(accept.contains("""i.regexClassification==="accept""""))
+        assertTrue(accept.contains("""var taraCookieMode = "accept";"""))
+        assertTrue(accept.contains(bundle))
     }
 
     @Test

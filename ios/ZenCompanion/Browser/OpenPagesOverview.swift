@@ -258,6 +258,64 @@ private struct DeckHeaderFade: ViewModifier, Animatable {
     }
 }
 
+/// The pages a bookmark sheet is up for, each with the draft it starts from.
+private struct OverviewBookmark: Identifiable {
+    let id = UUID()
+    let items: [(model: MiniBrowserModel, draft: MiniBrowserModel.BookmarkDraft)]
+}
+
+/// One bookmark sheet for several pages: where they go, then one check saves
+/// them all. A page already bookmarked stays where it is.
+private struct TabsBookmarkSheet: View {
+    let items: [(model: MiniBrowserModel, draft: MiniBrowserModel.BookmarkDraft)]
+    @State private var title: String
+    @State private var destination: BookmarkDestination
+    @State private var saving = false
+    @State private var error: String?
+
+    @Environment(\.dismiss) private var dismiss
+
+    init(items: [(model: MiniBrowserModel, draft: MiniBrowserModel.BookmarkDraft)]) {
+        self.items = items
+        _title = State(initialValue: String(format: String(localized: "bookmark.tabs_title"), items.count))
+        _destination = State(initialValue: items[0].draft.destination)
+    }
+
+    var body: some View {
+        BookmarkSaveSheet(
+            title: $title,
+            pageURL: "",
+            sources: items[0].draft.sources,
+            trees: items[0].draft.trees,
+            destination: $destination,
+            titleEditable: false,
+            isSaving: saving,
+            error: error,
+            onCancel: { dismiss() },
+            onSave: save
+        )
+        .presentationDetents([.medium, .large])
+    }
+
+    private func save() {
+        saving = true
+        error = nil
+        Task {
+            for item in items {
+                var draft = item.draft
+                draft.destination = destination
+                if let failure = await item.model.commitBookmark(draft) {
+                    error = failure
+                    saving = false
+                    return
+                }
+            }
+            saving = false
+            dismiss()
+        }
+    }
+}
+
 /// Every open page as a card, the way the iPhone shows its running apps. The
 /// deck slides sideways under the finger and comes to rest on a card. A card
 /// opens with a tap and closes when it is pulled up; long press has the rest.
@@ -297,6 +355,12 @@ struct OpenPagesOverview: View {
     /// A pull into the spaces is under way (see `DrawerDragCancellation`).
     @GestureState private var pullingDrawer = false
     @State private var pinError: String?
+    /// "Select tab" in a grid card's menu: the cards are ticked instead of
+    /// opened, and the bar under the grid acts on the ticked ones.
+    @State private var selecting = false
+    @State private var selectedIDs: Set<String> = []
+    /// The pages whose bookmark sheet is up.
+    @State private var bookmark: OverviewBookmark?
     /// The group being renamed, and the name as typed so far.
     @State private var renamingGroup: PageGroup?
     @State private var groupNameDraft = ""
@@ -467,6 +531,13 @@ struct OpenPagesOverview: View {
                     .padding(.trailing, 20)
             }
         }
+        .overlay(alignment: .bottom) {
+            if selecting, layout == .grid, reveal > 0.99 {
+                selectionBar
+                    .padding(.bottom, bottomClearance + 8)
+            }
+        }
+        .onChange(of: layout) { _, _ in endSelecting() }
         .onChange(of: pages.pages.map(\.id)) { _, _ in
             // A page can go without passing through `close`: a popup that
             // closes itself, a page that expires. The deck must rest on a
@@ -493,6 +564,13 @@ struct OpenPagesOverview: View {
             Button("common.done", role: .cancel) {}
         } message: {
             Text(pinError ?? "")
+        }
+        .sheet(item: $bookmark) { target in
+            if target.items.count == 1, let only = target.items.first {
+                BrowserBookmarkSheet(draft: only.draft, model: only.model, scheme: scheme)
+            } else {
+                TabsBookmarkSheet(items: target.items)
+            }
         }
     }
 
@@ -945,8 +1023,14 @@ struct OpenPagesOverview: View {
         // between them. The close button sits on top of this tap and takes
         // its own taps.
         .contentShape(Rectangle())
-        .onTapGesture { onOpen(page) }
-        .overlay(alignment: .topLeading) { closeButton(page) }
+        .onTapGesture { tapCard(page) }
+        .overlay(alignment: .topLeading) {
+            if selecting {
+                selectionTick(page)
+            } else {
+                closeButton(page)
+            }
+        }
         // A swipe to the right throws the card away, the way Safari's tab
         // grid closes a tab with a swipe. It fades as it goes.
         .offset(x: swipe)
@@ -958,7 +1042,7 @@ struct OpenPagesOverview: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: gridTitle(page)))
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction(.default) { onOpen(page) }
+        .accessibilityAction(.default) { tapCard(page) }
         .accessibilityAction(named: Text("kept.close_page")) { close(page) }
         .accessibilityHidden(spacesDrawer?.isOpen == true)
         .task { await pages.loadShot(of: page) }
@@ -1016,6 +1100,141 @@ struct OpenPagesOverview: View {
     /// A page's entry in the grid: the same name the deck's card shows.
     private func gridTitle(_ page: OpenPage) -> String {
         page.model.isPrivate ? String(localized: "kept.private_tab") : page.title
+    }
+
+    /// A tap opens the page, or ticks the card while cards are being picked.
+    private func tapCard(_ page: OpenPage) {
+        guard selecting else {
+            onOpen(page)
+            return
+        }
+        if selectedIDs.contains(page.id) {
+            selectedIDs.remove(page.id)
+        } else {
+            selectedIDs.insert(page.id)
+        }
+        AppServices.haptics.selectionChanged()
+    }
+
+    /// The card's tick while cards are being picked, where the close button was.
+    private func selectionTick(_ page: OpenPage) -> some View {
+        let ticked = selectedIDs.contains(page.id)
+        return Image(systemName: ticked ? "checkmark.circle.fill" : "circle")
+            .font(.system(size: 24))
+            .foregroundStyle(ticked ? Color.accentColor : Color.white, Color.white)
+            .shadow(color: .black.opacity(0.3), radius: 2)
+            .frame(width: 44, height: 44)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    /// Under the grid while cards are picked: Done, what is picked, and a
+    /// menu with what to do with it: the actions of a single card's menu.
+    private var selectionBar: some View {
+        let picked = pages.pages.filter { selectedIDs.contains($0.id) }
+        return HStack(spacing: 14) {
+            // The red cross the Close tabs row wears: it leaves selection, tabs stay.
+            Button {
+                endSelecting()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.red)
+            }
+            .accessibilityLabel(Text("common.done"))
+            Text(String(format: String(localized: "kept.selected_count"), picked.count))
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Palette.ink(scheme))
+            Menu {
+                selectionMenu(picked)
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Palette.ink(scheme))
+            }
+            .accessibilityLabel(Text("kept.select_actions"))
+            .disabled(picked.isEmpty)
+        }
+        .font(.system(size: 15))
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .background(.ultraThinMaterial, in: Capsule())
+    }
+
+    @ViewBuilder
+    private func selectionMenu(_ picked: [OpenPage]) -> some View {
+        let pinnable = picked.compactMap { page in page.url.map { (page: page, url: $0) } }
+        if !spaces.isEmpty, !pinnable.isEmpty {
+            pinMenu { destination in
+                pin(pinnable, to: destination)
+                endSelecting()
+            }
+        }
+
+        let bookmarkable = picked.filter(canBookmark)
+        if !bookmarkable.isEmpty {
+            Button {
+                beginBookmark(bookmarkable)
+                endSelecting()
+            } label: {
+                Label("bookmark.add", systemImage: "bookmark")
+            }
+        }
+
+        Menu {
+            Button {
+                groupSelected(picked)
+            } label: {
+                Label {
+                    Text("kept.group_new")
+                } icon: {
+                    Image(systemName: "plus")
+                }
+            }
+            ForEach(pages.groups) { group in
+                Button(group.name) {
+                    for page in picked { pages.add(page.id, to: group) }
+                    endSelecting()
+                }
+            }
+        } label: {
+            Label {
+                Text("kept.group_add")
+            } icon: {
+                Image(systemName: "square.stack")
+            }
+        }
+
+        Divider()
+
+        Button(role: .destructive) {
+            for page in picked { close(page) }
+            endSelecting()
+        } label: {
+            Label {
+                Text("kept.select_close")
+            } icon: {
+                Image(systemName: "xmark")
+            }
+        }
+    }
+
+    private func endSelecting() {
+        selecting = false
+        selectedIDs = []
+    }
+
+    /// The first ticked page starts the group, the rest join it.
+    private func groupSelected(_ picked: [OpenPage]) {
+        guard let first = picked.first else { return }
+        let name = String(localized: "kept.group_default_name \(pages.groups.count + 1)")
+        withAnimation(.spring(duration: 0.3, bounce: 0)) {
+            pages.createGroup(with: first.id, name: name, colorCount: PageGroup.palette.count)
+            if let group = first.group {
+                for page in picked.dropFirst() { pages.add(page.id, to: group) }
+            }
+        }
+        endSelecting()
     }
 
     private func closeButton(_ page: OpenPage) -> some View {
@@ -1338,28 +1557,7 @@ struct OpenPagesOverview: View {
     private func menu(for page: OpenPage) -> some View {
         if let url = page.url {
             if !spaces.isEmpty {
-                Menu {
-                    // One section per space: the space first, then its folders.
-                    ForEach(spaces) { space in
-                        let folders = saveKind == .pinned ? PinDestinationModel.folderEntries(in: space) : []
-                        Section {
-                            Button(space.name) { pin(page, url: url, to: PinDestination(spaceId: space.id)) }
-                            ForEach(folders, id: \.folderId) { folder in
-                                Button {
-                                    pin(page, url: url, to: PinDestination(spaceId: space.id, folderId: folder.folderId))
-                                } label: {
-                                    Label(String(repeating: "\u{2003}", count: folder.depth) + folder.name, systemImage: "folder")
-                                }
-                            }
-                        }
-                    }
-                } label: {
-                    Label {
-                        Text("kept.pin_to_space")
-                    } icon: {
-                        Image(systemName: "pin")
-                    }
-                }
+                pinMenu { pin([(page, url)], to: $0) }
             }
 
             Button {
@@ -1380,6 +1578,29 @@ struct OpenPagesOverview: View {
                     Image(systemName: "square.and.arrow.up")
                 }
             }
+
+            // A private page keeps off the account's lists: no bookmark.
+            if canBookmark(page) {
+                Button {
+                    beginBookmark([page])
+                } label: {
+                    Label("bookmark.add", systemImage: "bookmark")
+                }
+            }
+        }
+
+        // The deck cannot tick cards; only the grid picks.
+        if layout == .grid {
+            Button {
+                selecting = true
+                selectedIDs = [page.id]
+            } label: {
+                Label {
+                    Text("kept.select_tab")
+                } icon: {
+                    Image(systemName: "checkmark.circle")
+                }
+            }
         }
 
         Divider()
@@ -1396,6 +1617,54 @@ struct OpenPagesOverview: View {
             } icon: {
                 Image(systemName: "xmark")
             }
+        }
+    }
+
+    /// Pin to space: each space and, for a pin, its folders, the choice the
+    /// browser's Pin offers. Used by a card's menu and by the selection's.
+    private func pinMenu(onPin: @escaping (PinDestination) -> Void) -> some View {
+        Menu {
+            ForEach(spaces) { space in
+                let folders = saveKind == .pinned ? PinDestinationModel.folderEntries(in: space) : []
+                if folders.isEmpty {
+                    Button(space.name) { onPin(PinDestination(spaceId: space.id)) }
+                } else {
+                    Menu(space.name) {
+                        Button(space.name) { onPin(PinDestination(spaceId: space.id)) }
+                        ForEach(folders, id: \.folderId) { folder in
+                            Button(String(repeating: "   ", count: folder.depth) + folder.name) {
+                                onPin(PinDestination(spaceId: space.id, folderId: folder.folderId))
+                            }
+                        }
+                    }
+                }
+            }
+        } label: {
+            Label {
+                Text("kept.pin_to_space")
+            } icon: {
+                Image(systemName: "pin")
+            }
+        }
+    }
+
+    /// A web page that is not private: the bookmark sheet takes it.
+    private func canBookmark(_ page: OpenPage) -> Bool {
+        page.model.canBookmarkPage && !page.model.isPrivate
+    }
+
+    /// Opens one bookmark sheet for the pages that are not saved yet.
+    private func beginBookmark(_ picked: [OpenPage]) {
+        Task { @MainActor in
+            var items: [(model: MiniBrowserModel, draft: MiniBrowserModel.BookmarkDraft)] = []
+            for page in picked {
+                guard let draft = await page.model.prepareBookmarkDraft() else { continue }
+                // One page opened alone may move; several only add.
+                if picked.count > 1, draft.existing != nil { continue }
+                items.append((page.model, draft))
+            }
+            guard !items.isEmpty else { return }
+            bookmark = OverviewBookmark(items: items)
         }
     }
 
@@ -1498,6 +1767,7 @@ struct OpenPagesOverview: View {
     /// The cards close the gap: the next one slides in from the right, the
     /// last one hands the focus to the card before it.
     private func close(_ page: OpenPage) {
+        selectedIDs.remove(page.id)
         let cards = visiblePages
         guard let index = cards.firstIndex(where: { $0.id == page.id }) else { return }
         let target = focusAfterClosing(index, count: cards.count)
@@ -1520,21 +1790,24 @@ struct OpenPagesOverview: View {
 
     /// Once the page belongs to a space it leaves the list, unless "Keep tabs
     /// after pinning" is on; a failed write leaves it where it was.
-    private func pin(_ page: OpenPage, url: URL, to destination: PinDestination) {
+    /// Saves the pages one after the other; the first failure stops the rest.
+    private func pin(_ picked: [(page: OpenPage, url: URL)], to destination: PinDestination) {
         let kind = saveKind
         Task { @MainActor in
             do {
-                try await AppServices.pinWriter.addTab(
-                    url: url,
-                    title: page.title,
-                    to: destination.spaceId,
-                    // Normal tabs are never placed in a folder.
-                    folderId: kind == .normal ? nil : destination.folderId,
-                    kind: kind
-                )
+                for (page, url) in picked {
+                    try await AppServices.pinWriter.addTab(
+                        url: url,
+                        title: page.title,
+                        to: destination.spaceId,
+                        // Normal tabs are never placed in a folder.
+                        folderId: kind == .normal ? nil : destination.folderId,
+                        kind: kind
+                    )
+                    // With "Keep tabs after pinning" on, the page stays in the tab view.
+                    if !KeepPinnedTabsSetting.enabled(in: AppServices.preferences) { close(page) }
+                }
                 AppServices.haptics.pinSucceeded()
-                // With "Keep tabs after pinning" on, the page stays in the tab view.
-                if !KeepPinnedTabsSetting.enabled(in: AppServices.preferences) { close(page) }
             } catch {
                 pinError = error.zenUserMessage
             }

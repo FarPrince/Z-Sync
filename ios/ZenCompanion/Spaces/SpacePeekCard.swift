@@ -319,8 +319,6 @@ private struct SpacePeekCard: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragY: CGFloat = 0
-    /// The link handed to Send to Device, while its sheet is up.
-    @State private var sendTarget: PeekSendTarget?
     @State private var bookmarkDraft: MiniBrowserModel.BookmarkDraft?
 
     /// The chrome's own round button size and glyph.
@@ -552,19 +550,6 @@ private struct SpacePeekCard: View {
                 saveMenu
             }
 
-            if let url = peek.effectiveURL,
-               SendToDeviceMenu.isVisible(signedIn: peek.canSave, isPrivate: peek.isPrivate, url: url) {
-                Button {
-                    sendTarget = PeekSendTarget(url: url, title: peek.pageTitle)
-                } label: {
-                    Label {
-                        Text("send_tab.title")
-                    } icon: {
-                        Image(systemName: "laptopcomputer.and.iphone")
-                    }
-                }
-            }
-
             if let url = peek.pageURL ?? peek.initialURL {
                 Divider()
                 SwiftUI.ShareLink(item: url) {
@@ -589,15 +574,6 @@ private struct SpacePeekCard: View {
         .accessibilityLabel(Text("More"))
         .sheet(item: $bookmarkDraft) { draft in
             BrowserBookmarkSheet(draft: draft, model: peek, scheme: scheme)
-        }
-        .sheet(item: $sendTarget) { target in
-            SendToDeviceSheet(
-                provider: SendTabProviders.current(),
-                url: target.url,
-                title: target.title
-            ) {
-                sendTarget = nil
-            }
         }
     }
 
@@ -725,11 +701,4 @@ private struct SpacePeekCard: View {
             onOpen()
         }
     }
-}
-
-/// The link Send to Device is asked for from a preview.
-private struct PeekSendTarget: Identifiable {
-    let id = UUID()
-    let url: URL
-    let title: String
 }

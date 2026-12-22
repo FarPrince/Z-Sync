@@ -93,10 +93,8 @@ import de.kjell.zencompanion.data.AddressScope
 import de.kjell.zencompanion.data.BrowserControlsMode
 import de.kjell.zencompanion.data.EssentialsColumns
 import de.kjell.zencompanion.data.ForceDarkSchedule
-import de.kjell.zencompanion.data.KeptPageLifetime
 import de.kjell.zencompanion.data.SearchEngine
 import de.kjell.zencompanion.data.SearchEngines
-import de.kjell.zencompanion.data.TabLayout
 import de.kjell.zencompanion.data.TranslationSettings
 import de.kjell.zencompanion.ui.PreferencesState
 import de.kjell.zencompanion.ui.browser.BrowserDefaults
@@ -345,74 +343,10 @@ internal fun SettingsSearchBody(
     }
 }
 
-/** Tabs: how the switcher lays tabs out, and how long unused pages stay. */
+/** Tabs: the lock on private tabs. */
 @Composable
-internal fun SettingsTabsBody(
-    preferences: PreferencesState,
-    onSetTabLayout: (TabLayout) -> Unit,
-    onSetKeptPageLifetime: (KeptPageLifetime) -> Unit,
-    onSetDockOpensHistory: (Boolean) -> Unit,
-    onSetSaveClosedTabs: (Boolean) -> Unit,
-    onSetKeepPinnedTabs: (Boolean) -> Unit,
-) {
+internal fun SettingsTabsBody() {
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingsSectionLabel(stringResource(R.string.settings_layout_section))
-
-            ZenListGroup {
-                Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-                    ZenListItem(
-                        headline = stringResource(R.string.settings_tab_layout),
-                        supportingText = stringResource(R.string.settings_tab_layout_subtitle),
-                        leadingContent = { Icon(Icons.Outlined.ViewAgenda, contentDescription = null) },
-                    )
-                    SettingsTabLayoutPicker(
-                        selected = preferences.tabLayout,
-                        onSelect = onSetTabLayout,
-                    )
-                }
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingsSectionLabel(stringResource(R.string.settings_archive_section))
-
-            ZenListGroup {
-                SettingsKeptLifetimeRow(
-                    lifetime = preferences.keptPageLifetime,
-                    onSetKeptPageLifetime = onSetKeptPageLifetime,
-                )
-                ZenSwitchListItem(
-                    headline = stringResource(R.string.settings_dock_opens_history),
-                    supportingText = stringResource(R.string.settings_dock_opens_history_subtitle),
-                    icon = Icons.Outlined.History,
-                    checked = preferences.dockOpensHistory,
-                    onCheckedChange = onSetDockOpensHistory,
-                )
-                ZenSwitchListItem(
-                    headline = stringResource(R.string.settings_save_closed_tabs),
-                    supportingText = stringResource(R.string.settings_save_closed_tabs_subtitle),
-                    icon = Icons.Outlined.History,
-                    checked = preferences.saveClosedTabs,
-                    onCheckedChange = onSetSaveClosedTabs,
-                )
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingsSectionLabel(stringResource(R.string.settings_pinning_section))
-
-            ZenListGroup {
-                ZenSwitchListItem(
-                    headline = stringResource(R.string.settings_keep_pinned_tabs),
-                    supportingText = stringResource(R.string.settings_keep_pinned_tabs_subtitle),
-                    icon = Icons.Outlined.PushPin,
-                    checked = preferences.keepPinnedTabs,
-                    onCheckedChange = onSetKeepPinnedTabs,
-                )
-            }
-        }
-
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingsSectionLabel(stringResource(R.string.settings_private_tabs_section))
 
@@ -487,12 +421,14 @@ internal fun SettingsGlobalBody(
 ) {
     val context = LocalContext.current
     var confirmClearData by remember { mutableStateOf(false) }
+    var showExceptions by remember { mutableStateOf(false) }
     // The minutes picked for "Clear Recent Data"; null while its dialog is closed.
     var recentMinutes by remember { mutableStateOf<Int?>(null) }
     // A WebView that cannot hear the page script has nothing to translate.
     val canTranslate = remember {
         WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
     }
+    if (showExceptions) WebsiteDataExceptionsDialog(onDismiss = { showExceptions = false })
     if (confirmClearData) {
         AlertDialog(
             onDismissRequest = { confirmClearData = false },
@@ -639,21 +575,6 @@ internal fun SettingsGlobalBody(
                     checked = preferences.linkPreviews,
                     onCheckedChange = onSetLinkPreviews,
                 )
-
-                // Applies to pages opened after the change.
-                var passkeys by remember {
-                    mutableStateOf(BrowserSettings.getBrowserPasskeys(context))
-                }
-                ZenSwitchListItem(
-                    headline = stringResource(R.string.settings_passkeys),
-                    supportingText = stringResource(R.string.settings_passkeys_subtitle),
-                    icon = Icons.Outlined.Key,
-                    checked = passkeys,
-                    onCheckedChange = {
-                        passkeys = it
-                        BrowserSettings.setBrowserPasskeys(context, it)
-                    },
-                )
             }
         }
 
@@ -670,6 +591,11 @@ internal fun SettingsGlobalBody(
                     title = stringResource(R.string.settings_clear_website_data),
                     icon = Icons.Outlined.DeleteOutline,
                     onClick = { confirmClearData = true },
+                )
+                SettingsActionRow(
+                    title = stringResource(R.string.settings_data_exceptions),
+                    icon = Icons.Outlined.Key,
+                    onClick = { showExceptions = true },
                 )
             }
         }
@@ -767,57 +693,19 @@ private fun SettingsPageZoomRow(
 }
 
 /**
- * How long an unused page stays open, chosen from the lifetime options. Also
- * the archive's top row, so both places change the one stored value.
- */
-@Composable
-internal fun SettingsKeptLifetimeRow(
-    lifetime: KeptPageLifetime,
-    onSetKeptPageLifetime: (KeptPageLifetime) -> Unit,
-) {
-    var lifetimeExpanded by remember { mutableStateOf(false) }
-    Box(modifier = Modifier.fillMaxWidth()) {
-        SettingsMenuRow(
-            title = stringResource(R.string.settings_archive_inactive),
-            value = lifetime.shortLabel(),
-            icon = Icons.Outlined.Schedule,
-            onClick = { lifetimeExpanded = true },
-        )
-        Box(modifier = Modifier.align(Alignment.BottomEnd)) {
-            ZenMenu(
-                expanded = lifetimeExpanded,
-                onDismissRequest = { lifetimeExpanded = false },
-            ) {
-                val options = KeptPageLifetime.entries
-                ZenMenuGroup(index = 0, count = 1) {
-                    options.forEachIndexed { index, option ->
-                        ZenSelectableMenuItem(
-                            selected = option == lifetime,
-                            onClick = {
-                                onSetKeptPageLifetime(option)
-                                lifetimeExpanded = false
-                            },
-                            text = { Text(option.label()) },
-                            index = index,
-                            count = options.size,
-                            selectedLeadingIcon = { ZenMenuCheck() },
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
  * The Privacy & blocking sub-screen: HTTPS-only mode and the blocking
  * switches for every site.
  * Website data lives on Global site settings.
  */
 @Composable
-internal fun SettingsPrivacyBody() {
+internal fun SettingsPrivacyBody(onOpenRegionalFilters: () -> Unit) {
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsSectionLabel(stringResource(R.string.settings_blocking_section))
+            SettingsContentBlockingBody(onOpenRegionalFilters)
+        }
+
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingsSectionLabel(stringResource(R.string.settings_connection_section))
 
@@ -835,11 +723,6 @@ internal fun SettingsPrivacyBody() {
                     },
                 )
             }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingsSectionLabel(stringResource(R.string.settings_blocking_section))
-            SettingsContentBlockingBody()
         }
     }
 }
@@ -939,55 +822,29 @@ internal fun SettingsSavedSection(
 }
 
 /**
- * The Bookmarks page: one switch per source. The first is the app's own list,
- * named after the app itself; Zen needs an account, so its switch is
- * off-limits signed out. Each source
- * that is on gets its own page before the first space.
+ * The Bookmarks page: a switch for the app's own list, named after the app
+ * itself. Zen's bookmarks (the Bookmarks Toolbar) are always there once
+ * signed in; each list that is on gets its own page before the first space.
  */
 @Composable
 internal fun SettingsBookmarksBody(
     preferences: PreferencesState,
     /** Signed in or in demo: Zen bookmarks can be read. */
     signedIn: Boolean,
-    onSetEnabled: (BookmarksSource, Boolean) -> Unit,
-    onSetZenToolbarOnly: (Boolean) -> Unit,
+    onSetCustomEnabled: (Boolean) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ZenListGroup {
             ZenSwitchListItem(
-                headline = stringResource(R.string.bookmarks_app_title, stringResource(R.string.app_name)),
+                headline = stringResource(R.string.bookmarks_app_title, stringResource(R.string.launcher_label)),
                 supportingText = stringResource(R.string.settings_bookmarks_custom_detail),
                 icon = Icons.Outlined.BookmarkBorder,
                 checked = preferences.bookmarksCustomEnabled,
-                onCheckedChange = { onSetEnabled(BookmarksSource.LOCAL, it) },
+                onCheckedChange = onSetCustomEnabled,
             )
-            ZenSwitchListItem(
-                headline = stringResource(R.string.settings_bookmarks_zen),
-                supportingText = stringResource(R.string.settings_bookmarks_zen_detail),
-                leadingContent = {
-                    // A 24dp slot like the Material icon above, so both
-                    // headlines start at the same x.
-                    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-                        BookmarkSourceIcon(source = BookmarksSource.ZEN, size = 22.dp)
-                    }
-                },
-                checked = preferences.bookmarksZenEnabled && signedIn,
-                enabled = signedIn,
-                onCheckedChange = { onSetEnabled(BookmarksSource.ZEN, it) },
-            )
-            // Only while Zen's bookmarks are actually in use.
-            if (signedIn && preferences.bookmarksZenEnabled) {
-                ZenSwitchListItem(
-                    headline = stringResource(R.string.settings_bookmarks_toolbar_only),
-                    supportingText = stringResource(R.string.settings_bookmarks_toolbar_only_detail),
-                    icon = Icons.Outlined.Bookmarks,
-                    checked = preferences.bookmarksZenToolbarOnly,
-                    onCheckedChange = onSetZenToolbarOnly,
-                )
-            }
         }
         // Only while Zen's bookmarks are actually in use.
-        if (signedIn && preferences.bookmarksZenEnabled) {
+        if (signedIn) {
             SettingsFootnote(stringResource(R.string.affiliation_disclaimer, appShortName()))
         }
     }
@@ -1036,32 +893,6 @@ internal fun SettingsControlsPicker(
             },
         )
     }
-}
-
-/** Tab layout: the same connected button group as Controls. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun SettingsTabLayoutPicker(
-    selected: TabLayout,
-    onSelect: (TabLayout) -> Unit,
-) {
-    SettingsConnectedChoice(
-        options = TabLayout.entries,
-        selected = selected,
-        onSelect = onSelect,
-        label = { layout ->
-            stringResource(
-                if (layout == TabLayout.APP_SWITCHER) {
-                    R.string.settings_tab_layout_app_switcher
-                } else {
-                    R.string.settings_tab_layout_grid
-                },
-            )
-        },
-        icon = { layout ->
-            if (layout == TabLayout.APP_SWITCHER) Icons.Outlined.ViewCarousel else Icons.Outlined.GridView
-        },
-    )
 }
 
 /**
@@ -1163,32 +994,6 @@ private fun SettingsActionRow(
         },
     )
 }
-
-/** The lifetime as the menu offers it: "After 24 hours", "Never". */
-@Composable
-private fun KeptPageLifetime.label(): String = stringResource(
-    when (this) {
-        KeptPageLifetime.TWELVE_HOURS -> R.string.settings_kept_lifetime_twelve_hours
-        KeptPageLifetime.DAY -> R.string.settings_kept_lifetime_twenty_four_hours
-        KeptPageLifetime.THREE_DAYS -> R.string.settings_kept_lifetime_three_days
-        KeptPageLifetime.NEVER -> R.string.settings_kept_lifetime_never
-        KeptPageLifetime.WEEK -> R.string.settings_kept_lifetime_week
-        KeptPageLifetime.MONTH -> R.string.settings_kept_lifetime_month
-    },
-)
-
-/** The row's value: the choice without "After", so the row keeps one line. */
-@Composable
-private fun KeptPageLifetime.shortLabel(): String = stringResource(
-    when (this) {
-        KeptPageLifetime.TWELVE_HOURS -> R.string.settings_kept_lifetime_short_twelve_hours
-        KeptPageLifetime.DAY -> R.string.settings_kept_lifetime_short_twenty_four_hours
-        KeptPageLifetime.THREE_DAYS -> R.string.settings_kept_lifetime_short_three_days
-        KeptPageLifetime.NEVER -> R.string.settings_kept_lifetime_never
-        KeptPageLifetime.WEEK -> R.string.settings_kept_lifetime_short_week
-        KeptPageLifetime.MONTH -> R.string.settings_kept_lifetime_short_month
-    },
-)
 
 @Composable
 private fun ForceDarkSchedule.label(): String = stringResource(

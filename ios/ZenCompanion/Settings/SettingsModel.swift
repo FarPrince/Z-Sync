@@ -159,9 +159,6 @@ final class SettingsModel {
         }
     }
 
-    /// A tab tapped inside a space floats as a preview card over the spaces
-    /// instead of opening in the browser. Off by default; read by the spaces
-    /// screen.
     /// The pages opened in the browser are shared with Zen's history. Off until
     /// chosen; switching it on brings the desktop's history in at once.
     var syncHistory: Bool {
@@ -172,6 +169,9 @@ final class SettingsModel {
         }
     }
 
+    /// A tab tapped inside a space floats as a preview card over the spaces
+    /// instead of opening in the browser. Off by default; read by the spaces
+    /// screen.
     var peekSpaceTabs: Bool {
         didSet { preferences.setBool(peekSpaceTabs, PreferenceKeys.peekSpaceTabs, scope: .standard) }
     }

@@ -656,6 +656,22 @@ final class MiniBrowserModelTests: XCTestCase {
         XCTAssertFalse(model.canPrint)
     }
 
+    func testOnlyALoadedNormalPageGoesToTheHomeScreen() {
+        let (model, _) = makeModel(initialURL: nil)
+        XCTAssertFalse(model.canAddToHomeScreen)
+
+        let page = URL(string: "https://example.com/x")!
+        model.currentURL = page
+        XCTAssertTrue(model.canAddToHomeScreen)
+        model.loadDidFail(loadError(NSURLErrorCannotFindHost, failing: page))
+        XCTAssertFalse(model.canAddToHomeScreen)
+
+        let (privateModel, _) = makeModel(initialURL: nil)
+        privateModel.makePrivate(UUID())
+        privateModel.currentURL = page
+        XCTAssertFalse(privateModel.canAddToHomeScreen)
+    }
+
     func testPageHostUsesDisplayText() {
         let (model, _) = makeModel(initialURL: nil)
         XCTAssertEqual(model.pageHost, "")
@@ -1286,6 +1302,20 @@ final class MiniBrowserModelTests: XCTestCase {
         XCTAssertEqual(model.suggestions, ["zen browser", "zen browser download"])
     }
 
+    func testTheLocalMatchLandsAfterTheKeystrokeNotInsideIt() async {
+        let history = makeHistoryStore()
+        history.record(URL(string: "https://news.ycombinator.com"), title: "Hacker News")
+        let (model, _) = makeModel(initialURL: nil, suggestions: RecordingSuggestionClient(), history: history)
+
+        model.addressText = "hacker"
+        model.refreshSuggestions(isEditing: true)
+        // Still on the main actor: the match runs elsewhere and has not landed.
+        XCTAssertTrue(model.historySuggestions.isEmpty)
+
+        await model.waitForSuggestions()
+        XCTAssertEqual(model.historySuggestions.map(\.url), ["https://news.ycombinator.com"])
+    }
+
     func testTheAnswerAddsToTheHistoryInsteadOfReplacingIt() async {
         let history = makeHistoryStore()
         history.record(URL(string: "https://news.ycombinator.com"), title: "Hacker News")
@@ -1296,7 +1326,6 @@ final class MiniBrowserModelTests: XCTestCase {
 
         model.addressText = "news"
         model.refreshSuggestions(isEditing: true)
-        XCTAssertEqual(model.suggestionRows.map(\.id), ["history:https://news.ycombinator.com"])
 
         await model.waitForSuggestions()
         XCTAssertEqual(

@@ -50,7 +50,6 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Cookie
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DesktopWindows
-import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.GppMaybe
@@ -159,8 +158,6 @@ internal fun BrowserPageMenu(
     canTranslatePage: Boolean,
     onTranslationRuleChange: (SiteTranslationRule) -> Unit,
     signedIn: Boolean,
-    canSendToDevice: Boolean,
-    onSendToDevice: () -> Unit,
     canPin: Boolean,
     /** Signed in with spaces: the Pin tile is there (enabled by [canPin]). */
     pinAvailable: Boolean = false,
@@ -251,8 +248,6 @@ internal fun BrowserPageMenu(
                             state = state,
                             viewModel = viewModel,
                             signedIn = signedIn,
-                            canSendToDevice = canSendToDevice,
-                            onSendToDevice = onSendToDevice,
                             canPin = canPin,
                             pinAvailable = pinAvailable,
                             onCopyLink = onCopyLink,
@@ -284,8 +279,6 @@ private fun MenuPage(
     state: MiniBrowserViewModel.State,
     viewModel: MiniBrowserViewModel,
     signedIn: Boolean,
-    canSendToDevice: Boolean,
-    onSendToDevice: () -> Unit,
     canPin: Boolean,
     /** Signed in with spaces: the Pin tile is there (enabled by [canPin]). */
     pinAvailable: Boolean = false,
@@ -329,17 +322,6 @@ private fun MenuPage(
                 enabled = canOpenSiteSettings,
                 onClick = onOpenSiteSettings,
             )
-        }
-
-        if (canSendToDevice) {
-            ZenListGroup {
-                MenuRow(
-                    icon = Icons.Outlined.Devices,
-                    title = stringResource(R.string.send_tab_title),
-                    trailing = chevron(),
-                    onClick = onSendToDevice,
-                )
-            }
         }
 
         // The page's tools.

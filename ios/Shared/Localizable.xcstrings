@@ -357,6 +357,16 @@
         }
       }
     },
+    "bookmark.tabs_title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld tabs"
+          }
+        }
+      }
+    },
     "bookmark.zen_read_only": {
       "localizations": {
         "en": {
@@ -2073,6 +2083,46 @@
         }
       }
     },
+    "kept.select_actions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actions"
+          }
+        }
+      }
+    },
+    "kept.select_close": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close tabs"
+          }
+        }
+      }
+    },
+    "kept.select_tab": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select tab"
+          }
+        }
+      }
+    },
+    "kept.selected_count": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld selected"
+          }
+        }
+      }
+    },
     "legal.feedback": {
       "localizations": {
         "en": {
@@ -3577,6 +3627,16 @@
         }
       }
     },
+    "share.long_screenshot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Long Screenshot"
+          }
+        }
+      }
+    },
     "share.no_spaces": {
       "extractionState": "stale",
       "localizations": {
@@ -3584,6 +3644,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No spaces to pin into yet. Turn on “Sync your sidebar across devices” on your desktop, then try again."
+          }
+        }
+      }
+    },
+    "share.qr_code": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QR Code"
           }
         }
       }
@@ -5508,6 +5578,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Synced with Zen through Firefox Sync"
+          }
+        }
+      }
+    },
+    "bookmarks.zen_toolbar_only_subtitle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide the Bookmarks Menu and other folders"
+          }
+        }
+      }
+    },
+    "bookmarks.zen_toolbar_only_title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bookmarks Toolbar only"
           }
         }
       }

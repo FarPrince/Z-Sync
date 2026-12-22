@@ -35,8 +35,10 @@ class OnboardingStore(context: Context) {
     fun pending(): OnboardingOpening? = pendingOnboarding(
         firstLaunchVersion = preferences.getString(FirstLaunch.KEY_VERSION, null),
         finishedOldOnboarding = preferences.getBoolean(KEY_COMPLETED_OLD, false),
-        completed = preferences.getBoolean(KEY_COMPLETED, false),
+        completed = isCompleted,
     )
+
+    val isCompleted: Boolean get() = preferences.getBoolean(KEY_COMPLETED, false)
 
     /** Call when the reader finishes it. An app killed halfway shows it again. */
     fun markCompleted() {
@@ -60,12 +62,11 @@ data class OnboardingChoices(
     /** Ads and trackers share one switch in the onboarding. */
     val blocksAdsAndTrackers: Boolean = true,
     val cookies: CookieBannerMode = CookieBannerMode.DECLINE,
-    val keptPageLifetime: KeptPageLifetime = KeptPageLifetime.MONTH,
-    val launchDestination: LaunchDestination = LaunchDestination.TABS,
+    val launchDestination: LaunchDestination = LaunchDestination.SPACES,
 ) {
     /**
      * The start the page marks. Signed out, the spaces are not offered: it
-     * stands on the tabs then, but a saved "Spaces" stays saved until the
+     * stands on the last tab then, but a saved "Spaces" stays saved until the
      * reader picks something else.
      */
     fun shownLaunchDestination(signedIn: Boolean): LaunchDestination =
@@ -82,6 +83,5 @@ data class OnboardingChoices(
     }
 }
 
-/** Where a start can go: signed out there are no spaces, so it goes to the tabs. */
-fun LaunchDestination.reachable(signedIn: Boolean): LaunchDestination =
-    if (!signedIn && this == LaunchDestination.SPACES) LaunchDestination.TABS else this
+/** Where a start can go: the sidebar is there signed out too, with the open tabs in it. */
+fun LaunchDestination.reachable(@Suppress("UNUSED_PARAMETER") signedIn: Boolean): LaunchDestination = this

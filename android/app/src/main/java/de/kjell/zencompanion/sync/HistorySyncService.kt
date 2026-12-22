@@ -39,10 +39,11 @@ object HistorySyncService {
         if (!isActive(app)) return
         if (!force && System.currentTimeMillis() - lastRunAt < MIN_INTERVAL_MS) return
         scope.launch {
-            if (!running.tryLock()) return@launch
+            // A forced sync waits for the one running instead of being lost.
+            if (force) running.lock() else if (!running.tryLock()) return@launch
             try {
                 lastRunAt = System.currentTimeMillis()
-                AccountStore.withClient(app) { client -> sync(app, client) }
+                AccountStore.withClient(app) { client -> sync(app, client, force) }
             } catch (_: Exception) {
                 // The next sync tries again; the list on the phone is untouched.
             } finally {
@@ -51,9 +52,34 @@ object HistorySyncService {
         }
     }
 
-    /** One sync: the desktop's newest records come in, the pages opened since the last one go out. */
-    internal fun sync(context: Context, client: SyncClient) {
-        val cleartexts = client.getRecentRecords(ZenHistory.COLLECTION, ZenHistory.READ_LIMIT).mapNotNull { record ->
+    /**
+     * One sync: the desktop's newest records come in, unless its history is as
+     * the last sync left it, and the pages opened since the last one go out.
+     */
+    internal fun sync(context: Context, client: SyncClient, force: Boolean = false) {
+        val modified = client.infoCollections()[ZenHistory.COLLECTION] ?: 0.0
+        val changed = force || modified != BrowserSettings.getHistorySeenModified(context)
+        val cleartexts = if (changed) readRecent(client) else emptyList()
+        if (changed) {
+            val entries = mutableListOf<ZenHistory.Entry>()
+            val deleted = mutableSetOf<String>()
+            cleartexts.forEach { cleartext ->
+                when (val decoded = ZenHistory.decode(cleartext)) {
+                    is ZenHistory.Decoded.Page -> entries += decoded.entry
+                    is ZenHistory.Decoded.Tombstone -> deleted += decoded.id
+                    is ZenHistory.Decoded.Dropped -> Unit
+                }
+            }
+            // A sign-out or a switch-off while the read ran: nothing of it is kept.
+            if (!isActive(context)) return
+            BrowserHistory.mergeSynced(entries, deleted)
+            BrowserSettings.setHistorySeenModified(context, modified)
+        }
+        upload(context, client, cleartexts)
+    }
+
+    private fun readRecent(client: SyncClient): List<JSONObject> =
+        client.getRecentRecords(ZenHistory.COLLECTION, ZenHistory.READ_LIMIT).mapNotNull { record ->
             val id = record.optString("id")
             if (id.isEmpty()) return@mapNotNull null
             val cleartext = runCatching { client.decryptRecord(ZenHistory.COLLECTION, record) }.getOrNull()
@@ -62,36 +88,29 @@ object HistorySyncService {
             if (cleartext.opt("id") !is String) cleartext.put("id", id)
             cleartext
         }
-        val entries = mutableListOf<ZenHistory.Entry>()
-        val deleted = mutableSetOf<String>()
-        cleartexts.forEach { cleartext ->
-            when (val decoded = ZenHistory.decode(cleartext)) {
-                is ZenHistory.Decoded.Page -> entries += decoded.entry
-                is ZenHistory.Decoded.Tombstone -> deleted += decoded.id
-                is ZenHistory.Decoded.Dropped -> Unit
-            }
-        }
-        // A sign-out or a switch-off while the read ran: nothing of it is kept.
-        if (!isActive(context)) return
-        BrowserHistory.mergeSynced(entries, deleted)
-        if (ZenHistory.isWritable(client.metaGlobalPayload())) upload(context, client, entries, cleartexts)
-    }
 
-    private fun upload(
-        context: Context,
-        client: SyncClient,
-        entries: List<ZenHistory.Entry>,
-        cleartexts: List<JSONObject>,
-    ) {
+    private fun upload(context: Context, client: SyncClient, read: List<JSONObject>) {
         val through = BrowserSettings.getHistoryUploadedThrough(context)
         val candidates = BrowserHistory.visits.value.filter { it.lastVisited > through }
-        if (candidates.isEmpty()) return
+        if (candidates.isEmpty() || !ZenHistory.isWritable(client.metaGlobalPayload())) return
         // A page the desktop read from this phone, or visited later itself, is already there.
-        val remoteLast = entries.associate { it.id to (it.lastVisitedMs ?: 0L) }
+        val remoteLast = read
+            .mapNotNull { (ZenHistory.decode(it) as? ZenHistory.Decoded.Page)?.entry }
+            .associate { it.id to (it.lastVisitedMs ?: 0L) }
         val pending = candidates
             .filter { visit -> visit.guid == null || (remoteLast[visit.guid] ?: -1L) < visit.lastVisited }
-            .map { ZenHistory.LocalPage(it.url, it.title, it.lastVisited, it.guid) }
-        val plan = ZenHistory.uploadPlan(pending, through, cleartexts, ZenBookmarksWriter::newBookmarkId)
+        // A record older than the newest ones read is rewritten from what is stored, not from nothing.
+        val unread = pending.mapNotNull { it.guid }.filter { id -> read.none { it.optString("id") == id } }
+        val remote = read + client.getRecordsByIds(ZenHistory.COLLECTION, unread).mapNotNull { record ->
+            runCatching { client.decryptRecord(ZenHistory.COLLECTION, record, requirePayload = true) }.getOrNull()
+                ?.also { if (it.opt("id") !is String) it.put("id", record.optString("id")) }
+        }
+        val plan = ZenHistory.uploadPlan(
+            pending.map { ZenHistory.LocalPage(it.url, it.title, it.lastVisited, it.guid) },
+            through,
+            remote,
+            ZenBookmarksWriter::newBookmarkId,
+        )
         var everythingApplied = true
         val written = mutableMapOf<String, String>()
         plan.chunked(ZenHistory.MAX_RECORDS_PER_POST).forEach { chunk ->
@@ -131,11 +150,10 @@ object HistorySyncService {
     /** The account is gone: its record ids go, and pages opened while signed out are never shared. */
     fun accountEnded(context: Context) {
         BrowserSettings.setHistoryUploadedThrough(context, System.currentTimeMillis())
+        BrowserSettings.setHistorySeenModified(context, 0.0)
         BrowserHistory.forgetGuids()
     }
 
     private fun isActive(context: Context): Boolean =
-        BrowserSettings.getSyncHistory(context) &&
-            AccountStore.isSignedIn(context) &&
-            !AccountStore.isDemo(context)
+        AccountStore.isSignedIn(context) && !AccountStore.isDemo(context)
 }

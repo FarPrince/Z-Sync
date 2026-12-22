@@ -1573,7 +1573,11 @@ final class MiniBrowserModel {
     /// The `https://` address to load instead of `url`, or nil when the page
     /// loads as asked. Remembers the upgrade for `loadDidFail`.
     func httpsUpgrade(for url: URL) -> URL? {
-        guard httpsOnly, let secure = HTTPSOnly.upgrade(url, except: httpsExceptions) else { return nil }
+        guard httpsOnly else {
+            upgradedLoad = nil
+            return nil
+        }
+        guard let secure = HTTPSOnly.upgrade(url, except: httpsExceptions) else { return nil }
         upgradedLoad = secure
         return secure
     }
@@ -2331,10 +2335,17 @@ final class MiniBrowserModel {
         return pageURL != nil || webView?.url != nil
     }
 
+    /// A loaded web page that is not private: a Home Screen icon would outlive
+    /// the private page it came from.
+    var canAddToHomeScreen: Bool {
+        guard !isPrivate, pageError == nil, let url = webView?.url ?? pageURL else { return false }
+        return ShareLink.httpURL(from: url) != nil
+    }
+
     /// The system share sheet for the page. A printable page also hands its
     /// print formatter and job name over, so the sheet offers Print the way
     /// Safari's does.
-    func presentShare() {
+    func presentShare(showQRCode: (() -> Void)? = nil) {
         guard let url = effectiveURL else { return }
         var items: [Any] = [url]
         if canPrint, let webView {
@@ -2343,8 +2354,32 @@ final class MiniBrowserModel {
             info.outputType = .general
             items += [info, webView.viewPrintFormatter()]
         }
+        // The system builds "Add to Home Screen" from the web view itself:
+        // manifest, icon and web app. It offers it only to an app with the
+        // default-browser entitlement (docs/pending-approvals.md).
+        if canAddToHomeScreen, let webView {
+            items.append(webView)
+        }
         guard let presenter = BrowserDownloads.topViewController() else { return }
-        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        // Chrome's extra actions: a QR code and a long screenshot.
+        var extras: [PageShareActivity] = []
+        if let showQRCode {
+            extras.append(PageShareActivity(
+                kind: "qr", title: String(localized: "share.qr_code"), symbol: "qrcode", action: showQRCode
+            ))
+        }
+        if canPrint {
+            extras.append(PageShareActivity(
+                kind: "screenshot",
+                title: String(localized: "share.long_screenshot"),
+                symbol: "camera.viewfinder"
+            ) { [weak self] in self?.shareLongScreenshot() })
+        }
+        let sheet = UIActivityViewController(activityItems: items, applicationActivities: extras)
+        sheet.completionWithItemsHandler = { type, completed, _, _ in
+            guard completed, let type else { return }
+            extras.first { $0.activityType == type }?.afterDismissal?()
+        }
         // iPad shows the sheet as a popover; it points at the bottom bar.
         if let popover = sheet.popoverPresentationController {
             popover.sourceView = presenter.view
@@ -2357,6 +2392,27 @@ final class MiniBrowserModel {
             popover.permittedArrowDirections = .down
         }
         presenter.present(sheet, animated: true)
+    }
+
+    /// Takes the whole page as one image and offers it in a second share
+    /// sheet.
+    func shareLongScreenshot() {
+        Task { [weak self] in
+            guard let self, let image = await self.longScreenshot(),
+                  let presenter = BrowserDownloads.topViewController() else { return }
+            let sheet = UIActivityViewController(activityItems: [image], applicationActivities: nil)
+            if let popover = sheet.popoverPresentationController {
+                popover.sourceView = presenter.view
+                popover.sourceRect = CGRect(
+                    x: presenter.view.bounds.midX,
+                    y: presenter.view.bounds.maxY - 80,
+                    width: 1,
+                    height: 1
+                )
+                popover.permittedArrowDirections = .down
+            }
+            presenter.present(sheet, animated: true)
+        }
     }
 
     /// What the print dialog calls the job: the page's name, or its host when
@@ -2525,30 +2581,39 @@ final class MiniBrowserModel {
         // Keep the current list until the new answer arrives, so it does not
         // flicker on every keystroke.
         cancelSuggestionRequest(keepingList: true)
-        // Local, so it answers right away and also for a typed address.
         let query = addressScope.map { AddressQuery(scope: $0, text: addressText.trimmingCharacters(in: .whitespacesAndNewlines)) }
             ?? AddressQuery(addressText)
-        let visits: [BrowserVisit]
-        switch query.scope {
-        case nil: visits = history.suggestions(for: addressText, excluding: currentURL)
-        case .history?: visits = history.suggestions(for: query.text, excluding: currentURL, limit: AddressSearch.scopedLimit)
-        default: visits = []
-        }
-        let entries = AddressSearch.match(addressEntries(), query: query, current: currentURL)
-        animateSuggestions {
-            historySuggestions = visits
-            entrySuggestions = entries
-        }
+        let text = addressText
+        let current = currentURL
+        // Copies taken here, so the matching never reads state the screen is
+        // still changing.
+        let entries = addressEntries()
+        let visits = history.visits
         // A scope searches its own source only: the engine has nothing to add.
-        guard query.scope == nil,
-              let url = SearchSuggestions.requestURL(for: addressText, engine: searchEngine.current) else {
-            animateSuggestions { suggestions = [] }
-            return
-        }
+        let url = query.scope == nil ? SearchSuggestions.requestURL(for: text, engine: searchEngine.current) : nil
         let generation = suggestionGeneration
         let client = suggestionClient
         let debounce = suggestionDebounce
         suggestionTask = Task {
+            // Local, so it answers without waiting for the engine and also for
+            // a typed address. Off the main actor: every keystroke scans the
+            // whole history and every bookmark, and the next one replaces it.
+            let (found, matched) = await Task.detached(priority: .userInitiated) {
+                let pages: [BrowserVisit]
+                switch query.scope {
+                case nil: pages = BrowserHistoryStore.suggestions(in: visits, for: text, excluding: current)
+                case .history?: pages = BrowserHistoryStore.suggestions(in: visits, for: query.text, excluding: current, limit: AddressSearch.scopedLimit)
+                default: pages = []
+                }
+                return (pages, AddressSearch.match(entries, query: query, current: current))
+            }.value
+            guard !Task.isCancelled, generation == suggestionGeneration else { return }
+            animateSuggestions {
+                historySuggestions = found
+                entrySuggestions = matched
+                if url == nil { suggestions = [] }
+            }
+            guard let url else { return }
             if debounce > .zero {
                 try? await Task.sleep(for: debounce)
             }
@@ -2657,10 +2722,15 @@ final class MiniBrowserModel {
     /// responder. Writing the focused field from the focus callback deadlocks
     /// the keyboard queue, and the scene-update watchdog kills the app.
     func prepareAddressForEditing() {
-        guard let url = effectiveURL else { return }
-        let full = url.absoluteString
-        guard addressText != full else { return }
+        guard let full = addressForEditing, addressText != full else { return }
         addressText = full
+    }
+
+    /// What the editor opens on: the query of a results page of the default
+    /// engine, otherwise the full address.
+    var addressForEditing: String? {
+        guard let url = effectiveURL else { return nil }
+        return searchEngine.current.query(from: url) ?? url.absoluteString
     }
 
     /// Short host label for the collapsed bar. Call after the editor is gone.
@@ -2678,7 +2748,7 @@ final class MiniBrowserModel {
         let nsError = error as NSError
         let failing = nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL
             ?? (nsError.userInfo[NSURLErrorFailingURLStringErrorKey] as? String).flatMap(URL.init(string:))
-        let upgraded = PageTitle.sameDocument(failing, upgradedLoad)
+        let upgraded = failing?.scheme?.lowercased() == "https" && PageTitle.sameDocument(failing, upgradedLoad)
         let found = upgraded
             ? BrowserPageError.forUpgradedLoadFailure(domain: nsError.domain, code: nsError.code)
             : BrowserPageError.forLoadFailure(domain: nsError.domain, code: nsError.code)
@@ -2697,6 +2767,7 @@ final class MiniBrowserModel {
     /// document's commit says otherwise for itself.
     func pageDidCommit(loadedUnderCertificateException: Bool) {
         self.loadedUnderCertificateException = loadedUnderCertificateException
+        upgradedLoad = nil
         clearPageError()
         countedResources.removeAll()
         checkedResources = 0

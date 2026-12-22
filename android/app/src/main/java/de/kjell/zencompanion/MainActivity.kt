@@ -4,9 +4,9 @@ import de.kjell.zencompanion.data.SearchEssentialsStore
 import android.app.PictureInPictureParams
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.net.Uri
 import android.util.Rational
 import androidx.activity.compose.BackHandler
 import androidx.fragment.app.FragmentActivity
@@ -14,18 +14,11 @@ import de.kjell.zencompanion.ui.browser.PrivateTabLock
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -33,7 +26,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,8 +39,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -57,34 +47,36 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
 import de.kjell.zencompanion.review.PlayInAppReview
 import de.kjell.zencompanion.sync.HistorySyncService
+import de.kjell.zencompanion.sync.OpenTabMirror
 import de.kjell.zencompanion.sync.ZenSpaces
 import de.kjell.zencompanion.ui.AppViewModel
+import de.kjell.zencompanion.ui.browser.AppOffer
 import de.kjell.zencompanion.ui.browser.BrowserDefaults
 import de.kjell.zencompanion.data.BrowserSettings
-import de.kjell.zencompanion.ui.browser.AppOffer
 import de.kjell.zencompanion.ui.browser.BrowserPages
+import de.kjell.zencompanion.util.PageTitle
 import de.kjell.zencompanion.ui.browser.BackgroundPlayback
 import de.kjell.zencompanion.ui.browser.PeekOrigin
 import de.kjell.zencompanion.ui.browser.PictureInPicture
 import de.kjell.zencompanion.ui.browser.ScrollHandover
 import de.kjell.zencompanion.ui.browser.SpacePeekOverlay
 import de.kjell.zencompanion.ui.browser.SpacePeekScrim
-import de.kjell.zencompanion.ui.bookmarks.BookmarkDestinationNames
-import de.kjell.zencompanion.ui.components.BookmarkSourceIcon
 import de.kjell.zencompanion.ui.components.DefaultBrowser
+import de.kjell.zencompanion.ui.components.nonBrowserApp
+import de.kjell.zencompanion.ui.components.nonBrowserAppLabel
 import de.kjell.zencompanion.ui.components.openURLExternally
 import de.kjell.zencompanion.ui.components.openURLInApp
-import de.kjell.zencompanion.ui.components.nonBrowserAppLabel
-import de.kjell.zencompanion.ui.components.nonBrowserApp
 import de.kjell.zencompanion.ui.screens.DrawerMotion
-import de.kjell.zencompanion.ui.screens.BookmarksPage
 import de.kjell.zencompanion.ui.screens.BrowserLinkAction
 import de.kjell.zencompanion.ui.screens.DrawerBackHandle
 import de.kjell.zencompanion.ui.screens.DrawerReturnStrip
 import de.kjell.zencompanion.ui.screens.LocalSpacesDrawer
+import de.kjell.zencompanion.ui.screens.BrowserHistorySheet
 import de.kjell.zencompanion.ui.screens.MiniBrowserScreen
+import de.kjell.zencompanion.ui.screens.OpenTabsHost
 import de.kjell.zencompanion.ui.screens.MozillaSignInScreen
 import de.kjell.zencompanion.ui.screens.SpacesBrowserScreen
 import de.kjell.zencompanion.ui.screens.SpacesDrawerState
@@ -96,31 +88,41 @@ import de.kjell.zencompanion.ui.screens.rememberSpacesDrawerState
 import de.kjell.zencompanion.ui.screens.webLinkAction
 import de.kjell.zencompanion.ui.sheets.SettingsSheet
 import de.kjell.zencompanion.ui.sheets.SignInHelpSheet
-import de.kjell.zencompanion.ui.sheets.SyncedActivityContent
 import de.kjell.zencompanion.data.BookmarksSource
 import de.kjell.zencompanion.data.BrowserControlsMode
 import de.kjell.zencompanion.data.ContentBlocking
+import de.kjell.zencompanion.data.SnapshotCache
 import de.kjell.zencompanion.data.LaunchDestination
 import de.kjell.zencompanion.widget.LauncherAction
 import de.kjell.zencompanion.data.reachable
 import de.kjell.zencompanion.data.OnboardingOpening
 import de.kjell.zencompanion.data.OnboardingStore
+import de.kjell.zencompanion.data.WhatsNewStore
 import de.kjell.zencompanion.ui.onboarding.OnboardingChoicesSaver
 import de.kjell.zencompanion.ui.onboarding.OnboardingFlow
 import de.kjell.zencompanion.ui.screens.Legal
 import de.kjell.zencompanion.ui.sendtab.SendTabHintBanner
 import de.kjell.zencompanion.ui.sendtab.SendTabHints
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.unit.dp
+import de.kjell.zencompanion.ui.sheets.WhatsNewSheet
 import de.kjell.zencompanion.ui.sheets.ZenSheet
 import de.kjell.zencompanion.ui.theme.ZenTheme
 import de.kjell.zencompanion.ui.theme.ZenLayout
+import de.kjell.zencompanion.widget.WidgetLink
+import de.kjell.zencompanion.widget.WidgetPublisher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
-/** A web link another app handed over that has not opened yet. */
-private const val PENDING_LINK_KEY = "pendingIncomingLink"
+/** Web links other apps handed over that have not opened yet. */
+private const val PENDING_LINKS_KEY = "pendingIncomingLinks"
 
 /**
  * Entry point: the spaces browser, signed in or not (port of `HomeView`).
@@ -135,6 +137,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        StoreScreenshots.prepare(applicationContext, intent)
         PrivateTabLock.load(applicationContext)
         appViewModel = ViewModelProvider(this, AppViewModel.Factory(applicationContext))
             .get(AppViewModel::class.java)
@@ -146,12 +149,17 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null) {
             openIncomingLink(intent)
         } else {
-            savedInstanceState.getString(PENDING_LINK_KEY)?.let(appViewModel::openLinkFromAnotherApp)
+            savedInstanceState.getStringArrayList(PENDING_LINKS_KEY)?.forEach(appViewModel::openLinkFromAnotherApp)
         }
         setContent {
             ZenTheme {
+                if (BuildConfig.DEBUG && StoreScreenshots.scene?.isPlainPage == true) {
+                    StoreScreenshots.PlainPage()
+                    return@ZenTheme
+                }
                 val viewModel = appViewModel
                 LaunchedEffect(Unit) { viewModel.bootstrap() }
+                if (BuildConfig.DEBUG) LaunchedEffect(Unit) { StoreScreenshots.run(applicationContext, viewModel) }
 
                 SpacesBrowserRoot(viewModel = viewModel)
             }
@@ -162,7 +170,7 @@ class MainActivity : FragmentActivity() {
         super.onSaveInstanceState(outState)
         // Only a link that has not opened yet is kept; consuming it clears the
         // value, so a restart never reopens the page.
-        outState.putString(PENDING_LINK_KEY, appViewModel.incomingLink.value)
+        outState.putStringArrayList(PENDING_LINKS_KEY, ArrayList(appViewModel.waitingIncomingLinks))
     }
 
     /**
@@ -175,7 +183,10 @@ class MainActivity : FragmentActivity() {
         openIncomingLink(intent)
     }
 
-    /** Only `VIEW` intents with an `http`/`https`, `tara` or `zsync` data URI carry a web link. */
+    /**
+     * Only `VIEW` intents with an `http`/`https`, `tara` or `zsync` data URI
+     * carry a web link; `tara://widget/…` is a widget's tap.
+     */
     private fun openIncomingLink(intent: Intent?) {
         // Reopening the app from Recents can replay the launch intent that
         // brought it there, with no saved instance state, so the old link
@@ -184,9 +195,17 @@ class MainActivity : FragmentActivity() {
         val launchedFromHistory = intent != null &&
             (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
         if (launchedFromHistory) return
+        // A tap on an app icon shortcut.
         LauncherAction.fromIntentAction(intent?.action)?.let {
             appViewModel.openLauncherAction(it)
             return
+        }
+        // A tap on one of the home-screen widgets.
+        if (intent?.action == Intent.ACTION_VIEW) {
+            WidgetLink.parse(intent.dataString)?.let {
+                appViewModel.openWidgetLink(it)
+                return
+            }
         }
         val address = incomingWebLink(intent?.action, intent?.scheme, intent?.dataString) ?: return
         appViewModel.openLinkFromAnotherApp(address)
@@ -269,24 +288,19 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
     val activityState by viewModel.activity.collectAsState()
     val signedIn = session != null
     // One bookmarks page per source that is on and usable, Custom first.
-    val bookmarkSources = remember(preferences.bookmarksCustomEnabled, preferences.bookmarksZenEnabled, session) {
+    val bookmarkSources = remember(preferences.bookmarksCustomEnabled, session) {
         BookmarksSource.effectiveSources(
             customEnabled = preferences.bookmarksCustomEnabled,
-            zenEnabled = preferences.bookmarksZenEnabled,
+            zenEnabled = true,
             isSignedIn = session != null,
             isDemo = session?.isDemo == true,
         )
     }
 
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showHistory by rememberSaveable { mutableStateOf(false) }
     var showSignIn by remember { mutableStateOf(false) }
     var showSignInHelp by remember { mutableStateOf(false) }
-    // The bookmarks page on its own, for when there is no pager to hold it
-    // (signed out, or an account without spaces).
-    var showBookmarksSheet by remember { mutableStateOf(false) }
-    // The source the standalone bookmarks sheet shows. With two sources on it
-    // starts on the one opened last; its chips switch between them.
-    var sheetSourceChoice by rememberSaveable { mutableStateOf<String?>(null) }
     val sessionNotice by viewModel.sessionNotice.collectAsState()
     val context = LocalContext.current
     val onboardingStore = remember { OnboardingStore(context.applicationContext) }
@@ -311,6 +325,27 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
     // The Settings row shows the same screens again: it must not count as the
     // first run, so finishing it leaves the "seen" flag untouched.
     var onboardingFromSettings by rememberSaveable { mutableStateOf(false) }
+    // The release notes, once, at a plain start of the app. After a moment, so
+    // the first frame has settled and the launch went where it goes. A debug
+    // build shows them again when started with `--ez showWhatsNew true`.
+    val keyboardScope = rememberCoroutineScope()
+    var showWhatsNew by rememberSaveable { mutableStateOf(false) }
+    val whatsNewStore = remember { WhatsNewStore(context.applicationContext, BuildConfig.VERSION_NAME) }
+    val whatsNewLifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(Unit) {
+        delay(600)
+        // Not while the reader is away: the notes count as shown from here on.
+        whatsNewLifecycle.withResumed {
+            val forced = BuildConfig.DEBUG &&
+                (context as? Activity)?.intent?.getBooleanExtra("showWhatsNew", false) == true
+            val covered = showOnboarding || showSettings || showSignIn
+            if (covered || session?.isDemo == true || !viewModel.mayShowWhatsNew) return@withResumed
+            if (!forced && !whatsNewStore.shouldPresent()) return@withResumed
+            whatsNewStore.markPresented()
+            viewModel.noteWhatsNewShown()
+            showWhatsNew = true
+        }
+    }
     val pages = remember { BrowserPages.shared(context, viewModel.browserRepository) }
     // The Settings zoom and desktop default for every page opened from now on.
     // Keyed, so they are written only when they change, and in a LaunchedEffect
@@ -349,13 +384,12 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
     val launchIntoLastPage = !launchDeferred &&
         launchDestination == LaunchDestination.LAST_TAB &&
         pages.store.lastUsedPage() != null
-    val launchIntoSpaces = signedIn && launchDestination == LaunchDestination.SPACES
-    // The browser is the app's screen; the spaces lie behind it on the right.
-    // With no page open the app starts on the spaces, otherwise on the
-    // overview of the open pages.
+    val launchIntoSpaces = launchDestination == LaunchDestination.SPACES
+    // The browser is the app's screen; the sidebar (the spaces and the open
+    // tabs) lies behind it on the right. With no page open the app starts on
+    // the sidebar, otherwise on the page.
     val drawer = rememberSpacesDrawerState(
-        initiallyOpen = !launchIntoSearch && !launchIntoLastPage &&
-            (openPages.isEmpty() || launchIntoSpaces),
+        initiallyOpen = launchIntoSpaces || (!launchIntoSearch && openPages.isEmpty()),
     )
 
     // A preview from the spaces or from a long-pressed link: whether its card
@@ -381,6 +415,32 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
     // The browser's pin path follows the account, including a sign-out that
     // happened while a page stayed open.
     SideEffect { pages.setSignedIn(signedIn) }
+
+    // "Sync open tabs": the open pages follow into Zen as normal tabs. A burst
+    // of navigation settles for a few seconds before it is written, and a
+    // failed write is tried again.
+    val mirrorOn = signedIn && preferences.syncOpenTabs &&
+        browser.snapshot.normalTabsCapability == ZenSpaces.NormalTabsCapability.ENABLED
+    val spaceIds by rememberUpdatedState(browser.snapshot.spaces.map { it.id })
+    LaunchedEffect(mirrorOn) {
+        if (!mirrorOn) return@LaunchedEffect
+        val mirror = OpenTabMirror.shared(context)
+        // On by default: the first run takes the pages open now as they are.
+        mirror.enable(pages.store.pages.value.map { it.id })
+        val remote = OpenTabMirror.remoteFor(context.applicationContext)
+        // collectLatest drops a pass a newer page list overtakes, which
+        // is also the wait that lets a burst of navigation settle.
+        pages.store.pages.collectLatest { list ->
+            delay(3_000L)
+            while (true) {
+                val outcome = mirror.sync(list, remote) {
+                    OpenTabMirror.spaceFor(SnapshotCache.lastSpaceId(context), spaceIds)
+                }
+                if (outcome != OpenTabMirror.Outcome.RETRY) break
+                delay(30_000L)
+            }
+        }
+    }
 
     // Android 12 and later: a fullscreen video over the page makes leaving the
     // app enter Picture in Picture. On older versions `onUserLeaveHint` asks.
@@ -408,12 +468,19 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
     /** Opens a page in the one browser and closes the drawer over it. */
     fun openPage(url: String?, title: String?, openedFromSpace: Boolean, appOffer: AppOffer? = null) {
         pages.updateSpaces(spaces, currentSpace.id)
-        pages.open(url, title, openedFromSpace, appOffer = appOffer)
-        // A sheet would cover the page; close it like tapping a link does. The
-        // bookmarks sheet goes too: an incoming VIEW intent or a received tab
-        // opens behind it otherwise.
+        // A space's pin that is still open as a page comes back as that page.
+        val pinnedPage = url?.let { link ->
+            pages.store.pages.value.firstOrNull {
+                it.pinnedUrl != null && PageTitle.sameDocument(it.pinnedUrl, link)
+            }
+        }
+        if (pinnedPage != null) {
+            pages.activate(pinnedPage.id)
+        } else {
+            pages.open(url, title, openedFromSpace, appOffer = appOffer)
+        }
+        // A sheet would cover the page; close it like tapping a link does.
         showSettings = false
-        showBookmarksSheet = false
         drawer.showRequestedPage()
     }
 
@@ -481,13 +548,9 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
         }
     }
 
-    // Showing the spaces leaves the browser, as going home did: the pages that
-    // stay are saved and put to sleep, the others go. A space's preview belongs
-    // to the spaces: with them gone, its card closes.
+    // A space's preview belongs to the spaces: with them gone, its card closes.
     LaunchedEffect(drawer.isOpen) {
-        if (drawer.isOpen) {
-            if (pages.active != null) pages.leaveBrowser()
-        } else if (pages.peek != null && pages.peekOrigin !is PeekOrigin.Link) {
+        if (!drawer.isOpen && pages.peek != null && pages.peekOrigin !is PeekOrigin.Link) {
             peekCloseRequest += 1
         }
     }
@@ -505,7 +568,6 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
                     viewModel.reload()
                     viewModel.appCameToForeground()
                     HistorySyncService.requestSync(context)
-                    pages.closeExpired()
                 }
                 // Start and every return to the foreground: collect tabs other
                 // devices sent while the app was away (or just now).
@@ -550,10 +612,7 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
                 // up: the browser opened it on its first frame. Only when it
                 // could not (the onboarding was up) it opens here.
                 LaunchDestination.SEARCH -> if (pages.active == null) openBrowser(null, null)
-                // The tab switcher is where the browser starts already. Only
-                // saved spaces, changed in the onboarding, are open over it.
-                LaunchDestination.TABS -> if (openPages.isNotEmpty() && drawer.isOpen) drawer.close()
-                // The page on screen when the app last left; the tab switcher
+                // The page on screen when the app last left; the sidebar
                 // when nothing stayed. The browser opened onto it already.
                 LaunchDestination.LAST_TAB -> {
                     val last = pages.store.lastUsedPage()
@@ -578,6 +637,7 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
         viewModel.consumeIncomingLink()
         // A sheet would cover the page; openPage closes it too.
         showSettings = false
+        showWhatsNew = false
         openBrowser(url, null, fromAnotherApp = true)
     }
 
@@ -599,19 +659,58 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
         }
     }
 
-    // The archive in the history sheet belongs to the account, but the sheet
-    // belongs to the browser: its content is handed over here, built from the
-    // account's state, so the browser never owns the data.
-    val zenArchive: (@Composable (onOpenUrl: (String) -> Unit) -> Unit)? = if (signedIn) {
-        { onOpenUrl ->
-            SyncedActivityContent(
-                state = activityState,
-                onLoad = { viewModel.loadActivity() },
-                onOpenUrl = { url, _ -> onOpenUrl(url) },
-            )
+    // A tap on a home-screen widget, acted on once the spaces screen is up.
+    // Each lands where the same action in the app leads (iOS `takeWidgetLink`).
+    val widgetLink by viewModel.widgetLink.collectAsState()
+    LaunchedEffect(widgetLink, showOnboarding) {
+        val link = widgetLink ?: return@LaunchedEffect
+        if (showOnboarding) return@LaunchedEffect
+        viewModel.consumeWidgetLink()
+        // A launch destination still waiting would undo where the widget leads.
+        viewModel.consumeLaunchDestination()
+        showSettings = false
+        showWhatsNew = false
+        when (link) {
+            // A new tab with the field focused and the keyboard up.
+            WidgetLink.Search -> {
+                openBrowser(null, null)
+            }
+            // The sidebar lists the open tabs beside the space.
+            WidgetLink.Tabs -> {
+                pages.endPeek()
+                if (browser.bookmarksPage != null) viewModel.hideBookmarks()
+                drawer.open()
+            }
+            // The space looked at last, never the bookmarks page.
+            WidgetLink.Spaces -> {
+                if (browser.bookmarksPage != null) viewModel.hideBookmarks()
+                drawer.open()
+            }
+            WidgetLink.Bookmarks -> {
+                if (bookmarkSources.isNotEmpty()) viewModel.showBookmarks(0)
+                drawer.open()
+            }
+            // The search essentials live in Settings.
+            WidgetLink.Essentials -> {
+                showSettings = true
+            }
+            is WidgetLink.Space -> {
+                val index = spaces.indexOfFirst { it.id == link.id }
+                if (index >= 0) viewModel.selectSpace(index)
+                drawer.open()
+            }
+            // Handed over as a link from another app before it gets here.
+            is WidgetLink.Open -> Unit
         }
-    } else {
-        null
+    }
+
+    // What the widgets show: the search essentials as the search shows them,
+    // and the spaces. Written after a short pause, so a burst of changes is
+    // drawn once.
+    val widgetEssentials = searchEssentials.tiles(browser.snapshot, signedIn)
+    LaunchedEffect(widgetEssentials, signedIn, spaces) {
+        delay(400)
+        WidgetPublisher.update(context, widgetEssentials, signedIn, spaces)
     }
 
     // Tabs another device sent: every one becomes an open page, the newest
@@ -645,6 +744,15 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
         sendHint = null
     }
 
+    OpenTabsHost(
+        pages = pages,
+        browserRepository = viewModel.browserRepository,
+        signedIn = signedIn,
+        spaces = spaces,
+        drawer = drawer,
+        onHistory = { showHistory = true },
+        onSettings = { showSettings = true },
+    ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val widthPx = constraints.maxWidth.toFloat()
@@ -672,26 +780,14 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
             onEnterDemo = { viewModel.enterDemo() },
             onSelectSpace = { viewModel.selectSpace(it) },
             bookmarkSources = bookmarkSources,
-            onShowBookmarks = { page ->
-                // With a pager, the switcher animates to that page. Without
-                // one (signed out, no spaces) the first source opens on its
-                // own; with both sources on, the reader picks which one.
-                if (signedIn && spaces.isNotEmpty()) {
-                    viewModel.showBookmarks(page)
-                } else if (bookmarkSources.isNotEmpty()) {
-                    // Keep the last used source when it is still on.
-                    if (bookmarkSources.none { it.storageValue == sheetSourceChoice }) {
-                        sheetSourceChoice = bookmarkSources.first().storageValue
-                    }
-                    showBookmarksSheet = true
-                }
-            },
+            onShowBookmarks = { viewModel.showBookmarks(it) },
             onRefresh = { viewModel.refresh() },
             onDeleteTab = { id -> viewModel.deleteTab(id) },
             onRenameTab = { id, label -> viewModel.renameTab(id, label) },
             onMoveTab = { id, spaceId, folderId -> viewModel.moveTab(id, spaceId, folderId) },
             onPinTab = { id, spaceId -> viewModel.pinTab(id, spaceId) },
             onOpenBrowser = { url, title -> openBrowser(url, title, openedFromSpace = url != null) },
+            onOpenBookmark = { url, title -> openBrowser(url, title, savedLink = true) },
             onDismissSyncSetupHint = { viewModel.dismissSyncSetupHint() },
             // The browser card covers this strip while the spaces are open.
             contentStartInset = widthDp - travelDp,
@@ -701,11 +797,13 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
                     rememberDrawerClosePan(
                         drawer = drawer,
                         // The pager takes a rightward swipe unless it is on
-                        // its leftmost page (bookmarks, or the first space);
-                        // without one, nothing does.
-                        pager = signedIn && spaces.isNotEmpty(),
-                        canStart = !signedIn || spaces.isEmpty() || browser.bookmarksPage == 0 ||
-                            (bookmarkSources.isEmpty() && browser.selectedIndex == 0),
+                        // its leftmost page: bookmarks, or the first space
+                        // (or what stands in for the spaces).
+                        canStart = if (bookmarkSources.isNotEmpty()) {
+                            browser.bookmarksPage == 0
+                        } else {
+                            spaces.isEmpty() || browser.selectedIndex == 0
+                        },
                     ),
                 )
                 .then(behindPeek),
@@ -718,8 +816,8 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
                 pages = pages,
                 signedIn = signedIn,
                 // A launch that lands on a page shows it from the first frame.
-                startsInOverview = !(launchIntoSearch || launchIntoLastPage),
                 startsOnLastPage = launchIntoLastPage,
+                startsWithNewPage = launchIntoSearch,
                 launchUrl = null,
                 launchTitle = null,
                 currentSpace = currentSpace,
@@ -728,16 +826,10 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
                 forceDark = preferences.forceDark,
                 forceDarkSchedule = preferences.forceDarkSchedule,
                 minimalChrome = preferences.controlsMode == BrowserControlsMode.MINIMAL,
-                tabLayout = preferences.tabLayout,
                 linkPreviews = preferences.linkPreviews,
-                sendTabProvider = viewModel.sendTabProvider,
-                essentials = searchEssentials.tiles(browser.snapshot, signedIn),
+                essentials = widgetEssentials,
                 onDismiss = {},
-                onOpenSettings = { showSettings = true },
-                zenArchive = zenArchive,
-                dockOpensHistory = preferences.dockOpensHistory,
-                keptPageLifetime = preferences.keptPageLifetime,
-                onSetKeptPageLifetime = { viewModel.setKeptPageLifetime(it) },
+                onOpenUrl = { url -> openBrowser(url, null) },
                 onSelectSpace = { viewModel.selectSpace(it) },
                 modifier = Modifier
                     .fillMaxSize()
@@ -792,7 +884,11 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
                     // Only a changed choice is written, like every other setting.
                     val blocking = choices.blocking(ContentBlocking.settings.value, onboardingStart)
                     if (blocking != ContentBlocking.settings.value) ContentBlocking.update(blocking)
-                    if (!onboardingFromSettings) onboardingStore.markCompleted()
+                    if (!onboardingFromSettings) {
+                        onboardingStore.markCompleted()
+                        // It told what is new already.
+                        whatsNewStore.markPresented()
+                    }
                     onboardingFromSettings = false
                     showOnboarding = false
                 },
@@ -835,7 +931,6 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
                 onDismissing = { peekShown = false },
                 onClose = { pages.endPeek() },
                 signedIn = signedIn,
-                sendTabProvider = viewModel.sendTabProvider,
                 onOpenInNewPage = if (peekFromSpace) null else {
                     {
                         // The preview becomes a page of its own beside this
@@ -953,7 +1048,38 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
             )
         }
     }
+    }
 
+    if (showHistory) {
+        BrowserHistorySheet(
+            onOpenUrl = { url ->
+                showHistory = false
+                openBrowser(url, null)
+            },
+            onClose = { showHistory = false },
+        )
+    }
+
+
+    if (showWhatsNew) {
+        // Also for a sheet that came back with the saved state.
+        LaunchedEffect(Unit) { viewModel.noteWhatsNewShown() }
+        WhatsNewSheet(onDismiss = { showWhatsNew = false })
+        // A launch into the search: its field kept the focus, but the sheet
+        // took its keyboard.
+        val window = LocalWindowInfo.current
+        val keyboard = LocalSoftwareKeyboardController.current
+        DisposableEffect(Unit) {
+            onDispose {
+                if (pages.active?.viewModel?.state?.value?.isAddressFocused == true) {
+                    keyboardScope.launch {
+                        snapshotFlow { window.isWindowFocused }.first { it }
+                        keyboard?.show()
+                    }
+                }
+            }
+        }
+    }
 
     if (showSettings) {
         SettingsSheet(
@@ -973,23 +1099,17 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
             onSetOpenSpaceLinksExternally = { viewModel.setOpenSpaceLinksExternally(it) },
             onSetEssentialsColumns = { viewModel.setEssentialsColumns(it) },
             onSetSaveKind = { viewModel.setSaveKind(it) },
-            onSetBookmarkSourceEnabled = { source, enabled -> viewModel.setBookmarkSourceEnabled(source, enabled) },
-            onSetBookmarksZenToolbarOnly = { viewModel.setBookmarksZenToolbarOnly(it) },
+            onSetSyncOpenTabs = { viewModel.setSyncOpenTabs(it) },
+            onSetCustomBookmarksEnabled = { viewModel.setCustomBookmarksEnabled(it) },
             onSetLaunchDestination = { viewModel.setLaunchDestination(it) },
             onSetSpacesFullScreen = { viewModel.setSpacesFullScreen(it) },
             onSetPeekSpaceTabs = { viewModel.setPeekSpaceTabs(it) },
-            onSetSyncHistory = { viewModel.setSyncHistory(it) },
-            onSetKeptPageLifetime = { viewModel.setKeptPageLifetime(it) },
-            onSetDockOpensHistory = { viewModel.setDockOpensHistory(it) },
             onSetForceDark = { viewModel.setForceDark(it) },
             onSetForceDarkSchedule = { viewModel.setForceDarkSchedule(it) },
             onSetControlsMode = { viewModel.setControlsMode(it) },
-            onSetTabLayout = { viewModel.setTabLayout(it) },
             onSetPageZoom = { viewModel.setPageZoom(it) },
             onSetRequestDesktopSite = { viewModel.setRequestDesktopSite(it) },
             onSetLinkPreviews = { viewModel.setLinkPreviews(it) },
-            onSetSaveClosedTabs = { viewModel.setSaveClosedTabs(it) },
-            onSetKeepPinnedTabs = { viewModel.setKeepPinnedTabs(it) },
             onClearWebsiteData = { de.kjell.zencompanion.ui.browser.clearBrowserWebsiteData(context) },
             onClearRecentData = { de.kjell.zencompanion.ui.browser.clearRecentBrowserData(context, it) },
             onSignOut = {
@@ -1042,51 +1162,6 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
         )
     }
 
-    val sheetSource = bookmarkSources.firstOrNull { it.storageValue == sheetSourceChoice }
-        ?: bookmarkSources.firstOrNull()
-    if (showBookmarksSheet && sheetSource != null) {
-        ZenSheet(
-            onDismiss = { showBookmarksSheet = false },
-            skipPartiallyExpanded = true,
-        ) {
-            Column(Modifier.fillMaxSize()) {
-                if (bookmarkSources.size > 1) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 24.dp, end = 24.dp, top = 8.dp),
-                    ) {
-                        bookmarkSources.forEach { source ->
-                            FilterChip(
-                                selected = source == sheetSource,
-                                onClick = { sheetSourceChoice = source.storageValue },
-                                label = { Text(BookmarkDestinationNames.shortTitle(source)) },
-                                leadingIcon = {
-                                    BookmarkSourceIcon(source = source, size = 16.dp)
-                                },
-                            )
-                        }
-                    }
-                }
-                // Keyed by the source: the page's holder and its coroutine
-                // scope must not survive a source switch, or the old holder's
-                // collectors stay alive and multiply the page's reads.
-                key(sheetSource) {
-                    BookmarksPage(
-                        source = sheetSource,
-                        showsSourceInTitle = false,
-                        onOpenUrl = { url, title ->
-                            showBookmarksSheet = false
-                            openBrowser(url, title, savedLink = true)
-                        },
-                        onClose = { showBookmarksSheet = false },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-    }
 }
 
 /** How far the finger has come toward closing the drawer, across drag events. */
@@ -1096,9 +1171,8 @@ private class DrawerPanTravel {
 
 /**
  * A swipe to the right on the spaces brings the browser back with the finger.
- * It starts only where the spaces pager cannot scroll right (its first space)
- * or where there is none (signed out, no spaces), so paging between spaces and
- * vertical scrolling stay untouched. Once past the end, a release closes the
+ * It starts only where the spaces pager cannot scroll right (its first page),
+ * so paging between spaces and vertical scrolling stay untouched. Once past the end, a release closes the
  * drawer when it went far enough or flicked toward the browser.
  *
  * With a pager the drag arrives as the scroll the pager could not take; without
@@ -1107,9 +1181,7 @@ private class DrawerPanTravel {
 @Composable
 private fun rememberDrawerClosePan(
     drawer: SpacesDrawerState,
-    /** A spaces pager is on screen and takes a rightward swipe. */
-    pager: Boolean,
-    /** The first space is in view, or there is no pager at all. */
+    /** The pager's first page is in view. */
     canStart: Boolean,
 ): Modifier {
     // Read when the drag arrives, not when this is built: the pager moves on.
@@ -1176,29 +1248,5 @@ private fun rememberDrawerClosePan(
         }
     }
 
-    val drag: Modifier = if (pager) {
-        Modifier
-    } else {
-        Modifier.pointerInput(drawer, canStart) {
-            if (!canStart) return@pointerInput
-            val tracker = VelocityTracker()
-            var dragged = 0f
-            detectHorizontalDragGestures(
-                onDragStart = {
-                    dragged = 0f
-                    tracker.resetTracking()
-                },
-                onDragEnd = { drawer.endTracking(-tracker.calculateVelocity().x) },
-                onDragCancel = { drawer.endTracking(0f) },
-            ) { change, amount ->
-                change.consume()
-                if (!drawer.isOpen) return@detectHorizontalDragGestures
-                dragged = (dragged + amount).coerceAtLeast(0f)
-                tracker.addPosition(change.uptimeMillis, change.position)
-                drawer.track(-dragged)
-            }
-        }
-    }
-
-    return Modifier.nestedScroll(connection).then(drag)
+    return Modifier.nestedScroll(connection)
 }

@@ -22,6 +22,8 @@ enum PreferenceKeys {
     static let syncHistory = "sync_history"
     /// The newest page (ms, as text) the last history sync had already written.
     static let historyUploadedThrough = "history_uploaded_through"
+    /// When the desktop's history last changed, as the last sync saw it.
+    static let historySeenModified = "history_seen_modified"
     /// Private tabs open only after Face ID (or the device passcode).
     static let lockPrivateTabs = "lock_private_tabs"
     static let unlockPrivateTabsManually = "unlock_private_tabs_manually"

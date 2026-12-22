@@ -13,14 +13,12 @@ import de.kjell.zencompanion.data.CookieBannerMode
 import de.kjell.zencompanion.data.DemoCatalog
 import de.kjell.zencompanion.data.EssentialsColumns
 import de.kjell.zencompanion.data.ForceDarkSchedule
-import de.kjell.zencompanion.data.KeptPageLifetime
 import de.kjell.zencompanion.data.LaunchDestination
 import de.kjell.zencompanion.data.OnboardingChoices
 import de.kjell.zencompanion.data.OpenPagesStore
 import de.kjell.zencompanion.data.SaveKind
 import de.kjell.zencompanion.data.SearchEngine
 import de.kjell.zencompanion.data.SnapshotCache
-import de.kjell.zencompanion.data.TabLayout
 import de.kjell.zencompanion.sync.SpacesSyncService
 import de.kjell.zencompanion.sync.ReceivedTab
 import de.kjell.zencompanion.sync.SendTabDevice
@@ -439,16 +437,6 @@ class AppViewModelTests {
     }
 
     @Test
-    fun tabsAskForNothing() = runTest(mainDispatcherRule.testDispatcher) {
-        val vm = newViewModel(browser = oneSpaceBrowser(), preferences = launchPreferences(LaunchDestination.TABS))
-        vm.completeSignIn(snapshot())
-        advanceUntilIdle()
-
-        vm.appCameToForeground()
-        assertNull(vm.launchPending.value)
-    }
-
-    @Test
     fun lastTabAsksForTheLastTab() = runTest(mainDispatcherRule.testDispatcher) {
         val vm = newViewModel(browser = oneSpaceBrowser(), preferences = launchPreferences(LaunchDestination.LAST_TAB))
         vm.completeSignIn(snapshot())
@@ -543,6 +531,22 @@ class AppViewModelTests {
         assertEquals("https://example.com/from-another-app", vm.incomingLink.value)
         assertEquals(0, browser.refreshCalls)
 
+        vm.consumeIncomingLink()
+        assertNull(vm.incomingLink.value)
+    }
+
+    @Test
+    fun linksWaitingTogetherAreAllKeptInOrder() = runTest(mainDispatcherRule.testDispatcher) {
+        val vm = newViewModel()
+        val first = "https://example.com/1"
+        val second = "https://example.com/2"
+
+        listOf(first, second, first).forEach(vm::openLinkFromAnotherApp)
+
+        assertEquals(listOf(first, second), vm.waitingIncomingLinks)
+        assertEquals(first, vm.incomingLink.value)
+        vm.consumeIncomingLink()
+        assertEquals(second, vm.incomingLink.value)
         vm.consumeIncomingLink()
         assertNull(vm.incomingLink.value)
     }
@@ -982,7 +986,6 @@ class AppViewModelTests {
     fun onboardingStartsFromWhatIsSaved() = runTest(mainDispatcherRule.testDispatcher) {
         val vm = newViewModel()
         vm.setSearchEngine(SearchEngine.ECOSIA)
-        vm.setKeptPageLifetime(KeptPageLifetime.THREE_DAYS)
         vm.setLaunchDestination(LaunchDestination.LAST_TAB)
 
         val choices = vm.onboardingChoices(
@@ -995,7 +998,6 @@ class AppViewModelTests {
                 // Ads and trackers share a switch: on only when both are.
                 blocksAdsAndTrackers = false,
                 cookies = CookieBannerMode.ACCEPT,
-                keptPageLifetime = KeptPageLifetime.THREE_DAYS,
                 launchDestination = LaunchDestination.LAST_TAB,
             ),
             choices,
@@ -1010,7 +1012,6 @@ class AppViewModelTests {
         vm.saveOnboarding(
             initial.copy(
                 searchEngineId = SearchEngine.BRAVE.id,
-                keptPageLifetime = KeptPageLifetime.TWELVE_HOURS,
                 launchDestination = LaunchDestination.SEARCH,
             ),
             initial,
@@ -1018,7 +1019,6 @@ class AppViewModelTests {
 
         val saved = vm.preferences.value
         assertEquals(SearchEngine.BRAVE, saved.searchEngine)
-        assertEquals(KeptPageLifetime.TWELVE_HOURS, saved.keptPageLifetime)
         assertEquals(LaunchDestination.SEARCH, saved.launchDestination)
     }
 
@@ -1176,15 +1176,8 @@ private class FakePreferencesRepository : PreferencesRepository {
         state = state.copy(saveKind = kind)
     }
 
-    override fun setBookmarksZenToolbarOnly(enabled: Boolean) {
-        state = state.copy(bookmarksZenToolbarOnly = enabled)
-    }
-
-    override fun setBookmarkSourceEnabled(source: BookmarksSource, enabled: Boolean) {
-        state = when (source) {
-            BookmarksSource.LOCAL -> state.copy(bookmarksCustomEnabled = enabled)
-            BookmarksSource.ZEN -> state.copy(bookmarksZenEnabled = enabled)
-        }
+    override fun setCustomBookmarksEnabled(enabled: Boolean) {
+        state = state.copy(bookmarksCustomEnabled = enabled)
     }
 
     override fun setLaunchDestination(destination: LaunchDestination) {
@@ -1199,10 +1192,6 @@ private class FakePreferencesRepository : PreferencesRepository {
         state = state.copy(peekSpaceTabs = enabled)
     }
 
-    override fun setKeptPageLifetime(lifetime: KeptPageLifetime) {
-        state = state.copy(keptPageLifetime = lifetime)
-    }
-
     override fun setForceDark(enabled: Boolean) {
         state = state.copy(forceDark = enabled)
     }
@@ -1215,10 +1204,6 @@ private class FakePreferencesRepository : PreferencesRepository {
         state = state.copy(controlsMode = mode)
     }
 
-    override fun setTabLayout(layout: TabLayout) {
-        state = state.copy(tabLayout = layout)
-    }
-
     override fun setPageZoom(zoom: Int) {
         state = state.copy(pageZoom = zoom)
     }
@@ -1227,20 +1212,8 @@ private class FakePreferencesRepository : PreferencesRepository {
         state = state.copy(requestDesktopSite = enabled)
     }
 
-    override fun setKeepPinnedTabs(enabled: Boolean) {
-        state = state.copy(keepPinnedTabs = enabled)
-    }
-
-    override fun setSaveClosedTabs(enabled: Boolean) {
-        state = state.copy(saveClosedTabs = enabled)
-    }
-
     override fun setLinkPreviews(enabled: Boolean) {
         state = state.copy(linkPreviews = enabled)
-    }
-
-    override fun setDockOpensHistory(enabled: Boolean) {
-        state = state.copy(dockOpensHistory = enabled)
     }
 
     override fun syncSetupHintDismissed(): Boolean = syncSetupDismissedFlag

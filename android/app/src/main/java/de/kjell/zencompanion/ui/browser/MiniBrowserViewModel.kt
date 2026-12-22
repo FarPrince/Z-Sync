@@ -11,13 +11,17 @@ import de.kjell.zencompanion.R
 import de.kjell.zencompanion.data.BrowserHistory
 import de.kjell.zencompanion.data.BrowserVisit
 import de.kjell.zencompanion.data.SaveKind
+import de.kjell.zencompanion.data.AppContextHolder
 import de.kjell.zencompanion.data.SearchEngines
 import de.kjell.zencompanion.data.SearchSuggestions
+import de.kjell.zencompanion.data.visitSuggestions
 import de.kjell.zencompanion.data.BookmarkDestination
 import de.kjell.zencompanion.data.AddressEntry
 import de.kjell.zencompanion.data.AddressKind
 import de.kjell.zencompanion.data.AddressQuery
 import de.kjell.zencompanion.data.AddressScope
+import de.kjell.zencompanion.data.SiteSearch
+import de.kjell.zencompanion.data.SiteSearches
 import de.kjell.zencompanion.data.AddressSearch
 import de.kjell.zencompanion.data.BookmarksSource
 import de.kjell.zencompanion.sync.BookmarkNode
@@ -94,9 +98,12 @@ data class AddressSuggestion(
     val kind: AddressKind? = null,
     /** What a space row does: the space's index. */
     val command: String? = null,
+    /** The site a row offers to search: Tab or a tap puts it before the text. */
+    val site: SiteSearch? = null,
 ) {
     val id: String
         get() = when {
+            site != null -> "site:${site.name}"
             command != null -> "${kind?.name?.lowercase()}:$command"
             visit != null -> "${(kind ?: AddressKind.HISTORY).name.lowercase()}:${visit.url}"
             else -> "search:$text"
@@ -196,6 +203,8 @@ class MiniBrowserViewModel(
     private val readerParseDispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** Where a bookmark read or write to disk runs; tests hand in their own. */
     private val bookmarkDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** Where the address field's local matching runs; tests hand in their own. */
+    private val suggestionMatchDispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** Whether an account can take a save; asked each time, so a sign-out lands. */
     private val isSignedIn: () -> Boolean = { true },
     /** The Settings default a new page starts with. */
@@ -267,6 +276,10 @@ class MiniBrowserViewModel(
         val historySuggestions: List<BrowserVisit> = emptyList(),
         /** The scope the field recognized, worn as a pill before the text. */
         val addressScope: AddressScope? = null,
+        /** The site the field searches, worn as a pill before the text. */
+        val siteSearch: SiteSearch? = null,
+        /** The site the text names, offered for Tab or a tap. */
+        val siteOffer: SiteSearch? = null,
         /** Bookmarks, tabs and spaces for the same text, above the history. */
         val sourceSuggestions: List<AddressEntry> = emptyList(),
         val suggestions: List<String> = emptyList(),
@@ -548,12 +561,21 @@ class MiniBrowserViewModel(
     fun onAddressTextChange(value: TextFieldValue) {
         // A scope word followed by a space becomes a pill, and only the rest
         // stays in the field.
-        val pill = if (_state.value.addressScope == null) AddressQuery.pill(value.text) else null
+        val plain = _state.value.addressScope == null && _state.value.siteSearch == null
+        val pill = if (plain) AddressQuery.pill(value.text) else null
+        // A site keyword and a space does the same for a site search.
+        val sites = if (plain) siteSearches() else emptyList()
+        val keyword = if (plain && pill == null) SiteSearches.keywordPill(value.text, sites) else null
         _state.update {
-            if (pill == null) {
-                it.copy(addressText = value)
-            } else {
-                it.copy(addressScope = pill.scope, addressText = TextFieldValue(pill.text, TextRange(pill.text.length)))
+            when {
+                pill != null ->
+                    it.copy(addressScope = pill.scope, addressText = TextFieldValue(pill.text, TextRange(pill.text.length)))
+                keyword != null ->
+                    it.copy(siteSearch = keyword.first, siteOffer = null, addressText = TextFieldValue(keyword.second, TextRange(keyword.second.length)))
+                else -> it.copy(
+                    addressText = value,
+                    siteOffer = if (plain) SiteSearches.offer(value.text, sites) else null,
+                )
             }
         }
         refreshSuggestions()
@@ -561,19 +583,43 @@ class MiniBrowserViewModel(
 
     /** Backspace on an empty field takes the pill off, and the field searches everything again. */
     fun clearAddressScope() {
-        if (_state.value.addressScope == null) return
-        _state.update { it.copy(addressScope = null) }
+        if (_state.value.addressScope == null && _state.value.siteSearch == null) return
+        _state.update { it.copy(addressScope = null, siteSearch = null) }
         refreshSuggestions()
+    }
+
+    /** Tab, or a tap on the offered row: the field now searches that site, with an empty text. */
+    fun acceptSiteOffer() {
+        val site = _state.value.siteOffer ?: return
+        suggestionsSuspended = false
+        _state.update {
+            it.copy(siteSearch = site, siteOffer = null, addressText = TextFieldValue(""))
+        }
+        refreshSuggestions()
+    }
+
+    /** The built-in sites and the installed engines, with the custom ones read when the field is typed in. */
+    private fun siteSearches(): List<SiteSearch> {
+        val ctx = runCatching { AppContextHolder.appContext }.getOrNull()
+        return SiteSearches.all(if (ctx != null) SearchEngines.all(ctx) else SearchEngines.builtIn)
     }
 
     fun onAddressFocusChange(focused: Boolean) {
         if (focused == _state.value.isAddressFocused) return
         if (!focused) suggestionsSuspended = false
-        val text = if (focused) effectiveUrl() else displayHost(effectiveUrl())
+        // A results page of the default engine opens on the query that made
+        // it, not on the results address.
+        val text = if (focused) {
+            effectiveUrl().let { url -> SearchEngines.current.queryFrom(url) ?: url }
+        } else {
+            displayHost(effectiveUrl())
+        }
         _state.update {
             it.copy(
                 isAddressFocused = focused,
                 addressScope = null,
+                siteSearch = null,
+                siteOffer = null,
                 addressAtFocus = if (focused) text else "",
                 suggestions = if (focused) it.suggestions else emptyList(),
                 historySuggestions = if (focused) it.historySuggestions else emptyList(),
@@ -727,16 +773,28 @@ class MiniBrowserViewModel(
         }
     }
 
+    /** Drops every suggestion list and keeps them closed until the field is edited again. */
+    private fun closeSuggestions() {
+        suggestionsSuspended = true
+        suggestionJob?.cancel()
+        clearSuggestionLists()
+        publishSuggestionRows()
+    }
+
+    private fun clearSuggestionLists() {
+        _state.update { it.copy(suggestions = emptyList(), historySuggestions = emptyList(), sourceSuggestions = emptyList()) }
+    }
 
     /**
      * Resolves raw address input to a fully-qualified URL (or search URL).
      * The caller loads the returned value; empty means nothing to load.
      */
     fun submitAddress(input: String): String {
-        suggestionsSuspended = true
-        suggestionJob?.cancel()
-        _state.update { it.copy(suggestions = emptyList(), historySuggestions = emptyList(), sourceSuggestions = emptyList()) }
-        publishSuggestionRows()
+        closeSuggestions()
+        // A site search opens the site's results, or its front page with no words.
+        _state.value.siteSearch?.let { site ->
+            return if (input.isBlank()) site.home else site.formatQuery(input)
+        }
         return formatBrowserInput(input)
     }
 
@@ -760,10 +818,7 @@ class MiniBrowserViewModel(
 
     /** A page from the history, picked from the list: its address to open. */
     fun selectVisit(visit: BrowserVisit): String {
-        suggestionsSuspended = true
-        suggestionJob?.cancel()
-        _state.update { it.copy(suggestions = emptyList(), historySuggestions = emptyList(), sourceSuggestions = emptyList()) }
-        publishSuggestionRows()
+        closeSuggestions()
         return visit.url
     }
 
@@ -775,32 +830,46 @@ class MiniBrowserViewModel(
     private fun refreshSuggestions() {
         suggestionJob?.cancel()
         if (suggestionsSuspended || !_state.value.isAddressFocused) {
-            _state.update { it.copy(suggestions = emptyList(), historySuggestions = emptyList(), sourceSuggestions = emptyList()) }
+            clearSuggestionLists()
+            publishSuggestionRows()
+            return
+        }
+        // A site search asks nothing of the engine and lists nothing of the sources.
+        if (_state.value.siteSearch != null) {
+            clearSuggestionLists()
             publishSuggestionRows()
             return
         }
         val raw = _state.value.addressText.text
-        // Local, so it answers right away and also for a typed address.
         val query = _state.value.addressScope?.let { AddressQuery(it, raw.trim()) } ?: AddressQuery.parse(raw)
         val scope = query.scope
-        val history = when (scope) {
-            null -> BrowserHistory.suggestions(raw, _state.value.currentUrl)
-            AddressScope.HISTORY -> BrowserHistory.suggestions(
-                query.text, _state.value.currentUrl, AddressSearch.SCOPED_LIMIT,
-            )
-            else -> emptyList()
-        }
-        val sources = AddressSearch.match(addressEntries(), query, _state.value.currentUrl)
-        _state.update { it.copy(historySuggestions = history, sourceSuggestions = sources) }
-        publishSuggestionRows()
+        val current = _state.value.currentUrl
+        // Snapshots taken here, so the matching never reads state the screen is
+        // still changing. Both lists are immutable.
+        val entries = addressEntries()
+        val visits = BrowserHistory.visits.value
         // A scope searches its own source only: the engine has nothing to add.
         val url = if (scope != null) null else SearchSuggestions.requestUrl(raw, SearchEngines.current)
-        if (url == null) {
-            _state.update { it.copy(suggestions = emptyList()) }
-            publishSuggestionRows()
-            return
-        }
         suggestionJob = viewModelScope.launch {
+            // Local, so it answers without waiting for the engine and also for
+            // a typed address. Off the main thread: every keystroke scans the
+            // whole history and every bookmark, and the next one cancels it.
+            val (history, sources) = withContext(suggestionMatchDispatcher) {
+                val pages = when (scope) {
+                    null -> visitSuggestions(visits, raw, current)
+                    AddressScope.HISTORY -> visitSuggestions(visits, query.text, current, AddressSearch.SCOPED_LIMIT)
+                    else -> emptyList()
+                }
+                pages to AddressSearch.match(entries, query, current)
+            }
+            if (_state.value.addressText.text != raw || !_state.value.isAddressFocused) return@launch
+            _state.update {
+                // The same update drops the engine's phrases when there is nothing to ask.
+                val kept = if (url == null) emptyList() else it.suggestions
+                it.copy(historySuggestions = history, sourceSuggestions = sources, suggestions = kept)
+            }
+            publishSuggestionRows()
+            if (url == null) return@launch
             if (suggestionDebounceMs > 0) delay(suggestionDebounceMs)
             val body = try {
                 suggestionClient.fetch(url)
@@ -846,6 +915,8 @@ class MiniBrowserViewModel(
             }
             val unseen = state.suggestions.filter { named.add(it.lowercase()) }
             rows += SearchSuggestions.fitting(unseen, rows.size).map { AddressSuggestion(it) }
+            // The site the text names is the row right above the bar.
+            state.siteOffer?.let { rows.add(0, AddressSuggestion(it.name, kind = null, site = it)) }
             state.copy(suggestionRows = rows)
         }
     }
@@ -866,10 +937,7 @@ class MiniBrowserViewModel(
 
     /** A space row, picked from the list: the field closes like for a page. */
     fun selectCommand() {
-        suggestionsSuspended = true
-        suggestionJob?.cancel()
-        _state.update { it.copy(suggestions = emptyList(), historySuggestions = emptyList(), sourceSuggestions = emptyList()) }
-        publishSuggestionRows()
+        closeSuggestions()
     }
 
     /** Back precedence: menus → address focus → web history → dismiss. */
