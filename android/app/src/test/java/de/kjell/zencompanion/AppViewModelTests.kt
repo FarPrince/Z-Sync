@@ -387,13 +387,13 @@ class AppViewModelTests {
     fun saveKindPersistsThroughPreferencesRepository() {
         val repository = AndroidPreferencesRepository(context)
 
-        assertEquals(SaveKind.PINNED, repository.load().saveKind)
-
-        repository.setSaveKind(SaveKind.NORMAL)
         assertEquals(SaveKind.NORMAL, repository.load().saveKind)
 
         repository.setSaveKind(SaveKind.PINNED)
         assertEquals(SaveKind.PINNED, repository.load().saveKind)
+
+        repository.setSaveKind(SaveKind.NORMAL)
+        assertEquals(SaveKind.NORMAL, repository.load().saveKind)
     }
 
     private fun oneSpaceBrowser() = FakeBrowserRepository(

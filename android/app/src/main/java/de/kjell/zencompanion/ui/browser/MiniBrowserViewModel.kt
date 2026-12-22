@@ -228,7 +228,7 @@ class MiniBrowserViewModel(
         val isSpaceMenuOpen: Boolean = false,
         val isFolderMenuOpen: Boolean = false,
         /** Pinned (default) or normal tab for this save. */
-        val saveKind: SaveKind = SaveKind.PINNED,
+        val saveKind: SaveKind = SaveKind.NORMAL,
         /** Brief banner after a save: a pinned fallback or a failed write. */
         val notice: Notice? = null,
         /** The page is in an effective bookmark source: the Save tile reads filled. */

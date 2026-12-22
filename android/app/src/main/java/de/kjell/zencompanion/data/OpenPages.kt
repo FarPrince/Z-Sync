@@ -54,6 +54,8 @@ data class OpenPage(
      * color, and one that has lost its last page is gone.
      */
     val group: PageGroup? = null,
+    /** The space that was current when the page opened; the sidebar lists it there only. */
+    val spaceId: String? = null,
 ) {
     val isKept: Boolean get() = keptAt != null
     val isPrivate: Boolean get() = privateProfile != null
@@ -280,6 +282,7 @@ class OpenPagesStore(
         openerId: String? = null,
         privateProfile: String? = null,
         activates: Boolean = true,
+        spaceId: String? = null,
     ): OpenPage {
         val page = OpenPage(
             privateProfile = privateProfile,
@@ -289,6 +292,7 @@ class OpenPagesStore(
             lastUsedAt = now(),
             openedFromSpace = openedFromSpace,
             openerId = openerId,
+            spaceId = spaceId,
         )
         // The page it replaces on screen was in use until now.
         val previous = _activeId.value
@@ -553,6 +557,7 @@ class OpenPagesStore(
                     .put("keptAt", page.keptAt)
                     .put("lastUsedAt", page.lastUsedAt)
                     .put("privateProfile", page.privateProfile)
+                    .put("spaceId", page.spaceId)
                 // Absent for a page that never had one of its own: it starts
                 // at the reader's Settings level when it comes back.
                 page.zoom?.let { item.put("zoom", it) }
@@ -606,6 +611,7 @@ class OpenPagesStore(
                     title = item.optString("title"),
                     keptAt = item.getLong("keptAt"),
                     lastUsedAt = item.getLong("lastUsedAt"),
+                    spaceId = item.optString("spaceId").ifEmpty { null },
                     privateProfile = item.optString("privateProfile").ifEmpty {
                         // Written before each private page had a profile of its own.
                         if (item.optBoolean("isPrivate")) "private-" + item.getString("id") else null

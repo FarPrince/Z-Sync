@@ -134,7 +134,7 @@ interface BrowserRepository {
         title: String,
         spaceId: String,
         folderId: String?,
-        kind: SaveKind = SaveKind.PINNED,
+        kind: SaveKind = SaveKind.NORMAL,
     ): SpacesSyncService.AddTabOutcome
     /** Saves a group of pages as one new folder, pinned, in a space. */
     suspend fun addFolder(name: String, pages: List<SpacesSyncService.FolderPage>, spaceId: String): String
@@ -208,7 +208,7 @@ data class PreferencesState(
     /** How many essentials share one grid row: adaptive (default) or a fixed 1-5. */
     val essentialsColumns: EssentialsColumns = EssentialsColumns.AUTOMATIC,
     /** Pinned (default) or normal tab for tabs saved from share/mini browser. */
-    val saveKind: SaveKind = SaveKind.PINNED,
+    val saveKind: SaveKind = SaveKind.NORMAL,
     /** The app's own bookmarks are on: their page sits before the first space. */
     val bookmarksCustomEnabled: Boolean = true,
     /** What a cold start opens: the last tab (default), search or the sidebar. */

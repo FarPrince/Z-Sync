@@ -553,6 +553,7 @@ class BrowserPages(
             openerId,
             privateProfile,
             activates,
+            spaceId = currentSpaceId.ifEmpty { null },
         )
         // A page opened from an open private one, or a preview kept as a page:
         // what was on screen stays open.

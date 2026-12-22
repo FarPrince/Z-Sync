@@ -13,7 +13,7 @@ enum class SaveKind(val storageValue: String) {
 
     companion object {
         fun fromStorage(value: String?): SaveKind =
-            entries.firstOrNull { it.storageValue == value } ?: PINNED
+            entries.firstOrNull { it.storageValue == value } ?: NORMAL
     }
 }
 
@@ -296,7 +296,7 @@ object BrowserSettings {
             .apply()
     }
 
-    /** How shared/mini-browser tabs are saved; pinned when never chosen. */
+    /** How shared/mini-browser tabs are saved; normal when never chosen. */
     fun getSaveKind(context: Context): SaveKind =
         SaveKind.fromStorage(
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

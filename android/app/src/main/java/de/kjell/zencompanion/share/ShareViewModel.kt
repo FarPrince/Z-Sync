@@ -194,7 +194,7 @@ class ShareViewModel(
         val phase: SharePhase = SharePhase.loading,
         val errorText: String? = null,
         /** Pinned (default) or normal tab for this save. */
-        val saveKind: SaveKind = SaveKind.PINNED,
+        val saveKind: SaveKind = SaveKind.NORMAL,
         /**
          * The synced browser's normal-tabs capability. Normal is impossible
          * unless this is ENABLED (SPEC §7), so the per-share choice stays

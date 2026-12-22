@@ -102,6 +102,15 @@ internal class OpenTabs(
         page.pinnedUrl != null && PageTitle.sameDocument(page.pinnedUrl, page.url)
     }
 
+    /**
+     * The open pages one space lists: those that opened while it was current.
+     * A page whose space is gone, or was never known, goes to the first space.
+     */
+    fun listedIn(space: ZenSpaces.ZenSpace): List<OpenPage> = listed.filter { page ->
+        val home = spaces.firstOrNull { it.id == page.spaceId } ?: spaces.firstOrNull()
+        home?.id == space.id
+    }
+
     /** Whether a synced tab is one of the open pages already: the sidebar lists it once. */
     fun isOpen(url: String): Boolean = openPages.any { it.url == url }
 }
@@ -269,9 +278,9 @@ internal fun SidebarToolbar(modifier: Modifier = Modifier) {
 
 /** The open pages, one after the other: the section the sidebar puts above a space's own tabs. */
 @Composable
-internal fun OpenTabsColumn(modifier: Modifier = Modifier) {
+internal fun OpenTabsColumn(modifier: Modifier = Modifier, space: ZenSpaces.ZenSpace? = null) {
     val tabs = LocalOpenTabs.current ?: return
-    val listed = tabs.listed
+    val listed = if (space == null) tabs.listed else tabs.listedIn(space)
     if (listed.isEmpty()) return
     Column(modifier) {
         for (page in listed) OpenTabRow(tabs, page)

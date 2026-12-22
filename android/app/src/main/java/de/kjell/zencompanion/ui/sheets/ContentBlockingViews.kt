@@ -146,7 +146,7 @@ private fun CookieModeRow(mode: CookieBannerMode, onChange: (CookieBannerMode) -
 
 /** "Content blocking" in Settings: the switches for every site. */
 @Composable
-internal fun SettingsContentBlockingBody(onOpenRegionalFilters: () -> Unit) {
+internal fun SettingsContentBlockingBody() {
     val settings by ContentBlocking.settings.collectAsState()
     ZenListGroup {
         for (category in listOf(BlockCategory.ADS, BlockCategory.TRACKERS)) {
@@ -168,47 +168,13 @@ internal fun SettingsContentBlockingBody(onOpenRegionalFilters: () -> Unit) {
             onCheckedChange = { ContentBlocking.update(settings.copy(cosmetic = it)) },
             enabled = settings.ads,
         )
-        // Only a chevron on the right: what is on shows on the page itself.
-        ZenListItem(
-            headline = stringResource(R.string.blocking_regional),
-            supportingText = if (settings.ads) null else stringResource(R.string.blocking_off_in_settings),
-            onClick = onOpenRegionalFilters,
-            enabled = settings.ads,
-            leadingContent = { Icon(Icons.Outlined.Language, contentDescription = null) },
-            trailingContent = {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-            },
-        )
     }
 }
 
-/** The "Regional filters" page: one switch per language, off while ad blocking is off. */
+/** The protections against sites' own tricks, one switch each. */
 @Composable
-internal fun SettingsRegionalFiltersBody() {
+internal fun SettingsProtectionsBody() {
     val settings by ContentBlocking.settings.collectAsState()
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ZenListGroup {
-            for (list in FilterList.regional) {
-                ZenSwitchListItem(
-                    headline = list.title ?: list.id,
-                    icon = Icons.Outlined.Language,
-                    checked = list.id in settings.enabledRegionalLists,
-                    onCheckedChange = { ContentBlocking.update(settings.withRegionalList(list.id, it)) },
-                    enabled = settings.ads,
-                )
-            }
-        }
-        Text(
-            text = stringResource(R.string.blocking_regional_footer),
-            style = ZenType.rounded(12, FontWeight.Normal),
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
-    }
     ZenListSectionLabel(stringResource(R.string.protection_section), spaced = true)
     ZenListGroup {
         for (protection in WebProtection.entries) {

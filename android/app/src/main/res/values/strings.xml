@@ -450,8 +450,6 @@
     <string name="protection_referrer_detail">Stops a page from sending its full address to other sites.</string>
     <string name="protection_third_party_cookies">Third-party cookies</string>
     <string name="protection_third_party_cookies_detail">Blocks cookies that come from a site other than the one you are on.</string>
-    <string name="blocking_regional">Regional filters</string>
-    <string name="blocking_regional_footer">Block ads on sites in these languages. Turn on the languages you read.</string>
     <string name="site_settings_footer">Only for %s. To change blocking everywhere, open Settings.</string>
 
     <!-- Page requests -->

@@ -691,12 +691,13 @@ private fun SettingsPageZoomRow(
  * Website data lives on Global site settings.
  */
 @Composable
-internal fun SettingsPrivacyBody(onOpenRegionalFilters: () -> Unit) {
+internal fun SettingsPrivacyBody() {
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingsSectionLabel(stringResource(R.string.settings_blocking_section))
-            SettingsContentBlockingBody(onOpenRegionalFilters)
+            SettingsContentBlockingBody()
+            SettingsProtectionsBody()
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

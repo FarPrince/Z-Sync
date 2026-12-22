@@ -127,7 +127,7 @@ fun ShareScreen(
     selected: PinDestination?,
     phase: SharePhase,
     errorText: String?,
-    saveKind: SaveKind = SaveKind.PINNED,
+    saveKind: SaveKind = SaveKind.NORMAL,
     savedAsPinnedFallback: Boolean = false,
     allowsNormalTabs: Boolean = false,
     /** The last save was a bookmark: its confirmation names bookmarks. */

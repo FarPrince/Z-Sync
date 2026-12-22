@@ -419,6 +419,8 @@ fun MiniBrowserScreen(
             return
         }
         pages.active?.let { pages.close(it.id) }
+        // Nothing left to show: the sidebar comes in, not another blank page.
+        if (pages.store.pages.value.isEmpty()) drawer.open()
     }
 
     // With no page the card has nothing to show: the sidebar stays open, and
@@ -946,6 +948,8 @@ private fun BrowserPageScreen(
             AddressEditExit.KEEP_PAGE -> Unit
             AddressEditExit.SHOW_TAB_SWITCHER -> {
                 pages.discard(session.id)
+                // The sidebar comes in over what is left, not another blank page.
+                spacesDrawer?.open()
             }
             AddressEditExit.REACTIVATE_PREVIOUS -> scope.launch {
                 // The way back runs the way it came: the page before slides in, live.
