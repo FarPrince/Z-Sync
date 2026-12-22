@@ -211,3 +211,13 @@ A fork can run `.github/workflows/upstream-sync.yml`: daily it merges
 `cd android && ./gradlew assembleSideBySide`. Needs the `ANDROID_KEYSTORE_BASE64`,
 `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` secrets,
 from a keystore of its own, not the Play upload key. This is not a store release.
+
+### Fork: test APK of a branch
+
+`.github/workflows/test-apk.yml` (run it by hand from the Actions tab) builds a
+branch, optionally with more branches merged on top, as a signed `sideBySide`
+APK with the same secrets and hands it back as a workflow artifact, so it
+installs over the daily "Tara". It publishes no release and pushes nothing. Its
+version code is one above main's commit count, so it is newer than the daily
+release installed from the same main and no newer than the next daily release.
+Its version name ends in `-test`.
