@@ -187,6 +187,7 @@ import androidx.compose.ui.unit.dp
 import de.kjell.zencompanion.R
 import de.kjell.zencompanion.data.AddressKind
 import de.kjell.zencompanion.data.AddressScope
+import de.kjell.zencompanion.data.SiteSearch
 import de.kjell.zencompanion.data.BrowserVisit
 import de.kjell.zencompanion.data.SitePermissionStore
 import de.kjell.zencompanion.data.SitePermissions
@@ -394,6 +395,8 @@ internal fun MiniBrowserBar(
     onPickSpace: (AddressSuggestion) -> Unit,
     /** Backspace on an empty field: the scope pill goes. */
     onClearAddressScope: () -> Unit = {},
+    /** Tab, or a tap on the offered site: the field searches that site. */
+    onAcceptSite: () -> Unit = {},
     onBack: () -> Unit,
     onForward: () -> Unit,
     onReload: () -> Unit,
@@ -700,6 +703,7 @@ internal fun MiniBrowserBar(
                 motionMs = suggestionMs,
                 onSelectVisit = onPickVisit,
                 onSelectCommand = onPickSpace,
+                onSelectSite = onAcceptSite,
                 onSelect = onPickSuggestion,
                 onComplete = { text ->
                     onAddressTextChange(TextFieldValue(text, TextRange(text.length)))
@@ -790,6 +794,9 @@ internal fun MiniBrowserBar(
                             isPrivate = isPrivate,
                             onTogglePrivate = onTogglePrivate,
                             scope = state.addressScope,
+                            site = state.siteSearch,
+                            canAcceptSite = state.siteOffer != null,
+                            onAcceptSite = onAcceptSite,
                             onClearScope = onClearAddressScope,
                         )
                     } else {
@@ -2394,6 +2401,7 @@ private fun SuggestionPanel(
     motionMs: Int,
     onSelectVisit: (BrowserVisit) -> Unit,
     onSelectCommand: (AddressSuggestion) -> Unit,
+    onSelectSite: () -> Unit,
     onSelect: (String) -> Unit,
     onComplete: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -2420,6 +2428,7 @@ private fun SuggestionPanel(
                         last = index == 0,
                         onSelectVisit = onSelectVisit,
                         onSelectCommand = onSelectCommand,
+                        onSelectSite = onSelectSite,
                         onSelect = onSelect,
                         onComplete = onComplete,
                     )
@@ -2450,10 +2459,24 @@ private fun SuggestionRow(
     @Suppress("UNUSED_PARAMETER") last: Boolean,
     onSelectVisit: (BrowserVisit) -> Unit,
     onSelectCommand: (AddressSuggestion) -> Unit,
+    onSelectSite: () -> Unit,
     onSelect: (String) -> Unit,
     onComplete: (String) -> Unit,
 ) {
     val visit = row.visit
+    // The site the text names: a tap does what Tab does, for a keyboard without one.
+    if (row.site != null) {
+        ZenListItem(
+            headline = stringResource(R.string.browser_site_search, row.site.name),
+            singleLine = true,
+            supportingText = stringResource(R.string.browser_site_search_hint),
+            onClick = onSelectSite,
+            leadingContent = {
+                Favicon(urlString = row.site.home, size = 22.dp)
+            },
+        )
+        return
+    }
     ZenListItem(
         headline = row.text,
         singleLine = true,
@@ -2533,6 +2556,11 @@ private fun ComposerBar(
     onTogglePrivate: () -> Unit,
     /** The scope the field recognized, worn before the text. */
     scope: AddressScope? = null,
+    /** The site the field searches, worn before the text. */
+    site: SiteSearch? = null,
+    /** The text names a site: Tab searches it. */
+    canAcceptSite: Boolean = false,
+    onAcceptSite: () -> Unit = {},
     onClearScope: () -> Unit = {},
 ) {
     val zen = LocalZenColors.current
@@ -2624,7 +2652,11 @@ private fun ComposerBar(
             )
         }
         if (scope != null) {
-            ScopePill(scope)
+            PillLabel(scope.label)
+            Spacer(Modifier.width(8.dp))
+        }
+        if (site != null) {
+            PillLabel(site.name)
             Spacer(Modifier.width(8.dp))
         }
         // The glue drawn into an address is not part of it: what is copied or
@@ -2683,8 +2715,13 @@ private fun ComposerBar(
                 // unopened. The press counts, never the release.
                 .onPreviewKeyEvent { event ->
                     // Backspace in an empty field takes the pill off first.
-                    if (scope != null && addressText.text.isEmpty() && event.key == Key.Backspace) {
+                    if ((scope != null || site != null) && addressText.text.isEmpty() && event.key == Key.Backspace) {
                         if (event.type == KeyEventType.KeyDown) onClearScope()
+                        return@onPreviewKeyEvent true
+                    }
+                    // Tab on a site's name searches that site.
+                    if (canAcceptSite && event.key == Key.Tab) {
+                        if (event.type == KeyEventType.KeyDown) onAcceptSite()
                         return@onPreviewKeyEvent true
                     }
                     val submit = submitOnEnter(event.key, event.type == KeyEventType.KeyDown)
@@ -2748,12 +2785,12 @@ private fun ComposerBar(
     }
 }
 
-/** The scope the field recognized, as a chip before the text: "Tabs" for `%` or `@tabs`. */
+/** A chip before the text: the scope the field recognized ("Tabs" for `%` or `@tabs`) or the site it searches. */
 @Composable
-private fun ScopePill(scope: AddressScope) {
+private fun PillLabel(label: String) {
     val zen = LocalZenColors.current
     Text(
-        text = scope.label,
+        text = label,
         style = MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.SemiBold,
         color = zen.ink,

@@ -297,6 +297,8 @@
     <string name="browser_stop">Stop</string>
     <string name="browser_clear_search">Clear search</string>
     <string name="browser_complete_suggestion">Use in address field</string>
+    <string name="browser_site_search">Search %1$s</string>
+    <string name="browser_site_search_hint">Tab, or tap, to search this site</string>
     <string name="browser_connection_secure">Secure connection</string>
     <string name="browser_connection_insecure">Connection is not secure</string>
 
