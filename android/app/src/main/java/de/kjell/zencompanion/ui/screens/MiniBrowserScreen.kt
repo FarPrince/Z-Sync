@@ -1956,6 +1956,7 @@ private fun BrowserPageScreen(
                             finishAddressEdit()
                         },
                         onClearAddressScope = viewModel::clearAddressScope,
+                        onAcceptSite = viewModel::acceptSiteOffer,
                         onPickSpace = { row ->
                             viewModel.selectCommand()
                             addressSubmitted = true
