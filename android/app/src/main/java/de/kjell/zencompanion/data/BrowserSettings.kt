@@ -151,6 +151,7 @@ object BrowserSettings {
     private const val KEY_LEGACY_OPEN_INTO_SEARCH = "open_into_search"
     const val KEY_PEEK_SPACE_TABS = "peek_space_tabs"
     const val KEY_SYNC_HISTORY = "sync_history"
+    const val KEY_SYNC_OPEN_TABS = "sync_open_tabs"
     /** The newest page (ms) the last history sync had already written; later pages are still to go. */
     const val KEY_HISTORY_UPLOADED_THROUGH = "history_uploaded_through"
     const val KEY_HISTORY_SEEN_MODIFIED = "history_seen_modified"
@@ -509,6 +510,18 @@ object BrowserSettings {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_PEEK_SPACE_TABS, enabled)
+            .apply()
+    }
+
+    /** Whether the pages open here are mirrored as normal tabs in Zen. On unless turned off. */
+    fun getSyncOpenTabs(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_SYNC_OPEN_TABS, true)
+
+    fun setSyncOpenTabs(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_SYNC_OPEN_TABS, enabled)
             .apply()
     }
 

@@ -217,6 +217,8 @@
     <string name="settings_tab_layout_grid">Grid</string>
     <string name="settings_essentials_columns">Essentials per row</string>
     <string name="settings_essentials_columns_automatic">Automatic</string>
+    <string name="settings_sync_open_tabs">Sync open tabs</string>
+    <string name="settings_sync_open_tabs_subtitle">Show the pages you open here as normal tabs in your Zen space, and remove them when you close the page. Pages already open and private pages stay on this phone.</string>
     <string name="settings_save_kind">Save shared link as</string>
     <string name="settings_save_kind_pinned">Pinned tab</string>
     <string name="settings_save_kind_normal">Normal tab</string>
