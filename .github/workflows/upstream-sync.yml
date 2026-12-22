@@ -119,7 +119,9 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > keystore.properties
           # The commit count only grows on main, so each APK can update the last one.
-          code=$(git rev-list --count HEAD)
+          # The 100 keeps it above builds made before the count was brought down
+          # by a history cleanup; the same offset is in test-apk.yml.
+          code=$(( $(git rev-list --count HEAD) + 100 ))
           ./gradlew assembleSideBySide -PzsyncVersionCode="$code"
           apk=$(ls app/build/outputs/apk/sideBySide/*.apk | head -n 1)
           cp "$apk" "$RUNNER_TEMP/Tara-${code}.apk"

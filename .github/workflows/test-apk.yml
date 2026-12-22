@@ -7,8 +7,8 @@
 # Uses the same ANDROID_KEYSTORE_* secrets as upstream-sync.yml; the key only
 # ever lives in the runner's temporary files and is never part of the artifact.
 #
-# Version code: one above the commit count of main. The daily release counts
-# commits on main too, so
+# Version code: 101 above the commit count of main. The daily release counts
+# commits on main too, plus 100, so
 #   - this APK is newer than the daily release installed now (same main), and
 #   - the next daily release (a merge adds at least one commit, usually more)
 #     is never older than it, so it installs over a test build.
@@ -26,6 +26,10 @@ on:
         default: main
       merge:
         description: "More branches to merge on top, separated by spaces (e.g. pull request branches)"
+        type: string
+        default: ""
+      version_code:
+        description: "Version code to use; empty is main's commit count plus 101 (see upstream-sync.yml)"
         type: string
         default: ""
       run_tests:
@@ -104,7 +108,8 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > keystore.properties
           git fetch --quiet origin main
-          code=$(( $(git rev-list --count origin/main) + 1 ))
+          code="${{ inputs.version_code }}"
+          if [ -z "$code" ]; then code=$(( $(git rev-list --count origin/main) + 1 + 100 )); fi
           ./gradlew assembleSideBySide -PzsyncVersionCode="$code" -PzsyncVersionNameSuffix=-test
           apk=$(ls app/build/outputs/apk/sideBySide/*.apk | head -n 1)
           cp "$apk" "$RUNNER_TEMP/Tara-test-${code}.apk"

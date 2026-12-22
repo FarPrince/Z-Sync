@@ -218,6 +218,7 @@ from a keystore of its own, not the Play upload key. This is not a store release
 branch, optionally with more branches merged on top, as a signed `sideBySide`
 APK with the same secrets and hands it back as a workflow artifact, so it
 installs over the daily "Tara". It publishes no release and pushes nothing. Its
-version code is one above main's commit count, so it is newer than the daily
-release installed from the same main and no newer than the next daily release.
-Its version name ends in `-test`.
+version code is main's commit count plus 101 (the daily release uses the count
+plus 100), so it is newer than the daily release installed from the same main
+and no newer than the next daily release; the optional `version_code` input
+overrides it. Its version name ends in `-test`.
