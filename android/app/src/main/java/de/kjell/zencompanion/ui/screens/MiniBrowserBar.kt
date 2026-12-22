@@ -352,6 +352,9 @@ internal fun MiniBrowserBar(
     onOpenPages: () -> Unit,
     /** A new page from the dock; with the spaces behind the browser only. */
     onNewPage: () -> Unit = {},
+    /** The long press on the new page button: a private page, a Little Tara page. */
+    onNewPrivatePage: () -> Unit = {},
+    onNewLittleTaraPage: () -> Unit = {},
     /** The page has no history left, but a link opened it: Back returns there. */
     canReturnToOpener: Boolean,
     onReturnToOpener: () -> Unit,
@@ -866,6 +869,8 @@ internal fun MiniBrowserBar(
                             pageCount = pageCount,
                             onOpenPages = onOpenPages,
                             onNewPage = onNewPage,
+                            onNewPrivatePage = onNewPrivatePage,
+                            onNewLittleTaraPage = onNewLittleTaraPage,
                             onClose = onClose,
                             leavesToSpaces = leavesToSpaces,
                             menuOpen = state.menuExpanded,
@@ -1992,6 +1997,8 @@ private fun Dock(
     /** The spaces lie behind the browser: the middle opens a new page. */
     leavesToSpaces: Boolean = false,
     onNewPage: () -> Unit = {},
+    onNewPrivatePage: () -> Unit = {},
+    onNewLittleTaraPage: () -> Unit = {},
     onClose: () -> Unit,
     /** The page menu is open above the bar. */
     menuOpen: Boolean = false,
@@ -2023,19 +2030,27 @@ private fun Dock(
         // the same in both, so nothing trades places. Without the drawer there
         // is no way out elsewhere: the middle stays the way out.
         if (leavesToSpaces) {
-            DockButton(
-                icon = Icons.Outlined.Add,
-                description = stringResource(R.string.kept_new_page),
-                tint = ink,
-                width = PagePlusWidth,
-                height = PagePlusHeight,
-                iconSize = PageDockIcon,
-                emphasized = true,
-                onClick = {
-                    Haptics.perform(context, Haptics.Kind.IMPACT)
-                    onNewPage()
-                },
-            )
+            var newPageMenu by remember { mutableStateOf(false) }
+            Box {
+                DockButton(
+                    icon = Icons.Outlined.Add,
+                    description = stringResource(R.string.kept_new_page),
+                    tint = ink,
+                    width = PagePlusWidth,
+                    height = PagePlusHeight,
+                    iconSize = PageDockIcon,
+                    emphasized = true,
+                    onLongClick = {
+                        Haptics.perform(context, Haptics.Kind.IMPACT)
+                        newPageMenu = true
+                    },
+                    onClick = {
+                        Haptics.perform(context, Haptics.Kind.IMPACT)
+                        onNewPage()
+                    },
+                )
+                NewPageMenu(newPageMenu, { newPageMenu = false }, onNewPrivatePage, onNewLittleTaraPage)
+            }
         } else {
             LeaveBrowserButton(ink = ink, side = PageDockSide, iconSize = PageDockIcon, onClick = onClose)
         }
@@ -2095,6 +2110,8 @@ private fun LeaveBrowserButton(ink: Color, side: Dp = DockSide, iconSize: Dp = 2
 @Composable
 internal fun OverviewDock(
     onNewPage: () -> Unit,
+    onNewPrivatePage: () -> Unit = {},
+    onNewLittleTaraPage: () -> Unit = {},
     onOpenHistory: () -> Unit,
     /** The button opens the history, so it wears the history glyph. */
     opensHistory: Boolean = false,
@@ -2129,22 +2146,30 @@ internal fun OverviewDock(
 
     val context = LocalContext.current
 
-    /** A tap opens a new page. */
+    /** A tap opens a new page; a long press offers a private or a Little Tara one. */
     val plus: @Composable () -> Unit = {
-        DockButton(
-            icon = Icons.Outlined.Add,
-            description = stringResource(R.string.kept_new_page),
-            tint = zen.ink,
-            width = lerp(OverviewPlusWidth, PagePlusWidth, p),
-            height = lerp(OverviewPlusHeight, PagePlusHeight, p),
-            iconSize = glyph,
-            container = fill,
-            emphasized = true,
-            onClick = {
-                Haptics.perform(context, Haptics.Kind.IMPACT)
-                onNewPage()
-            },
-        )
+        var newPageMenu by remember { mutableStateOf(false) }
+        Box {
+            DockButton(
+                icon = Icons.Outlined.Add,
+                description = stringResource(R.string.kept_new_page),
+                tint = zen.ink,
+                width = lerp(OverviewPlusWidth, PagePlusWidth, p),
+                height = lerp(OverviewPlusHeight, PagePlusHeight, p),
+                iconSize = glyph,
+                container = fill,
+                emphasized = true,
+                onLongClick = {
+                    Haptics.perform(context, Haptics.Kind.IMPACT)
+                    newPageMenu = true
+                },
+                onClick = {
+                    Haptics.perform(context, Haptics.Kind.IMPACT)
+                    onNewPage()
+                },
+            )
+            NewPageMenu(newPageMenu, { newPageMenu = false }, onNewPrivatePage, onNewLittleTaraPage)
+        }
     }
 
     // Morphing into the page's dock, the buttons look like the page's but
