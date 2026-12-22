@@ -186,6 +186,26 @@ class OpenTabMirrorTests {
     }
 
     @Test
+    fun aTabJoinsTheSpaceThePageOpenedIn() {
+        val m = mirror().also { it.enable(emptyList()) }
+        val remote = FakeRemote()
+        m.noteSeen(listOf("a")) { "s1" }
+        // The reader has swiped to another space before the write comes.
+        m.noteSeen(listOf("a")) { "s2" }
+        run(m, remote, page("a", "https://a.example/"), space = "s2")
+        assertEquals("s1", remote.spaces["tab-1"])
+    }
+
+    @Test
+    fun theSpaceAPageOpenedInSurvivesARestart() {
+        val file = folder.root.resolve("mirror.json")
+        mirror(file).also { it.enable(emptyList()); it.noteSeen(listOf("a")) { "s1" } }
+        val remote = FakeRemote()
+        run(mirror(file), remote, page("a", "https://a.example/"), space = "s2")
+        assertEquals("s1", remote.spaces["tab-1"])
+    }
+
+    @Test
     fun theSpaceIsTheLastOneInUseOrTheFirst() {
         assertEquals("b", OpenTabMirror.spaceFor("b", listOf("a", "b")))
         assertEquals("a", OpenTabMirror.spaceFor("gone", listOf("a", "b")))

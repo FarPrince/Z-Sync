@@ -429,6 +429,11 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
         // collectLatest drops a pass a newer page list overtakes, which
         // is also the wait that lets a burst of navigation settle.
         pages.store.pages.collectLatest { list ->
+            // The space a page opens in is the one on screen now, not the
+            // one the reader has swiped to when the write comes.
+            mirror.noteSeen(list.filter(OpenTabMirror::isMirrorable).map { it.id }) {
+                OpenTabMirror.spaceFor(SnapshotCache.lastSpaceId(context), spaceIds)
+            }
             delay(3_000L)
             while (true) {
                 val outcome = mirror.sync(list, remote) {

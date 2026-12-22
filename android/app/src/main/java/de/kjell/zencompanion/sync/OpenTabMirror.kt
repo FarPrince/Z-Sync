@@ -48,6 +48,9 @@ class OpenTabMirror(private val file: File) {
     private val released = LinkedHashSet<String>()
     private var active = false
 
+    /** The space each page opened in, kept until its tab is written there. */
+    private val seen = LinkedHashMap<String, String>()
+
     init {
         read()
     }
@@ -73,11 +76,31 @@ class OpenTabMirror(private val file: File) {
         active = false
         entries.clear()
         released.clear()
+        seen.clear()
         write()
     }
 
     @Synchronized
     fun entry(pageId: String): Entry? = entries[pageId]
+
+    /**
+     * Notes the space the pages in [pageIds] opened in, the first time each is
+     * seen. A tab is written a few seconds later, and the reader may have
+     * swiped to another space by then: it still belongs to the first one.
+     */
+    @Synchronized
+    fun noteSeen(pageIds: Collection<String>, currentSpace: () -> String?) {
+        if (!active) return
+        val space = currentSpace() ?: return
+        var changed = false
+        for (id in pageIds) {
+            if (id in entries || id in released || id in seen) continue
+            seen[id] = space
+            changed = true
+        }
+        if (seen.keys.retainAll(pageIds.toSet())) changed = true
+        if (changed) write()
+    }
 
     /**
      * One pass over the open [pages]: writes what changed since the last one.
@@ -133,7 +156,7 @@ class OpenTabMirror(private val file: File) {
             if (isReleased) continue
             try {
                 if (known == null) {
-                    val spaceId = spaceFor() ?: continue
+                    val spaceId = synchronized(this) { seen[page.id] } ?: spaceFor() ?: continue
                     val recordId = remote.add(page.url, title, spaceId)
                     remember(page.id, Entry(recordId, spaceId, page.url, title))
                 } else if (known.url != page.url || known.title != title) {
@@ -157,6 +180,7 @@ class OpenTabMirror(private val file: File) {
     @Synchronized
     private fun remember(pageId: String, entry: Entry) {
         entries[pageId] = entry
+        seen.remove(pageId)
         write()
     }
 
@@ -185,6 +209,7 @@ class OpenTabMirror(private val file: File) {
                 entries[page] = Entry(id, item.optString("space"), item.optString("url"), item.optString("title"))
             }
         }
+        root.optJSONObject("seen")?.let { o -> o.keys().forEach { k -> seen[k] = o.optString(k) } }
         root.optJSONArray("released")?.let { array ->
             for (i in 0 until array.length()) array.optString(i).takeIf { it.isNotEmpty() }?.let(released::add)
         }
@@ -204,6 +229,7 @@ class OpenTabMirror(private val file: File) {
             },
         )
         root.put("released", JSONArray(released.toList()))
+        root.put("seen", JSONObject(seen as Map<*, *>))
         runCatching {
             file.parentFile?.mkdirs()
             val temp = File(file.path + ".tmp")
