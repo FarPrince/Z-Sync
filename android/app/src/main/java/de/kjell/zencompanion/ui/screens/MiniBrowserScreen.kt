@@ -926,9 +926,9 @@ fun MiniBrowserScreen(
      * A blank sheet comes in from the right and grows to the whole screen while
      * the deck parts around it. The address field follows it in.
      */
-    fun openNewPage() {
+    fun openNewPage(kind: NewPageKind = NewPageKind.NORMAL) {
         pages.releaseSwitchingOrder()
-        val arriving = pages.open(null)
+        val arriving = pages.openBlank(kind)
         // In its search from the start, so the flight shows no bar; the
         // keyboard and the sheet come once it has landed.
         arriving.opensWithSearch = false
@@ -1314,7 +1314,9 @@ fun MiniBrowserScreen(
                     .graphicsLayer { alpha = dockAlpha },
                 opensHistory = dockOpensHistory,
                 onOpenHistory = { historyVisible = true },
-                onNewPage = ::openNewPage,
+                onNewPage = { openNewPage() },
+                onNewPrivatePage = { openNewPage(NewPageKind.PRIVATE) },
+                onNewLittleTaraPage = { openNewPage(NewPageKind.LITTLE_TARA) },
                 onArchiveLongPress = { if (openPages.isNotEmpty()) archiveMenuOpen = true },
                 onLeave = {
                     when {
@@ -2391,8 +2393,8 @@ private fun BrowserPageScreen(
     // The dock's plus: the page slides off to the left and a blank one takes
     // its place, the same as swiping the bar past the last page. An empty page
     // needs no new one: its search opens instead.
-    val openNewPageFromBar: () -> Unit = {
-        if (effectiveUrl.isEmpty()) {
+    val openNewPageFromBar: (NewPageKind) -> Unit = { kind ->
+        if (effectiveUrl.isEmpty() && kind == NewPageKind.NORMAL) {
             viewModel.beginAddressEdit()
         } else {
             viewModel.collapseMenu()
@@ -2404,7 +2406,7 @@ private fun BrowserPageScreen(
                     pageSwipe.animateTo(-(paneWidth + pageGapPx), PageSpring)
                 }
                 colorJumps = true
-                val arriving = pages.open(null).also(::arrivesInSearch).id
+                val arriving = pages.openBlank(kind).also(::arrivesInSearch).id
                 while (shownSession.id != arriving) withFrameNanos { }
                 withFrameNanos { }
                 pageSwipe.snap(0f)
@@ -2890,7 +2892,9 @@ private fun BrowserPageScreen(
                                 }
                             }
                         },
-                        onNewPage = openNewPageFromBar,
+                        onNewPage = { openNewPageFromBar(NewPageKind.NORMAL) },
+                        onNewPrivatePage = { openNewPageFromBar(NewPageKind.PRIVATE) },
+                        onNewLittleTaraPage = { openNewPageFromBar(NewPageKind.LITTLE_TARA) },
                         pageCount = pageCount,
                         onOpenPages = onOpenOverview,
                         canReturnToOpener = pages.canReturnToOpener(session.id),

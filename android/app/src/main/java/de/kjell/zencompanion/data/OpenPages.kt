@@ -55,9 +55,17 @@ data class OpenPage(
      * color, and one that has lost its last page is gone.
      */
     val group: PageGroup? = null,
+    /**
+     * A Little Tara page: it browses with the phone's own data and history like
+     * any page, but never joins a space's tabs when tabs sync with Zen.
+     */
+    val littleTara: Boolean = false,
 ) {
     val isKept: Boolean get() = keptAt != null
     val isPrivate: Boolean get() = privateProfile != null
+
+    /** Whether the page may appear in a space's synced tabs: neither a private nor a Little Tara page does. */
+    val syncsToSpace: Boolean get() = !isPrivate && !littleTara
 }
 
 /**
@@ -306,9 +314,11 @@ class OpenPagesStore(
         openerId: String? = null,
         privateProfile: String? = null,
         activates: Boolean = true,
+        littleTara: Boolean = false,
     ): OpenPage {
         val page = OpenPage(
             privateProfile = privateProfile,
+            littleTara = littleTara,
             id = UUID.randomUUID().toString(),
             url = url,
             title = title,
@@ -641,6 +651,7 @@ class OpenPagesStore(
                     .put("keptAt", page.keptAt)
                     .put("lastUsedAt", page.lastUsedAt)
                     .put("privateProfile", page.privateProfile)
+                    .put("littleTara", page.littleTara)
                 // Absent for a page that never had one of its own: it starts
                 // at the reader's Settings level when it comes back.
                 page.zoom?.let { item.put("zoom", it) }
@@ -712,6 +723,8 @@ class OpenPagesStore(
                     } else {
                         null
                     },
+                    // Written before Little Tara pages: a normal one.
+                    littleTara = item.optBoolean("littleTara"),
                     // Written before pages could be grouped: on its own.
                     group = item.optJSONObject("group")?.let {
                         val id = it.optString("id")

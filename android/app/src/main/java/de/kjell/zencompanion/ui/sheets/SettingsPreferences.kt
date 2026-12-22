@@ -487,12 +487,14 @@ internal fun SettingsGlobalBody(
 ) {
     val context = LocalContext.current
     var confirmClearData by remember { mutableStateOf(false) }
+    var showExceptions by remember { mutableStateOf(false) }
     // The minutes picked for "Clear Recent Data"; null while its dialog is closed.
     var recentMinutes by remember { mutableStateOf<Int?>(null) }
     // A WebView that cannot hear the page script has nothing to translate.
     val canTranslate = remember {
         WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
     }
+    if (showExceptions) WebsiteDataExceptionsDialog(onDismiss = { showExceptions = false })
     if (confirmClearData) {
         AlertDialog(
             onDismissRequest = { confirmClearData = false },
@@ -670,6 +672,11 @@ internal fun SettingsGlobalBody(
                     title = stringResource(R.string.settings_clear_website_data),
                     icon = Icons.Outlined.DeleteOutline,
                     onClick = { confirmClearData = true },
+                )
+                SettingsActionRow(
+                    title = stringResource(R.string.settings_data_exceptions),
+                    icon = Icons.Outlined.Key,
+                    onClick = { showExceptions = true },
                 )
             }
         }

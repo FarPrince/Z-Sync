@@ -215,6 +215,13 @@ class PageSession(
     var privateProfile by mutableStateOf<String?>(null)
         private set
     val isPrivate: Boolean get() = privateProfile != null
+    /** Little Tara: see [OpenPage.littleTara]. */
+    var littleTara by mutableStateOf(false)
+        private set
+
+    fun makeLittleTara(value: Boolean) {
+        littleTara = value
+    }
     /**
      * Whose lock this page goes by: its own, even when a popup shares its
      * opener's profile. A preview goes by the page it came from.
@@ -525,6 +532,7 @@ class BrowserPages(
             isActive = { active?.id == id },
         )
         session.makePrivate(page.privateProfile)
+        session.makeLittleTara(page.littleTara)
         if (page.isKept) {
             // The history file is read once a WebView asks for it ([takeHistory]).
             // Coming back to a page is not visiting it again.
@@ -545,6 +553,8 @@ class BrowserPages(
         profile: String? = null,
         /** False: the page joins beside its opener and the browser slides to it. */
         activates: Boolean = true,
+        /** A new Little Tara page; a page a link opens from one is Little Tara too. */
+        littleTara: Boolean = false,
     ): PageSession {
         if (activates) leaveScreen(store.activeId.value)
         // A page opened from a private one is private too, with data of its
@@ -560,6 +570,7 @@ class BrowserPages(
             openerId,
             privateProfile,
             activates,
+            littleTara || openerId?.let(store::page)?.littleTara == true,
         )
         // A page opened from an open private one, or a preview kept as a page:
         // what was on screen stays open.

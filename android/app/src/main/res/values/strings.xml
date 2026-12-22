@@ -29,6 +29,8 @@
     <string name="common_cancel">Cancel</string>
     <string name="common_close">Close</string>
     <string name="common_done">Done</string>
+    <string name="common_add">Add</string>
+    <string name="common_remove">Remove</string>
     <string name="signin_confirm">Done</string>
     <string name="signin_finishing">Completing sign-in…</string>
     <string name="signin_unverified_hint">Check your email to confirm your Mozilla account. This window continues automatically once confirmed.</string>
@@ -319,6 +321,8 @@
     <string name="browser_image_copy">Copy Image Address</string>
     <string name="kept_private_tab">Private Tab</string>
     <string name="kept_new_page">New Page</string>
+    <string name="new_private_page">New Private Tab</string>
+    <string name="new_little_tara_page">New Little Tara Tab</string>
     <string name="kept_close_all">Close All</string>
     <string name="kept_close_all_label">Close all pages</string>
     <string name="kept_close_all_title">Close all pages?</string>
@@ -539,6 +543,10 @@
     <string name="site_permission_block">Block</string>
     <string name="settings_clear_website_data">Clear Website Data</string>
     <string name="settings_clear_recent_data">Clear Recent Data</string>
+    <string name="settings_data_exceptions">Keep Signed In</string>
+    <string name="settings_data_exceptions_message">Sites here keep their cookies when you clear website data or recent data, so you stay signed in. Their history is still cleared.</string>
+    <string name="settings_data_exceptions_hint">example.com</string>
+    <string name="settings_data_exceptions_empty">No sites yet.</string>
     <string name="settings_clear_recent_data_message">Removes the browsing history and recently closed pages of the chosen time, and the cookies and site storage of every site you opened in it. You will be signed out of those sites. Open pages and your Zen data stay.</string>
     <string name="settings_clear_recent_data_minutes">Last %1$d minutes</string>
     <string name="settings_clear_recent_data_hour">Last hour</string>
