@@ -3,7 +3,6 @@ package de.kjell.zencompanion
 import androidx.compose.runtime.saveable.SaverScope
 import de.kjell.zencompanion.data.ContentBlockingSettings
 import de.kjell.zencompanion.data.CookieBannerMode
-import de.kjell.zencompanion.data.KeptPageLifetime
 import de.kjell.zencompanion.data.LaunchDestination
 import de.kjell.zencompanion.data.OnboardingChoices
 import de.kjell.zencompanion.data.OnboardingOpening
@@ -99,9 +98,9 @@ class OnboardingTests {
     }
 
     @Test
-    fun savedSpacesStartStaysWhileSignedOut() {
+    fun spacesStartIsReachableSignedOut() {
         val choices = OnboardingChoices(launchDestination = LaunchDestination.SPACES)
-        assertEquals(LaunchDestination.TABS, choices.shownLaunchDestination(signedIn = false))
+        assertEquals(LaunchDestination.SPACES, choices.shownLaunchDestination(signedIn = false))
         assertEquals(LaunchDestination.SPACES, choices.shownLaunchDestination(signedIn = true))
         assertEquals(LaunchDestination.SPACES, choices.launchDestination)
     }
@@ -112,7 +111,6 @@ class OnboardingTests {
             searchEngineId = "custom-1",
             blocksAdsAndTrackers = false,
             cookies = CookieBannerMode.OFF,
-            keptPageLifetime = KeptPageLifetime.NEVER,
             launchDestination = LaunchDestination.SPACES,
         )
         val saved = with(OnboardingChoicesSaver) { SaverScope { true }.save(choices) }

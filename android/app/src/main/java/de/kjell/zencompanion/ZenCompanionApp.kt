@@ -4,7 +4,6 @@ import android.app.Application
 import de.kjell.zencompanion.data.AppContextHolder
 import de.kjell.zencompanion.data.BrowserDownloadHistory
 import de.kjell.zencompanion.data.BrowserHistory
-import de.kjell.zencompanion.data.ClosedPages
 import de.kjell.zencompanion.data.ContentBlocking
 import de.kjell.zencompanion.data.FirstLaunch
 import de.kjell.zencompanion.data.SitePermissions
@@ -24,7 +23,6 @@ class ZenCompanionApp : Application() {
         SitePermissions.start(this)
         SiteTranslationRulesStore.start(this)
         BrowserHistory.start(this)
-        ClosedPages.start(this)
         BrowserDownloadHistory.start(this)
         BrowserDownloadCentre.init(this)
     }

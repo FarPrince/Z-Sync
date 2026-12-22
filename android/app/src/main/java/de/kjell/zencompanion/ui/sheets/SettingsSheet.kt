@@ -67,10 +67,8 @@ import androidx.compose.ui.unit.sp
 import de.kjell.zencompanion.R
 import de.kjell.zencompanion.ui.components.appShortName
 import de.kjell.zencompanion.data.BookmarksSource
-import de.kjell.zencompanion.data.KeptPageLifetime
 import de.kjell.zencompanion.data.EssentialsColumns
 import de.kjell.zencompanion.data.BrowserControlsMode
-import de.kjell.zencompanion.data.TabLayout
 import de.kjell.zencompanion.data.ForceDarkSchedule
 import de.kjell.zencompanion.data.LaunchDestination
 import de.kjell.zencompanion.data.SaveKind
@@ -140,21 +138,13 @@ fun SettingsSheet(
     onClearRecentData: (Int) -> Unit,
     onSetEssentialsColumns: (EssentialsColumns) -> Unit,
     onSetSaveKind: (SaveKind) -> Unit,
-    onSetBookmarkSourceEnabled: (BookmarksSource, Boolean) -> Unit,
-    onSetBookmarksZenToolbarOnly: (Boolean) -> Unit,
+    onSetCustomBookmarksEnabled: (Boolean) -> Unit,
     onSetLaunchDestination: (LaunchDestination) -> Unit,
     onSetSpacesFullScreen: (Boolean) -> Unit,
     onSetPeekSpaceTabs: (Boolean) -> Unit,
-    onSetSyncHistory: (Boolean) -> Unit,
-    onSetSyncOpenTabs: (Boolean) -> Unit,
-    onSetKeptPageLifetime: (KeptPageLifetime) -> Unit,
-    onSetDockOpensHistory: (Boolean) -> Unit,
-    onSetSaveClosedTabs: (Boolean) -> Unit,
-    onSetKeepPinnedTabs: (Boolean) -> Unit,
     onSetForceDark: (Boolean) -> Unit,
     onSetForceDarkSchedule: (ForceDarkSchedule) -> Unit,
     onSetControlsMode: (BrowserControlsMode) -> Unit,
-    onSetTabLayout: (TabLayout) -> Unit,
     onSetPageZoom: (Int) -> Unit,
     onSetRequestDesktopSite: (Boolean) -> Unit,
     onSetLinkPreviews: (Boolean) -> Unit,
@@ -271,8 +261,7 @@ fun SettingsSheet(
                     SettingsBookmarksBody(
                         preferences = preferences,
                         signedIn = signedIn || isDemo,
-                        onSetEnabled = onSetBookmarkSourceEnabled,
-                        onSetZenToolbarOnly = onSetBookmarksZenToolbarOnly,
+                        onSetCustomEnabled = onSetCustomBookmarksEnabled,
                     )
                 }
                 return@ZenSheet
@@ -284,14 +273,7 @@ fun SettingsSheet(
                     onBack = { page = page.parent },
                     onDone = onDone,
                 ) {
-                    SettingsTabsBody(
-                        preferences = preferences,
-                        onSetTabLayout = onSetTabLayout,
-                        onSetKeptPageLifetime = onSetKeptPageLifetime,
-                        onSetDockOpensHistory = onSetDockOpensHistory,
-                        onSetSaveClosedTabs = onSetSaveClosedTabs,
-                        onSetKeepPinnedTabs = onSetKeepPinnedTabs,
-                    )
+                    SettingsTabsBody()
                 }
                 return@ZenSheet
             }
@@ -362,13 +344,9 @@ fun SettingsSheet(
                         onSignIn = onSignIn,
                         onSignOut = { showSignOutDialog = true },
                         onSetSaveKind = onSetSaveKind,
-                        onSetBookmarkSourceEnabled = onSetBookmarkSourceEnabled,
-                        onSetBookmarksZenToolbarOnly = onSetBookmarksZenToolbarOnly,
                         onOpenEssentials = { page = SettingsPage.ZEN_ESSENTIALS },
                         onSetSpacesFullScreen = onSetSpacesFullScreen,
                         onSetPeekSpaceTabs = onSetPeekSpaceTabs,
-                        onSetSyncHistory = onSetSyncHistory,
-                        onSetSyncOpenTabs = onSetSyncOpenTabs,
                         onSetEssentialsColumns = onSetEssentialsColumns,
                         onSetOpenSpaceLinksExternally = onSetOpenSpaceLinksExternally,
                     )
@@ -629,13 +607,9 @@ private fun SettingsZenSyncBody(
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
     onSetSaveKind: (SaveKind) -> Unit,
-    onSetBookmarkSourceEnabled: (BookmarksSource, Boolean) -> Unit,
-    onSetBookmarksZenToolbarOnly: (Boolean) -> Unit,
     onOpenEssentials: () -> Unit,
     onSetSpacesFullScreen: (Boolean) -> Unit,
     onSetPeekSpaceTabs: (Boolean) -> Unit,
-    onSetSyncHistory: (Boolean) -> Unit,
-    onSetSyncOpenTabs: (Boolean) -> Unit,
     onSetEssentialsColumns: (EssentialsColumns) -> Unit,
     onSetOpenSpaceLinksExternally: (Boolean) -> Unit,
 ) {
@@ -703,26 +677,12 @@ private fun SettingsZenSyncBody(
     }
 
     if (signedIn) {
-        // The Bookmarks page's Zen switch, and the Essentials page one tap
+        // The Essentials page one tap
         // away; Back from there returns here.
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingsSectionLabel(stringResource(R.string.settings_from_zen_section))
 
             ZenListGroup {
-                ZenSwitchListItem(
-                    headline = stringResource(R.string.settings_bookmarks_zen),
-                    supportingText = stringResource(R.string.settings_from_zen_bookmarks_subtitle),
-                    icon = Icons.Outlined.BookmarkBorder,
-                    checked = preferences.bookmarksZenEnabled,
-                    onCheckedChange = { onSetBookmarkSourceEnabled(BookmarksSource.ZEN, it) },
-                )
-                ZenSwitchListItem(
-                    headline = stringResource(R.string.settings_sync_history),
-                    supportingText = stringResource(R.string.settings_sync_history_subtitle),
-                    icon = Icons.Outlined.History,
-                    checked = preferences.syncHistory,
-                    onCheckedChange = onSetSyncHistory,
-                )
                 SettingsNavRow(
                     title = stringResource(R.string.essentials_title),
                     icon = Icons.Outlined.GridView,
@@ -844,9 +804,8 @@ private fun SettingsSaveKindCard(
 }
 
 /**
- * What the app opens on a cold start: a new search tab, the tab switcher, the
- * page that was on screen last, or the spaces. Its own card below the save
- * kind choice.
+ * What the app opens on a cold start: a new search tab, the page that was on
+ * screen last, or the sidebar. Its own card below the save kind choice.
  */
 @Composable
 private fun SettingsLaunchDestinationRow(
@@ -855,13 +814,9 @@ private fun SettingsLaunchDestinationRow(
     onSetLaunchDestination: (LaunchDestination) -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    // Spaces need an account: signed out the choice is the tab switcher.
-    val displayed = if (!signedIn && launchDestination == LaunchDestination.SPACES) {
-        LaunchDestination.TABS
-    } else {
-        launchDestination
-    }
-    val options = LaunchDestination.entries.filter { signedIn || it != LaunchDestination.SPACES }
+    val displayed = launchDestination
+    // The last tab is only listed on a phone that still has it chosen.
+    val options = LaunchDestination.entries.filter { it != LaunchDestination.LAST_TAB || launchDestination == it }
 
     Box(modifier = Modifier.fillMaxWidth()) {
         ZenListItem(
@@ -969,7 +924,6 @@ private fun SaveKind.labelRes(): Int = when (this) {
 
 private fun LaunchDestination.labelRes(): Int = when (this) {
     LaunchDestination.SEARCH -> R.string.settings_launch_destination_search
-    LaunchDestination.TABS -> R.string.settings_launch_destination_tabs
     LaunchDestination.LAST_TAB -> R.string.settings_launch_destination_last_tab
     LaunchDestination.SPACES -> R.string.settings_launch_destination_spaces
 }

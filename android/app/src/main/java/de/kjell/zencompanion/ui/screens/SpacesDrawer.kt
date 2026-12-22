@@ -241,11 +241,11 @@ class SpacesDrawerState internal constructor(
             if (reduceMotion) {
                 position.animateTo(target, tween(200, easing = FastOutSlowInEasing))
             } else {
-                // Like Lens: a soft glide of about half a second, no overshoot,
+                // Transparent Zen's "smooth flow" (0.25s, a hint of overshoot),
                 // starting at the finger's own speed.
                 position.animateTo(
                     target,
-                    spring(dampingRatio = 1f, stiffness = springStiffness(0.5), visibilityThreshold = 0.0005f),
+                    spring(dampingRatio = 0.85f, stiffness = springStiffness(0.3), visibilityThreshold = 0.0005f),
                     initialVelocity = DrawerMotion.startVelocity(velocityPx, travelPx, towardOpen = open),
                 )
             }

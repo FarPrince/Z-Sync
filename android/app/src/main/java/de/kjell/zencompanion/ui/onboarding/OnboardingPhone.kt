@@ -742,7 +742,7 @@ internal fun ZenSyncPreview() {
  */
 @Composable
 internal fun StartPreview(selection: LaunchDestination) {
-    fun showsDeck(d: LaunchDestination) = d == LaunchDestination.TABS || d == LaunchDestination.SPACES
+    fun showsDeck(d: LaunchDestination) = d == LaunchDestination.SPACES
     val swipe = remember { Animatable(if (selection == LaunchDestination.SEARCH) 3f else 2f) }
     val newPage = remember { Animatable(if (selection == LaunchDestination.SEARCH) 1f else 0f) }
     val search = remember { Animatable(if (selection == LaunchDestination.SEARCH) 1f else 0f) }

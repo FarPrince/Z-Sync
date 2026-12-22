@@ -23,7 +23,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import de.kjell.zencompanion.data.BrowserHistory
 import de.kjell.zencompanion.data.BrowserSettings
 import de.kjell.zencompanion.data.InMemorySiteTranslationRules
-import de.kjell.zencompanion.data.KeptPageLifetime
 import de.kjell.zencompanion.sync.HistorySyncService
 import de.kjell.zencompanion.data.OpenPage
 import de.kjell.zencompanion.data.OpenPagesStore
@@ -510,17 +509,11 @@ class BrowserPages(
         // The desktop choice stays with the page the same way.
         viewModel.onPageDesktopChange = { next -> store.updateDesktop(id, next) }
         if (page.desktop == null) store.updateDesktop(id, desktop)
-        // With "Keep tabs after pinning" on, a pinned page is still its own
-        // page: it is neither marked nor given up.
-        viewModel.onPinStarted = { url ->
-            if (!BrowserSettings.getKeepPinnedTabs(context)) store.markPinned(id, url)
-        }
+        // A pinned page belongs to its space: the sidebar lists it there, still open.
+        viewModel.onPinStarted = { url -> store.markPinned(id, url) }
         viewModel.onPinFailed = { store.unmarkPinned(id) }
-        viewModel.onPinned = { url ->
-            if (!BrowserSettings.getKeepPinnedTabs(context)) {
-                store.pinned(id, url, PageTitle::sameDocument)
-                sessions[id]?.let(::holdReleasedShot)
-            }
+        viewModel.onPinned = { _ ->
+            sessions[id]?.let(::holdReleasedShot)
         }
         val session = PageSession(
             id,
@@ -1002,18 +995,12 @@ class BrowserPages(
         keptShotsToDisk()
     }
 
-    fun closeExpired() {
-        store.closeExpired(BrowserSettings.getKeptPageLifetime(context))
-    }
-
-    fun lifetime(): KeptPageLifetime = BrowserSettings.getKeptPageLifetime(context)
-
     private fun exit(page: OpenPage): OpenPagesStore.PageExit {
         val session = sessions[page.id]
         val state = session?.viewModel?.state?.value
         return OpenPagesStore.PageExit(
             failed = state?.pageError != null,
-            pinnedHere = PageTitle.sameDocument(page.pinnedUrl.orEmpty(), page.url),
+            pinnedHere = false,
             browsedAway = session?.webView?.canGoBack() ?: (state?.canGoBack == true),
         )
     }

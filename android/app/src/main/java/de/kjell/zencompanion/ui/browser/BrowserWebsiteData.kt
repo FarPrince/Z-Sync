@@ -12,7 +12,6 @@ import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewFeature
 import de.kjell.zencompanion.data.BrowserHistory
 import de.kjell.zencompanion.sync.HistorySyncService
-import de.kjell.zencompanion.data.ClosedPages
 import de.kjell.zencompanion.data.SitePermissions
 import de.kjell.zencompanion.data.WebsiteDataExceptions
 
@@ -108,7 +107,7 @@ internal fun cookieDomains(host: String): List<String> {
 }
 
 /**
- * Browsing history, recently closed pages and website data of the last
+ * Browsing history and website data of the last
  * [minutes]. The web view cannot
  * tell when a site stored something, so what the sites keep goes for every
  * site opened in that time, whatever else it stored before, unless the site is
@@ -116,7 +115,6 @@ internal fun cookieDomains(host: String): List<String> {
  */
 fun clearRecentBrowserData(context: Context, minutes: Int) {
     val since = System.currentTimeMillis() - minutes * 60_000L
-    ClosedPages.removeSince(since)
     val cleared = BrowserHistory.clearSince(since)
     // Their Zen records go too, or the next sync would bring the pages back.
     cleared.forEach { HistorySyncService.forget(context, it.guid) }

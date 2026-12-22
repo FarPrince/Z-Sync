@@ -7,6 +7,7 @@ import android.content.ClipData
 import de.kjell.zencompanion.util.Haptics
 import java.text.BreakIterator
 import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
@@ -89,6 +90,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Laptop
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.MoreVert
@@ -255,29 +257,18 @@ private val ComposerTextPadding = 12.dp
 /** Glyphs in the page's slimmer rows: smaller than M3's 24, so they keep the
  *  air around them that the full-size buttons give theirs. */
 private val PageDockIcon = 20.dp
-/**
- * The overview's dock stands in for the page's while one morphs into the
- * other: the page's own dock keeps out of sight meanwhile.
- */
-internal val LocalDockStandIn = compositionLocalOf { false }
-
-/** The dock's wide plus: a touch lower than the round buttons beside it, so
- *  its broad shape does not read heavier than the address bar above. */
-private val PagePlusHeight = 34.dp
-private val PagePlusWidth = 76.dp
 private val NavIcon = 22.dp
-/** The overview's buttons keep the full 48, as iOS's overview dock does. */
+/** The dock buttons keep the full 48 unless a row asks for less. */
 private val DockSide = 48.dp
-private val CloseWidth = 88.dp
-private val CloseHeight = 48.dp
-/** The overview's plus: the same 100×46 as iOS. */
-private val OverviewPlusWidth = 96.dp
-private val OverviewPlusHeight = 48.dp
 private val RowGap = 8.dp
-/** Between the address row and the dock: a little tighter than [RowGap]. */
+/** Air under the folded pill: a little tighter than [RowGap]. */
 private val BetweenRows = 5.dp
+/** The new page and menu buttons beside the address bar, and the air between them. */
+private val ActionSide = BarHeight
+private val ActionGap = 6.dp
+private val ActionsWidth = ActionSide * 2 + ActionGap * 2
 
-/** The bar turning into the composer, and the dock fading as it does. */
+/** The bar turning into the composer, and its buttons fading as it does. */
 internal const val BarMorphMs = 160
 /** How far the dock drops into the gesture area: the safe area is not touched,
  * only the slack above it is used up. */
@@ -311,16 +302,16 @@ internal fun dockNavigationInset(): Dp {
 /** Air above the first row, so the bar background does not end flush with it.
  *  Small on purpose: the band belongs to the page's last line, not to the bar. */
 private val TopGap = 6.dp
-/** Pulls the outer dock buttons inwards, like the iOS chrome. */
-private val DockInset = 7.dp
 
 /**
  * Bottom browser chrome (port of iOS `MiniBrowserChrome`), bottom to top:
  *
- *   [pages] [+] [x]   the open pages, a new page, the way out
- *   [history] [+] [spaces]  the same row over the overview, with them
- *   [navigation bar]  back, forward, the domain, menu, reload
- *   [menu panel]      only while the menu is open: it grows above the bar
+ *   [navigation bar] [+] [menu]  the domain with back, forward and reload,
+ *                                then a new page and the page menu
+ *   [menu panel]     only while the menu is open: it grows above the bar
+ *
+ * In minimal mode the row keeps only the two buttons, and the navigation bar
+ * moves into the menu.
  *
  * Unlike iOS's system material, the glass is made here: the page behind the
  * chrome is captured and blurred, then tinted. The bar is wrapped in
@@ -334,12 +325,9 @@ internal fun MiniBrowserBar(
     viewModel: MiniBrowserViewModel,
     /** Signed out there is no pin control and no save confirmation. */
     signedIn: Boolean,
-    onClose: () -> Unit,
-    /** The spaces lie behind the browser: the middle of the dock opens a new page. */
-    leavesToSpaces: Boolean = false,
     /**
      * Minimal controls: the upper row is gone with a page on screen, and its
-     * controls move into the menu; only the dock stays.
+     * controls move into the menu; only the two buttons stay.
      */
     hidesTopBar: Boolean = false,
     /**
@@ -347,10 +335,7 @@ internal fun MiniBrowserBar(
      * once the system prompt has opened the page.
      */
     beforeMenu: (open: () -> Unit) -> Unit = { it() },
-    /** Open pages on this phone; the dock's button shows the count. */
-    pageCount: Int,
-    onOpenPages: () -> Unit,
-    /** A new page from the dock; with the spaces behind the browser only. */
+    /** The bar's plus: a new page. */
     onNewPage: () -> Unit = {},
     /** The long press on the new page button: a private page, a Little Tara page. */
     onNewPrivatePage: () -> Unit = {},
@@ -684,6 +669,23 @@ internal fun MiniBrowserBar(
                     .padding(EssentialsLayerPadding),
             )
         }
+        // What was copied last, offered on an empty field: one tap searches
+        // for it or opens it, with nothing to paste first.
+        val copiedText = if (state.isAddressFocused && state.addressText.text.isEmpty()) {
+            copiedText(LocalContext.current)
+        } else {
+            null
+        }
+        if (copiedText != null) {
+            ZenListItem(
+                headline = copiedText,
+                supportingText = stringResource(R.string.browser_copied_text),
+                singleLine = true,
+                onClick = { onPickSuggestion(copiedText) },
+                leadingContent = { Icon(imageVector = Icons.Outlined.ContentPaste, contentDescription = null) },
+                modifier = Modifier.widthIn(max = ZenLayout.MaxContentWidth + 32.dp),
+            )
+        }
         AnimatedVisibility(
             visible = state.isAddressFocused && state.suggestionRows.isNotEmpty() && !showsEssentials,
             modifier = Modifier.weight(1f, fill = false),
@@ -762,6 +764,21 @@ internal fun MiniBrowserBar(
             // upper slot comes back while the address is edited, and while the
             // menu is open: the bar then reads as in standard mode, over the
             // page rather than taking room from it.
+            val actions: @Composable (Modifier) -> Unit = { actionsModifier ->
+                BarActions(
+                    modifier = actionsModifier,
+                    ink = zen.ink,
+                    menuOpen = state.menuExpanded,
+                    onNewPage = onNewPage,
+                    onToggleMenu = {
+                        if (state.menuExpanded) {
+                            viewModel.collapseMenu()
+                        } else {
+                            beforeMenu { viewModel.toggleMenu() }
+                        }
+                    },
+                )
+            }
             AnimatedVisibility(
                 visible = !hidesTopBar || state.menuExpanded,
                 enter = fadeIn(motion.fastEffectsSpec()) +
@@ -769,16 +786,12 @@ internal fun MiniBrowserBar(
                 exit = fadeOut(motion.fastEffectsSpec()) +
                     shrinkVertically(motion.fastSpatialSpec(), shrinkTowards = Alignment.Bottom),
             ) {
-                // The row gap goes and comes with the row, so the hidden row
-                // leaves no gap above the dock.
                 // A blank page's field rides up on its sheet; the empty bar it
                 // replaces is never seen on the way.
                 Crossfade(
                     targetState = state.isAddressFocused,
                     animationSpec = if (blank) snap() else tween(BarMorphMs),
-                    modifier = Modifier
-                        .padding(bottom = BetweenRows)
-                        .graphicsLayer { translationY = riseOffset() },
+                    modifier = Modifier.graphicsLayer { translationY = riseOffset() },
                     label = "addressBar",
                 ) { composing ->
                     if (composing) {
@@ -796,32 +809,63 @@ internal fun MiniBrowserBar(
                             onClearScope = onClearAddressScope,
                         )
                     } else {
-                        SwipeableNavBar(swipe = swipe, peeks = barFull, swipes = !minimized) {
-                            NavBar(
-                                canGoBack = state.canGoBack || canReturnToOpener,
-                                canGoForward = state.canGoForward,
-                                effectiveUrl = effectiveUrl,
-                                pageFailed = state.pageError != null,
-                                certificateException = state.loadedUnderCertificateException,
-                                title = state.currentTitle,
-                                isLoading = state.isLoading,
-                                progress = state.progress,
-                                onBack = if (state.canGoBack) onBack else onReturnToOpener,
-                                onForward = onForward,
-                                onReload = onReload,
-                                onStop = onStop,
-                                onHardReload = onHardReload,
-                                onReloadWithoutBlocking = if (canReloadWithoutBlocking) {
-                                    onReloadWithoutBlocking
-                                } else {
-                                    null
+                        // The address bar leaves room at its end for the two
+                        // buttons, and takes it back as the bar folds into
+                        // the pill, which sits in the middle of the screen.
+                        Box(Modifier.fillMaxWidth()) {
+                            val reservesActions = !hidesTopBar
+                            Box(
+                                Modifier.layout { measurable, constraints ->
+                                    val reserved = if (reservesActions) {
+                                        (ActionsWidth.toPx() * (1f - mini())).roundToInt()
+                                    } else {
+                                        0
+                                    }
+                                    val placeable = measurable.measure(
+                                        constraints.copy(
+                                            minWidth = 0,
+                                            maxWidth = (constraints.maxWidth - reserved).coerceAtLeast(0),
+                                        ),
+                                    )
+                                    layout(constraints.maxWidth, placeable.height) { placeable.place(0, 0) }
                                 },
-                                onBeginAddressEdit = onBeginAddressEdit,
-                                barColor = barColor,
-                                mini = mini,
-                                minimized = minimized,
-                                onExpand = onExpand,
-                            )
+                            ) {
+                                SwipeableNavBar(swipe = swipe, peeks = barFull, swipes = !minimized) {
+                                    NavBar(
+                                        canGoBack = state.canGoBack || canReturnToOpener,
+                                        canGoForward = state.canGoForward,
+                                        effectiveUrl = effectiveUrl,
+                                        pageFailed = state.pageError != null,
+                                        certificateException = state.loadedUnderCertificateException,
+                                        title = state.currentTitle,
+                                        isLoading = state.isLoading,
+                                        progress = state.progress,
+                                        onBack = if (state.canGoBack) onBack else onReturnToOpener,
+                                        onForward = onForward,
+                                        onReload = onReload,
+                                        onStop = onStop,
+                                        onHardReload = onHardReload,
+                                        onReloadWithoutBlocking = if (canReloadWithoutBlocking) {
+                                            onReloadWithoutBlocking
+                                        } else {
+                                            null
+                                        },
+                                        onBeginAddressEdit = onBeginAddressEdit,
+                                        barColor = barColor,
+                                        mini = mini,
+                                        minimized = minimized,
+                                        onExpand = onExpand,
+                                    )
+                                }
+                            }
+                            // In minimal mode the buttons live in the row below.
+                            if (reservesActions && !dockGone) {
+                                actions(
+                                    Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .graphicsLayer { alpha = (1f - mini() * 1.6f).coerceIn(0f, 1f) },
+                                )
+                            }
                         }
                     }
                 }
@@ -829,22 +873,23 @@ internal fun MiniBrowserBar(
 
             val navigationInset = dockNavigationInset()
             val keyboard = WindowInsets.ime
-            val dockAlpha by animateFloatAsState(
+            val actionsAlpha by animateFloatAsState(
                 targetValue = if (state.isAddressFocused) 0f else 1f,
                 animationSpec = tween(BarMorphMs),
-                label = "dockAlpha",
+                label = "actionsAlpha",
             )
-            // The dock's room stays when the composer takes over: the keyboard
-            // uses it up as it rises, so the bar holds its place until the keys
-            // reach it and goes up in one move, never down first. Once it rides
-            // them, only a small gap keeps the row off the keys.
+            // The room under the bar stays when the composer takes over: the
+            // keyboard uses it up as it rises, so the bar holds its place until
+            // the keys reach it and goes up in one move, never down first. Once
+            // it rides them, only a small gap keeps the row off the keys.
             Box(
                 Modifier.layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
-                    // The dock stands as high as the overview's (a row gap over the
-                    // bottom gap), and `collapsedBarHeight` reserves exactly this:
-                    // any more and the controls would ride up over the page.
-                    val full = (PageDockSide + RowGap + barBottomGap(navigationInset)).roundToPx()
+                    // In minimal mode the buttons' row stands here; `collapsedBarHeight`
+                    // reserves exactly this: any more and the controls would
+                    // ride up over the page.
+                    val row = if (hidesTopBar) PageDockSide else 0.dp
+                    val full = (row + RowGap + barBottomGap(navigationInset)).roundToPx()
                     // Under the pill only the bottom gap stays, a little
                     // lower still: the pill sits just above the handle.
                     val folded = miniBottomGap(navigationInset).roundToPx()
@@ -854,51 +899,30 @@ internal fun MiniBrowserBar(
                     layout(constraints.maxWidth, height) { placeable.place(0, 0) }
                 },
             ) {
-                if (dockAlpha > 0f && !dockGone) {
-                    val standIn = LocalDockStandIn.current
-                    val dock: @Composable () -> Unit = {
-                        Dock(
-                            modifier = Modifier.graphicsLayer {
-                                // Fades out in the first part of the fold, and
-                                // sinks a little as it goes.
-                                val fold = mini()
-                                alpha = if (standIn) 0f else dockAlpha * (1f - fold * 1.6f).coerceIn(0f, 1f)
-                                translationY = PageDockSide.toPx() * 0.35f * fold
-                            },
-                            ink = zen.ink,
-                            pageCount = pageCount,
-                            onOpenPages = onOpenPages,
-                            onNewPage = onNewPage,
-                            onNewPrivatePage = onNewPrivatePage,
-                            onNewLittleTaraPage = onNewLittleTaraPage,
-                            onClose = onClose,
-                            leavesToSpaces = leavesToSpaces,
-                            menuOpen = state.menuExpanded,
-                            onToggleMenu = {
-                                if (state.menuExpanded) {
-                                    viewModel.collapseMenu()
-                                } else {
-                                    beforeMenu { viewModel.toggleMenu() }
-                                }
-                            },
-                        )
-                    }
-                    if (hidesTopBar) {
-                        // Minimal controls: the dock is the only chrome, so the page
-                        // switch and the pull up to the pages are dragged on it.
-                        // It stays still — only the page moves — and its touch
-                        // area starts a little above it, where the bar would be;
-                        // not while the menu's row is back right above it.
-                        val reach = if (state.menuExpanded) 0.dp else DockSwipeReach
-                        SwipeTouchArea(
-                            swipe = swipe,
-                            allowsUp = true,
-                            modifier = Modifier.reachingUp(reach),
-                        ) {
-                            Box(Modifier.padding(top = reach)) { dock() }
-                        }
-                    } else {
-                        dock()
+                if (hidesTopBar && actionsAlpha > 0f && !dockGone) {
+                    // Minimal controls: the buttons are the only chrome, so the
+                    // page switch is dragged on their row. It stays still —
+                    // only the page moves — and its touch area starts a little
+                    // above it, where the bar would be; not while the menu's
+                    // row is back right above it.
+                    val reach = if (state.menuExpanded) 0.dp else DockSwipeReach
+                    SwipeTouchArea(
+                        swipe = swipe,
+                        modifier = Modifier.reachingUp(reach),
+                    ) {
+                        Box(
+                            Modifier
+                                .padding(top = reach)
+                                .fillMaxWidth()
+                                .graphicsLayer {
+                                    // Fades out in the first part of the fold, and
+                                    // sinks a little as it goes.
+                                    val fold = mini()
+                                    alpha = actionsAlpha * (1f - fold * 1.6f).coerceIn(0f, 1f)
+                                    translationY = PageDockSide.toPx() * 0.35f * fold
+                                },
+                            contentAlignment = Alignment.CenterEnd,
+                        ) { actions(Modifier) }
                     }
                 }
             }
@@ -907,47 +931,50 @@ internal fun MiniBrowserBar(
 }
 
 /**
- * The browser's bar over a loaded page, drawn by the real [NavBar] and [Dock]
- * with nothing to do on a tap: the onboarding's picture of the browser stays
- * the browser as it is. Wrap it in `ZenTheme(darkTheme = …)` for the page, as
- * the screen does.
+ * The two buttons at the bar's end: a new page and the page's menu. Open, the
+ * menu button closes it: the ellipsis turns into a cross.
  */
 @Composable
-internal fun MiniBrowserBarPicture(
-    url: String,
-    title: String,
-    pageCount: Int,
-    barColor: Color,
+private fun BarActions(
     modifier: Modifier = Modifier,
+    ink: Color,
+    menuOpen: Boolean,
+    onNewPage: () -> Unit,
+    onToggleMenu: () -> Unit,
 ) {
-    val zen = LocalZenColors.current
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(barColor)
-            .padding(start = 16.dp, end = 16.dp, top = TopGap, bottom = MinBottomGap),
-        verticalArrangement = Arrangement.spacedBy(RowGap),
-    ) {
-        NavBar(
-            canGoBack = true,
-            canGoForward = false,
-            effectiveUrl = url,
-            title = title,
-            isLoading = false,
-            progress = 0f,
-            onBack = {},
-            onForward = {},
-            onReload = {},
-            onStop = {},
-            onBeginAddressEdit = {},
-            barColor = barColor,
+    val context = LocalContext.current
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.width(ActionGap))
+        DockButton(
+            icon = Icons.Outlined.Add,
+            description = stringResource(R.string.kept_new_page),
+            tint = ink,
+            width = ActionSide,
+            height = ActionSide,
+            iconSize = PageDockIcon,
+            onClick = {
+                Haptics.perform(context, Haptics.Kind.IMPACT)
+                onNewPage()
+            },
         )
-        Dock(
-            ink = zen.ink,
-            pageCount = pageCount,
-            onOpenPages = {},
-            onNewPage = {},
-            onClose = {},
+        Spacer(Modifier.width(ActionGap))
+        DockButton(
+            icon = if (menuOpen) Icons.Outlined.Close else Icons.Outlined.MoreVert,
+            description = stringResource(if (menuOpen) R.string.browser_close_menu else R.string.browser_more),
+            tint = ink,
+            width = ActionSide,
+            height = ActionSide,
+            onClick = onToggleMenu,
+            face = { color ->
+                Crossfade(targetState = menuOpen, animationSpec = tween(MenuCoverMs), label = "menuGlyph") { open ->
+                    Icon(
+                        imageVector = if (open) Icons.Outlined.Close else Icons.Outlined.MoreVert,
+                        contentDescription = null,
+                        tint = color,
+                        modifier = Modifier.size(PageDockIcon),
+                    )
+                }
+            },
         )
     }
 }
@@ -1060,12 +1087,12 @@ private fun Modifier.pane(shape: Shape, pageColor: Color, onGlass: Boolean = fal
     return clip(shape).background(LocalZenColors.current.chrome, shape)
 }
 
-/** Height of the chrome's rows, without the air below the dock. */
+/** Height of the chrome's rows, without the air below the bar. */
 internal fun pageBottomBand(navigationInset: Dp, minimal: Boolean = false): Dp =
     collapsedBarHeight(minimal) + barBottomGap(navigationInset)
 
 /** The page's room under the pill, without the bottom gap: the pill with
- *  its air above and below, [MiniDrop] lower than the dock would sit. */
+ *  its air above and below, [MiniDrop] lower than the bar would sit. */
 internal fun minimizedBarHeight(): Dp = TopGap + MiniPillHeight + BetweenRows - MiniDrop
 
 /** Under the pill: the bottom gap, [MiniDrop] lower. */
@@ -1073,11 +1100,11 @@ private fun miniBottomGap(navigationInset: Dp): Dp =
     (barBottomGap(navigationInset) - MiniDrop).coerceAtLeast(0.dp)
 
 /**
- * Height of the browser's chrome at rest, without the air below the dock: the
- * upper row and its gap normally, the dock alone in minimal mode.
+ * Height of the browser's chrome at rest, without the air below the bar: the
+ * address row normally, the two buttons alone in minimal mode.
  */
 internal fun collapsedBarHeight(minimal: Boolean): Dp =
-    if (minimal) TopGap + PageDockSide + RowGap else TopGap + BarHeight + BetweenRows + PageDockSide + RowGap
+    if (minimal) TopGap + PageDockSide + RowGap else TopGap + BarHeight + RowGap
 
 // MARK: - Swipe between pages
 
@@ -1093,20 +1120,6 @@ internal class PageSwipe(
     val onDrag: (Float) -> Unit,
     /** The finger let go, at this speed in pixels per second. */
     val onEnd: (Float) -> Unit,
-    /** A pull upwards on the bar: the page follows the finger from the first point on. */
-    val onPullStart: () -> Unit = {},
-    /** How far the finger has moved since the pull took over, in window pixels. */
-    val onPullChange: (Offset) -> Unit = {},
-    val onPullEnd: (PagePullEnd) -> Unit = {},
-)
-
-/** How a pull upwards on the address bar ended. */
-internal class PagePullEnd(
-    val translation: Offset,
-    /** Pixels per second; negative is upwards. */
-    val velocity: Float,
-    /** The system took the finger away. */
-    val cancelled: Boolean,
 )
 
 /**
@@ -1139,64 +1152,14 @@ internal object PageSwipeMotion {
 
 /**
  * Which way a drag on the chrome is going, as plain numbers so it can be
- * tested without a gesture. The same rule the bar has always used: up (only
- * where the page may be pulled into the overview) unless the finger is mostly
- * sideways.
+ * tested without a gesture: sideways turns the page, anything else is left to
+ * whatever is underneath.
  */
 internal object ChromeSwipe {
-    enum class Drag { None, Sideways, Up }
+    enum class Drag { None, Sideways }
 
-    fun classify(dx: Float, dy: Float, allowsUp: Boolean): Drag {
-        if (allowsUp && dy < 0f && abs(dy) > abs(dx)) return Drag.Up
-        if (abs(dx) > abs(dy) * 1.2f) return Drag.Sideways
-        return Drag.None
-    }
-}
-
-/** How far up the menu sheet's row is pulled before the pages open, and how fast a shorter throw has to be. */
-private val SheetNavPullDistance = 32.dp
-private val SheetNavPullVelocity = 350.dp
-
-/**
- * The page switch for the menu sheet's navigation row. Sideways it is the
- * bar's own: the page behind the sheet follows, and the sheet goes down once
- * the swipe turns the page. Upwards the page does not follow, as the sheet is
- * over it: past a short pull, or on a throw, the sheet goes down and the pages
- * open the way the dock's button opens them.
- */
-@Composable
-private fun sheetNavSwipe(
-    swipe: PageSwipe,
-    onOpenPages: () -> Unit,
-    onCloseMenu: () -> Unit,
-): PageSwipe {
-    val density = LocalDensity.current
-    val pullDistance = with(density) { SheetNavPullDistance.toPx() }
-    val pullVelocity = with(density) { SheetNavPullVelocity.toPx() }
-    var opened by remember { mutableStateOf(false) }
-    fun openPages() {
-        if (opened) return
-        opened = true
-        onCloseMenu()
-        onOpenPages()
-    }
-    return PageSwipe(
-        offset = swipe.offset,
-        span = swipe.span,
-        previous = swipe.previous,
-        next = swipe.next,
-        onStart = swipe.onStart,
-        onDrag = swipe.onDrag,
-        onEnd = { velocity ->
-            val moved = swipe.offset()
-            val target = if (moved < 0f) swipe.next else swipe.previous
-            if (target != null && PageSwipeMotion.leaves(moved, velocity, swipe.span())) onCloseMenu()
-            swipe.onEnd(velocity)
-        },
-        onPullStart = {},
-        onPullChange = { moved -> if (-moved.y > pullDistance) openPages() },
-        onPullEnd = { end -> if (!end.cancelled && end.velocity < -pullVelocity) openPages() },
-    )
+    fun classify(dx: Float, dy: Float): Drag =
+        if (abs(dx) > abs(dy) * 1.2f) Drag.Sideways else Drag.None
 }
 
 /** A neighbour's bar: what it shows when it is the real one. No address means the new page past the last one. */
@@ -1243,7 +1206,6 @@ private fun SwipeableNavBar(
     }
     SwipeTouchArea(
         swipe = swipe,
-        allowsUp = true,
         enabled = swipes,
         modifier = Modifier.onSizeChanged { barWidth = it.width },
     ) {
@@ -1297,32 +1259,25 @@ private fun Modifier.reachingUp(reach: Dp): Modifier = layout { measurable, cons
 }
 
 /**
- * The touch target the page switch and the pull up to the pages are dragged
- * on: the upper row normally, the dock in minimal mode. A pull upwards is only
- * read where [allowsUp]. The chrome under the finger never moves itself.
+ * The touch target the page switch is dragged on: the address bar normally,
+ * the row of buttons in minimal mode. The chrome under the finger never moves
+ * itself.
  */
 @Composable
 private fun SwipeTouchArea(
     swipe: PageSwipe,
-    allowsUp: Boolean,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val current by rememberUpdatedState(swipe)
     var width by remember { mutableIntStateOf(0) }
-    // The bar moves and shrinks under the finger during a pull, so the pull is
-    // measured in window coordinates.
-    val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val gap = with(LocalDensity.current) { BarPeekGap.toPx() }
     Box(
         modifier = modifier
             .fillMaxWidth()
             .onSizeChanged { width = it.width }
-            .onGloballyPositioned { coordinates[0] = it }
-            .then(if (!enabled) Modifier else Modifier.pointerInput(allowsUp) {
-                fun inWindow(position: Offset): Offset =
-                    coordinates[0]?.takeIf { it.isAttached }?.localToRoot(position) ?: position
+            .then(if (!enabled) Modifier else Modifier.pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     var moved = Offset.Zero
@@ -1330,69 +1285,35 @@ private fun SwipeTouchArea(
                         moved = over
                         change.consume()
                     } ?: return@awaitEachGesture
-                    val kind = ChromeSwipe.classify(moved.x, moved.y, allowsUp)
-                    if (kind == ChromeSwipe.Drag.None) return@awaitEachGesture
+                    if (ChromeSwipe.classify(moved.x, moved.y) == ChromeSwipe.Drag.None) return@awaitEachGesture
                     val velocity = VelocityTracker()
-                    if (kind == ChromeSwipe.Drag.Up) {
-                        val origin = inWindow(first.position)
-                        velocity.addPosition(first.uptimeMillis, origin)
-                        current.onPullStart()
-                        var last = Offset.Zero
-                        var ended = false
-                        try {
-                            while (true) {
-                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
-                                if (change == null) {
-                                    ended = true
-                                    current.onPullEnd(PagePullEnd(last, 0f, cancelled = true))
-                                    break
-                                }
-                                if (!change.pressed) {
-                                    ended = true
-                                    current.onPullEnd(PagePullEnd(last, velocity.calculateVelocity().y, cancelled = false))
-                                    break
-                                }
-                                change.consume()
-                                val here = inWindow(change.position)
-                                velocity.addPosition(change.uptimeMillis, here)
-                                last = here - origin
-                                current.onPullChange(last)
+                    velocity.addPosition(first.uptimeMillis, first.position)
+                    current.onStart()
+                    current.onDrag(moved.x * current.span() / (width + gap).coerceAtLeast(1f))
+                    var ended = false
+                    try {
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                            if (change == null) {
+                                ended = true
+                                current.onEnd(0f)
+                                break
                             }
-                        } finally {
-                            // The bar left the screen under the finger (the
-                            // menu sheet's row, say): the page must not stay
-                            // where the pull left it.
-                            if (!ended) current.onPullEnd(PagePullEnd(last, 0f, cancelled = true))
-                        }
-                    } else {
-                        velocity.addPosition(first.uptimeMillis, first.position)
-                        current.onStart()
-                        current.onDrag(moved.x * current.span() / (width + gap).coerceAtLeast(1f))
-                        var ended = false
-                        try {
-                            while (true) {
-                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
-                                if (change == null) {
-                                    ended = true
-                                    current.onEnd(0f)
-                                    break
-                                }
-                                if (!change.pressed) {
-                                    ended = true
-                                    current.onEnd(velocity.calculateVelocity().x)
-                                    break
-                                }
-                                val amount = change.positionChange().x
-                                change.consume()
-                                velocity.addPosition(change.uptimeMillis, change.position)
-                                current.onDrag(amount * current.span() / (width + gap).coerceAtLeast(1f))
+                            if (!change.pressed) {
+                                ended = true
+                                current.onEnd(velocity.calculateVelocity().x)
+                                break
                             }
-                        } finally {
-                            // The bar left the screen under the finger (the
-                            // menu sheet's row closing, say): the page settles
-                            // as on a release instead of staying half turned.
-                            if (!ended) current.onEnd(0f)
+                            val amount = change.positionChange().x
+                            change.consume()
+                            velocity.addPosition(change.uptimeMillis, change.position)
+                            current.onDrag(amount * current.span() / (width + gap).coerceAtLeast(1f))
                         }
+                    } finally {
+                        // The bar left the screen under the finger (the
+                        // menu sheet's row closing, say): the page settles
+                        // as on a release instead of staying half turned.
+                        if (!ended) current.onEnd(0f)
                     }
                 }
             }),
@@ -1461,27 +1382,6 @@ private fun PeekNavBar(peek: PeekBar, modifier: Modifier) {
 
 /** Space between two bars while they slide past each other. */
 private val BarPeekGap = 12.dp
-
-/** The page count in a rounded square, the way Safari shows open tabs. */
-@Composable
-internal fun PageCountBadge(count: Int, color: Color, small: Boolean = false) {
-    val shape = RoundedCornerShape(if (small) 6.dp else 7.dp)
-    val side = if (small) 20.dp else 23.dp
-    Box(
-        modifier = Modifier
-            .defaultMinSize(minWidth = side, minHeight = side)
-            .border(if (small) 1.75.dp else 2.dp, color, shape)
-            .padding(horizontal = if (small) 3.dp else 4.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = if (count > 99) "99+" else count.toString(),
-            style = if (small) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
-            color = color,
-            maxLines = 1,
-        )
-    }
-}
 
 // MARK: - Navigation bar
 
@@ -1632,9 +1532,9 @@ private val MiniDrop = 2.dp
 private const val MiniTextScale = 13f / 16f
 
 /**
- * The upper row's controls on their own: back and forward where they lead,
- * the address target, the reload or stop, and the domain over them. Shared by
- * the bar and, in minimal mode, the menu, so both read the same.
+ * The upper row's controls on their own: the address target, back, forward and
+ * the reload or stop, and the domain over them. Shared by the bar and, in
+ * minimal mode, the menu, so both read the same.
  */
 @Composable
 private fun NavControls(
@@ -1671,8 +1571,9 @@ private fun NavControls(
     // line is: the label is the tallest thing in it, and at large text sizes it
     // must grow the bar rather than be drawn out of it.
     Box(modifier = modifier.fillMaxWidth().heightIn(min = BarHeight)) {
-        // Back and forward only while they lead somewhere: most pages never
-        // go forward, and the domain gets the room instead.
+        // The address target takes the room, and back, forward and reload sit
+        // together at the bar's end, as Zen's Back Forward mod places them.
+        // Back and forward are hidden while they lead nowhere, as the mod does.
         Row(
             modifier = Modifier
                 .matchParentSize()
@@ -1680,32 +1581,6 @@ private fun NavControls(
                 .padding(horizontal = BarPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            androidx.compose.animation.AnimatedVisibility(
-                visible = canGoBack,
-                enter = androidx.compose.animation.fadeIn(tween(200)),
-                exit = androidx.compose.animation.fadeOut(tween(200)),
-            ) {
-                NavGlyph(
-                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                    description = stringResource(R.string.browser_back),
-                    // Off while it fades out, so a tap then does not close the page.
-                    enabled = canGoBack,
-                    onClick = onBack,
-                )
-            }
-            androidx.compose.animation.AnimatedVisibility(
-                visible = canGoForward,
-                enter = androidx.compose.animation.fadeIn(tween(200)),
-                exit = androidx.compose.animation.fadeOut(tween(200)),
-            ) {
-                NavGlyph(
-                    icon = Icons.AutoMirrored.Outlined.ArrowForward,
-                    description = stringResource(R.string.browser_forward),
-                    enabled = canGoForward,
-                    onClick = onForward,
-                )
-            }
-
             // The tap target. What it says is drawn over the whole bar below.
             val connection = connectionDescription(effectiveUrl, pageFailed, certificateException)
             val name = when {
@@ -1728,6 +1603,22 @@ private fun NavControls(
                     .semantics { contentDescription = listOfNotNull(name, connection).joinToString(", ") },
             )
 
+            if (canGoBack) {
+                NavGlyph(
+                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    description = stringResource(R.string.browser_back),
+                    enabled = true,
+                    onClick = onBack,
+                )
+            }
+            if (canGoForward) {
+                NavGlyph(
+                    icon = Icons.AutoMirrored.Outlined.ArrowForward,
+                    description = stringResource(R.string.browser_forward),
+                    enabled = true,
+                    onClick = onForward,
+                )
+            }
             NavGlyph(
                 icon = if (isLoading) Icons.Outlined.Close else Icons.Outlined.Refresh,
                 description = stringResource(
@@ -1740,13 +1631,6 @@ private fun NavControls(
             )
         }
 
-        // Laid out on the whole bar from the buttons that show, not from the
-        // address area's frame, so it moves in the same animation as they fade.
-        val leading by androidx.compose.animation.core.animateDpAsState(
-            targetValue = BarPadding + GlyphWidth * ((if (canGoBack) 1 else 0) + (if (canGoForward) 1 else 0)),
-            animationSpec = tween(200),
-            label = "domainLeading",
-        )
         DomainLabel(
             text = when {
                 effectiveUrl.isNotEmpty() -> addressDisplay(effectiveUrl)
@@ -1754,10 +1638,9 @@ private fun NavControls(
             },
             symbol = domainSymbol(effectiveUrl, pageFailed, certificateException),
             dimmed = effectiveUrl.isEmpty(),
-            leadingInset = leading,
-            // The reload is the bar's only trailing glyph: the menu lives in
-            // the dock, and the address gets the room.
-            trailingInset = BarPadding + GlyphWidth,
+            leadingInset = BarPadding,
+            // Back, forward and reload: the address gets the rest.
+            trailingInset = BarPadding + GlyphWidth * (1 + (if (canGoBack) 1 else 0) + (if (canGoForward) 1 else 0)),
             // Not matchParentSize: the label decides the row's height, so a
             // large text size grows the bar instead of drawing the domain out
             // of its top and bottom.
@@ -1785,9 +1668,9 @@ private val GlyphWidth = 40.dp
 private val DomainFade = 28.dp
 
 /**
- * The domain, in the middle of the whole bar as in Safari, so back appearing
- * beside it does not push it around; only when the buttons leave too little
- * room does it slide aside. A domain too long for its space fades out at its
+ * The domain, in the middle of the whole bar as in Safari, so the buttons at
+ * its end do not push it around; only when they leave too little room does it
+ * slide aside. A domain too long for its space fades out at its
  * end instead of breaking off with "…".
  */
 @Composable
@@ -1985,314 +1868,6 @@ private fun NavGlyph(
 
 /** How long the bar takes to turn into the open menu's colours and back. */
 private const val MenuCoverMs = 220
-
-// MARK: - Dock
-
-@Composable
-private fun Dock(
-    modifier: Modifier = Modifier,
-    ink: Color,
-    pageCount: Int,
-    onOpenPages: () -> Unit,
-    /** The spaces lie behind the browser: the middle opens a new page. */
-    leavesToSpaces: Boolean = false,
-    onNewPage: () -> Unit = {},
-    onNewPrivatePage: () -> Unit = {},
-    onNewLittleTaraPage: () -> Unit = {},
-    onClose: () -> Unit,
-    /** The page menu is open above the bar. */
-    menuOpen: Boolean = false,
-    onToggleMenu: () -> Unit = {},
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = DockInset),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val zen = LocalZenColors.current
-        val context = LocalContext.current
-        val pagesDescription = pluralStringResource(R.plurals.browser_page_count, pageCount, pageCount)
-        DockButton(
-            icon = Icons.Outlined.Add,
-            description = pagesDescription,
-            tint = ink,
-            width = PageDockSide,
-            height = PageDockSide,
-            onClick = onOpenPages,
-            modifier = Modifier.semantics { contentDescription = pagesDescription },
-            face = { color -> PageCountBadge(count = pageCount, color = color, small = true) },
-        )
-
-        Spacer(Modifier.weight(1f))
-
-        // A new page, on a page and over the overview alike: the dock reads
-        // the same in both, so nothing trades places. Without the drawer there
-        // is no way out elsewhere: the middle stays the way out.
-        if (leavesToSpaces) {
-            var newPageMenu by remember { mutableStateOf(false) }
-            Box {
-                DockButton(
-                    icon = Icons.Outlined.Add,
-                    description = stringResource(R.string.kept_new_page),
-                    tint = ink,
-                    width = PagePlusWidth,
-                    height = PagePlusHeight,
-                    iconSize = PageDockIcon,
-                    emphasized = true,
-                    onLongClick = {
-                        Haptics.perform(context, Haptics.Kind.IMPACT)
-                        newPageMenu = true
-                    },
-                    onClick = {
-                        Haptics.perform(context, Haptics.Kind.IMPACT)
-                        onNewPage()
-                    },
-                )
-                NewPageMenu(newPageMenu, { newPageMenu = false }, onNewPrivatePage, onNewLittleTaraPage)
-            }
-        } else {
-            LeaveBrowserButton(ink = ink, side = PageDockSide, iconSize = PageDockIcon, onClick = onClose)
-        }
-
-        Spacer(Modifier.weight(1f))
-
-        // The page's own menu, as iOS keeps it in the dock: the address bar
-        // hands the ellipsis over so the address gets the room. A browser
-        // without the spaces behind it still ends on its way out.
-        if (leavesToSpaces) {
-            // Open, it closes the menu: the ellipsis turns into a cross.
-            DockButton(
-                icon = if (menuOpen) Icons.Outlined.Close else Icons.Outlined.MoreVert,
-                description = stringResource(
-                    if (menuOpen) R.string.browser_close_menu else R.string.browser_more,
-                ),
-                tint = ink,
-                width = PageDockSide,
-                height = PageDockSide,
-                onClick = onToggleMenu,
-                face = { color ->
-                    Crossfade(targetState = menuOpen, animationSpec = tween(MenuCoverMs), label = "menuGlyph") { open ->
-                        Icon(
-                            imageVector = if (open) Icons.Outlined.Close else Icons.Outlined.MoreVert,
-                            contentDescription = null,
-                            tint = color,
-                            modifier = Modifier.size(PageDockIcon),
-                        )
-                    }
-                },
-            )
-        } else {
-            LeaveBrowserButton(ink = ink, side = PageDockSide, iconSize = PageDockIcon, onClick = onClose)
-        }
-    }
-}
-
-/** The way out of the browser, under the right thumb. */
-@Composable
-private fun LeaveBrowserButton(ink: Color, side: Dp = DockSide, iconSize: Dp = 24.dp, onClick: () -> Unit) {
-    DockButton(
-        icon = Icons.Outlined.Close,
-        description = stringResource(R.string.browser_close),
-        tint = ink,
-        width = side,
-        height = side,
-        iconSize = iconSize,
-        onClick = onClick,
-    )
-}
-
-/**
- * The overview's controls, drawn exactly where the browser's dock has its own.
- * A long press on the archive closes everything. With the spaces behind the
- * browser the row ends on them, where a browser without one ends on its close.
- */
-@Composable
-internal fun OverviewDock(
-    onNewPage: () -> Unit,
-    onNewPrivatePage: () -> Unit = {},
-    onNewLittleTaraPage: () -> Unit = {},
-    onOpenHistory: () -> Unit,
-    /** The button opens the history, so it wears the history glyph. */
-    opensHistory: Boolean = false,
-    onArchiveLongPress: () -> Unit,
-    onLeave: () -> Unit,
-    /** The spaces lie behind the browser: the way out goes to them. */
-    leavesToSpaces: Boolean = false,
-    archiveMenu: @Composable () -> Unit,
-    modifier: Modifier = Modifier,
-    /**
-     * 0 the overview's own dock, 1 the page's: sizes and glyphs morph between
-     * the two, so a card growing into its page carries one dock into the other.
-     */
-    morph: Float = 0f,
-    pageCount: Int = 0,
-) {
-    val zen = LocalZenColors.current
-    val navigationInset = dockNavigationInset()
-    val p = morph.coerceIn(0f, 1f)
-    val dockIcon = if (opensHistory) Icons.Outlined.History else Icons.Outlined.Inventory2
-    // The page's buttons are its see-through pane over the bar's ground, and
-    // that ground lies under this dock while it stands in: the fill turns
-    // into the same pane as the shapes morph, so nothing switches when the
-    // page's own dock takes over.
-    // The page's pane is a translucent ink; blending towards it as it is would
-    // drag the colour through grey while its alpha catches up. Its look over
-    // the bar's ground is the opaque end of the blend.
-    val pageFill = BarGlowLook.pane(zen.isDark).compositeOver(BarGlowLook.ground(zen.isDark))
-    val fill = androidx.compose.ui.graphics.lerp(zen.chrome, pageFill, p)
-    val side = lerp(DockSide, PageDockSide, p)
-    val glyph = lerp(24.dp, PageDockIcon, p)
-
-    val context = LocalContext.current
-
-    /** A tap opens a new page; a long press offers a private or a Little Tara one. */
-    val plus: @Composable () -> Unit = {
-        var newPageMenu by remember { mutableStateOf(false) }
-        Box {
-            DockButton(
-                icon = Icons.Outlined.Add,
-                description = stringResource(R.string.kept_new_page),
-                tint = zen.ink,
-                width = lerp(OverviewPlusWidth, PagePlusWidth, p),
-                height = lerp(OverviewPlusHeight, PagePlusHeight, p),
-                iconSize = glyph,
-                container = fill,
-                emphasized = true,
-                onLongClick = {
-                    Haptics.perform(context, Haptics.Kind.IMPACT)
-                    newPageMenu = true
-                },
-                onClick = {
-                    Haptics.perform(context, Haptics.Kind.IMPACT)
-                    onNewPage()
-                },
-            )
-            NewPageMenu(newPageMenu, { newPageMenu = false }, onNewPrivatePage, onNewLittleTaraPage)
-        }
-    }
-
-    // Morphing into the page's dock, the buttons look like the page's but
-    // would still act as the overview's: while the dock stands in it takes
-    // no taps and offers no actions.
-    Box(modifier, contentAlignment = Alignment.BottomCenter) {
-    Row(
-        modifier = Modifier
-            // The same column as the browser bar on a wide screen.
-            .widthIn(max = ZenLayout.MaxContentWidth + 32.dp)
-            .fillMaxWidth()
-            .padding(
-                start = 16.dp + DockInset,
-                end = 16.dp + DockInset,
-                bottom = barBottomGap(navigationInset) + RowGap,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // A tap opens the archive, a long press closes everything.
-        Box {
-            DockButton(
-                icon = dockIcon,
-                description = stringResource(if (opensHistory) R.string.archive_history else R.string.archive_title),
-                tint = zen.ink,
-                width = side,
-                height = side,
-                container = fill,
-                onClick = onOpenHistory,
-                // With no pages there is nothing to close: no long press and
-                // no TalkBack action.
-                onLongClick = if (pageCount > 0) onArchiveLongPress else null,
-                longPressStyle = true,
-                // The same label the custom action carries: a long press is
-                // invisible to TalkBack, so the action has to be listed.
-                onLongClickLabel = stringResource(R.string.kept_close_all_label),
-                face = { color ->
-                    Box(contentAlignment = Alignment.Center) {
-                        if (p < 1f) {
-                            Icon(
-                                dockIcon,
-                                // The face takes the icon's place, so it carries the label.
-                                contentDescription = stringResource(if (opensHistory) R.string.archive_history else R.string.archive_title),
-                                tint = color,
-                                modifier = Modifier.size(glyph).graphicsLayer { alpha = 1f - p },
-                            )
-                        }
-                        if (p > 0f) {
-                            Box(Modifier.graphicsLayer { alpha = p }) {
-                                PageCountBadge(count = pageCount, color = color, small = true)
-                            }
-                        }
-                    }
-                },
-            )
-            archiveMenu()
-        }
-        Spacer(Modifier.weight(1f))
-        if (leavesToSpaces) {
-            // The spaces lie behind the browser: only three buttons, the plus
-            // exactly centred between history and the laptop.
-            plus()
-            Spacer(Modifier.weight(1f))
-            DockButton(
-                icon = Icons.Outlined.Laptop,
-                description = "Show spaces",
-                tint = zen.ink,
-                width = side,
-                height = side,
-                container = fill,
-                onClick = onLeave,
-                face = { color ->
-                    Box(contentAlignment = Alignment.Center) {
-                        if (p < 1f) {
-                            Icon(
-                                Icons.Outlined.Laptop,
-                                contentDescription = null,
-                                tint = color,
-                                modifier = Modifier.size(glyph).graphicsLayer { alpha = 1f - p },
-                            )
-                        }
-                        if (p > 0f) {
-                            Icon(
-                                Icons.Outlined.MoreVert,
-                                contentDescription = null,
-                                tint = color,
-                                modifier = Modifier.size(PageDockIcon).graphicsLayer { alpha = p },
-                            )
-                        }
-                    }
-                },
-            )
-        } else {
-            DockButton(
-                icon = Icons.Outlined.Close,
-                description = stringResource(R.string.browser_close),
-                tint = zen.ink,
-                width = CloseWidth,
-                height = CloseHeight,
-                onClick = onLeave,
-            )
-            Spacer(Modifier.weight(1f))
-            plus()
-            Spacer(Modifier.weight(1f))
-            LeaveBrowserButton(ink = zen.ink, onClick = onLeave)
-        }
-    }
-    if (p > 0f) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .clearAndSetSemantics {}
-                .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                                .changes.forEach { it.consume() }
-                        }
-                    }
-                },
-        )
-    }
-    }
-}
 
 /**
  * One dock action as a Material 3 Expressive tonal icon button on the neutral
@@ -2893,3 +2468,14 @@ private fun PrivateToggle(isPrivate: Boolean, onToggle: () -> Unit) {
         )
     }
 }
+
+/** The text on the clipboard, trimmed and kept to one short line; null when there is none. */
+private fun copiedText(context: Context): String? {
+    val manager = context.getSystemService(ClipboardManager::class.java) ?: return null
+    val clip = manager.primaryClip?.takeIf { it.itemCount > 0 } ?: return null
+    return clip.getItemAt(0).coerceToText(context)?.toString()?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?.take(CopiedTextLimit)
+}
+
+private const val CopiedTextLimit = 300
