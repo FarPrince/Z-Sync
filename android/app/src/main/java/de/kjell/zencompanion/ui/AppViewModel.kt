@@ -11,7 +11,6 @@ import de.kjell.zencompanion.data.BrowserSettings
 import de.kjell.zencompanion.data.BookmarksSaving
 import de.kjell.zencompanion.data.BookmarksSource
 import de.kjell.zencompanion.data.BrowserControlsMode
-import de.kjell.zencompanion.data.KeptPageLifetime
 import de.kjell.zencompanion.data.ContentBlockingSettings
 import de.kjell.zencompanion.data.DemoCatalog
 import de.kjell.zencompanion.data.EssentialsColumns
@@ -24,7 +23,6 @@ import de.kjell.zencompanion.data.SearchEngine
 import de.kjell.zencompanion.data.SearchEngines
 import de.kjell.zencompanion.data.SearchEngineTemplate
 import de.kjell.zencompanion.data.SearchEngineValidation
-import de.kjell.zencompanion.data.TabLayout
 import de.kjell.zencompanion.data.SnapshotCache
 import de.kjell.zencompanion.data.SpacesSyncCacheOps
 import de.kjell.zencompanion.favicon.FaviconLoader
@@ -213,36 +211,24 @@ data class PreferencesState(
     val saveKind: SaveKind = SaveKind.PINNED,
     /** The app's own bookmarks are on: their page sits before the first space. */
     val bookmarksCustomEnabled: Boolean = true,
-    /** Zen (Firefox Sync) bookmarks are on; effective only with an account or demo. */
-    val bookmarksZenEnabled: Boolean = false,
-    /** The Zen bookmarks page lists only the Bookmarks Toolbar's contents. */
-    val bookmarksZenToolbarOnly: Boolean = false,
-    /** What a cold start opens: the tab switcher (default), search, last tab or spaces. */
-    val launchDestination: LaunchDestination = LaunchDestination.TABS,
+    /** What a cold start opens: the last tab (default), search or the sidebar. */
+    val launchDestination: LaunchDestination = LaunchDestination.LAST_TAB,
     /** The spaces open over the whole width, with a handle at the start edge to go back. */
     val spacesFullScreen: Boolean = false,
     /** A tab tapped in a space floats over the spaces as a preview card. */
     val peekSpaceTabs: Boolean = false,
-    val syncHistory: Boolean = false,
-    /** How long an open page stays once it was last used. */
-    val keptPageLifetime: KeptPageLifetime = KeptPageLifetime.MONTH,
-    val saveClosedTabs: Boolean = true,
-    val keepPinnedTabs: Boolean = false,
     /** Darken pages through Dark Reader. */
     val forceDark: Boolean = false,
     /** When force dark applies: always, or only while the device is dark. */
     val forceDarkSchedule: ForceDarkSchedule = ForceDarkSchedule.ALWAYS,
     /** The browser shows both bars (default) or only its lower dock. */
     val controlsMode: BrowserControlsMode = BrowserControlsMode.STANDARD,
-    /** How open tabs are arranged in the tab switcher. */
-    val tabLayout: TabLayout = TabLayout.APP_SWITCHER,
     /** Global page zoom in percent. */
     val pageZoom: Int = 100,
     /** Pages load the desktop version of a site when it has one. */
     val requestDesktopSite: Boolean = false,
     /** Long-pressing a link shows a preview of the page. */
     val linkPreviews: Boolean = true,
-    val dockOpensHistory: Boolean = false,
 )
 
 /**
@@ -256,23 +242,16 @@ interface PreferencesRepository {
     fun setOpenSpaceLinksExternally(enabled: Boolean)
     fun setEssentialsColumns(columns: EssentialsColumns)
     fun setSaveKind(kind: SaveKind)
-    fun setBookmarkSourceEnabled(source: BookmarksSource, enabled: Boolean)
-    fun setBookmarksZenToolbarOnly(enabled: Boolean)
+    fun setCustomBookmarksEnabled(enabled: Boolean)
     fun setLaunchDestination(destination: LaunchDestination)
     fun setSpacesFullScreen(enabled: Boolean)
     fun setPeekSpaceTabs(enabled: Boolean)
-    fun setSyncHistory(enabled: Boolean) {}
-    fun setKeptPageLifetime(lifetime: KeptPageLifetime)
-    fun setSaveClosedTabs(enabled: Boolean)
-    fun setKeepPinnedTabs(enabled: Boolean)
     fun setForceDark(enabled: Boolean)
     fun setForceDarkSchedule(schedule: ForceDarkSchedule)
     fun setControlsMode(mode: BrowserControlsMode)
-    fun setTabLayout(layout: TabLayout)
     fun setPageZoom(zoom: Int)
     fun setRequestDesktopSite(enabled: Boolean)
     fun setLinkPreviews(enabled: Boolean)
-    fun setDockOpensHistory(enabled: Boolean)
     fun syncSetupHintDismissed(): Boolean
     fun setSyncSetupHintDismissed(dismissed: Boolean)
     fun didRequestReview(): Boolean
@@ -292,23 +271,15 @@ internal class AndroidPreferencesRepository(private val context: Context) : Pref
         essentialsColumns = BrowserSettings.getEssentialsColumns(context),
         saveKind = BrowserSettings.getSaveKind(context),
         bookmarksCustomEnabled = BrowserSettings.getBookmarkSourceSwitches(context).customEnabled,
-        bookmarksZenEnabled = BrowserSettings.getBookmarkSourceSwitches(context).zenEnabled,
-        bookmarksZenToolbarOnly = BrowserSettings.getBookmarksZenToolbarOnly(context),
         launchDestination = BrowserSettings.getLaunchDestination(context),
         spacesFullScreen = BrowserSettings.getSpacesFullScreen(context),
         peekSpaceTabs = BrowserSettings.getPeekSpaceTabs(context),
-        syncHistory = BrowserSettings.getSyncHistory(context),
-        keptPageLifetime = BrowserSettings.getKeptPageLifetime(context),
-        saveClosedTabs = BrowserSettings.getSaveClosedTabs(context),
-        keepPinnedTabs = BrowserSettings.getKeepPinnedTabs(context),
         forceDark = BrowserSettings.getForceDark(context),
         forceDarkSchedule = BrowserSettings.getForceDarkSchedule(context),
         controlsMode = BrowserSettings.getControlsMode(context),
-        tabLayout = BrowserSettings.getTabLayout(context),
         pageZoom = BrowserSettings.getPageZoom(context),
         requestDesktopSite = BrowserSettings.getRequestDesktopSite(context),
         linkPreviews = BrowserSettings.getLinkPreviews(context),
-        dockOpensHistory = BrowserSettings.getDockOpensHistory(context),
     )
 
     override fun setSearchEngine(engine: SearchEngine) = SearchEngines.set(context, engine)
@@ -324,11 +295,8 @@ internal class AndroidPreferencesRepository(private val context: Context) : Pref
 
     override fun setSaveKind(kind: SaveKind) = BrowserSettings.setSaveKind(context, kind)
 
-    override fun setBookmarkSourceEnabled(source: BookmarksSource, enabled: Boolean) =
-        BrowserSettings.setBookmarkSourceEnabled(context, source, enabled)
-
-    override fun setBookmarksZenToolbarOnly(enabled: Boolean) =
-        BrowserSettings.setBookmarksZenToolbarOnly(context, enabled)
+    override fun setCustomBookmarksEnabled(enabled: Boolean) =
+        BrowserSettings.setCustomBookmarksEnabled(context, enabled)
 
     override fun setLaunchDestination(destination: LaunchDestination) =
         BrowserSettings.setLaunchDestination(context, destination)
@@ -339,18 +307,6 @@ internal class AndroidPreferencesRepository(private val context: Context) : Pref
     override fun setPeekSpaceTabs(enabled: Boolean) =
         BrowserSettings.setPeekSpaceTabs(context, enabled)
 
-    override fun setSyncHistory(enabled: Boolean) =
-        BrowserSettings.setSyncHistory(context, enabled)
-
-    override fun setKeptPageLifetime(lifetime: KeptPageLifetime) =
-        BrowserSettings.setKeptPageLifetime(context, lifetime)
-
-    override fun setSaveClosedTabs(enabled: Boolean) =
-        BrowserSettings.setSaveClosedTabs(context, enabled)
-
-    override fun setKeepPinnedTabs(enabled: Boolean) =
-        BrowserSettings.setKeepPinnedTabs(context, enabled)
-
     override fun setForceDark(enabled: Boolean) = BrowserSettings.setForceDark(context, enabled)
 
     override fun setForceDarkSchedule(schedule: ForceDarkSchedule) =
@@ -359,9 +315,6 @@ internal class AndroidPreferencesRepository(private val context: Context) : Pref
     override fun setControlsMode(mode: BrowserControlsMode) =
         BrowserSettings.setControlsMode(context, mode)
 
-    override fun setTabLayout(layout: TabLayout) =
-        BrowserSettings.setTabLayout(context, layout)
-
     override fun setPageZoom(zoom: Int) = BrowserSettings.setPageZoom(context, zoom)
 
     override fun setRequestDesktopSite(enabled: Boolean) =
@@ -369,9 +322,6 @@ internal class AndroidPreferencesRepository(private val context: Context) : Pref
 
     override fun setLinkPreviews(enabled: Boolean) =
         BrowserSettings.setLinkPreviews(context, enabled)
-
-    override fun setDockOpensHistory(enabled: Boolean) =
-        BrowserSettings.setDockOpensHistory(context, enabled)
 
     override fun syncSetupHintDismissed(): Boolean =
         onboardingPrefs().getBoolean(KEY_DISMISSED_SYNC_SETUP, false)
@@ -1056,18 +1006,9 @@ class AppViewModel(
         _preferences.value = _preferences.value.copy(saveKind = kind)
     }
 
-    fun setBookmarksZenToolbarOnly(enabled: Boolean) {
-        preferencesRepository.setBookmarksZenToolbarOnly(enabled)
-        _preferences.value = _preferences.value.copy(bookmarksZenToolbarOnly = enabled)
-        BookmarksSaving.notifyChanged()
-    }
-
-    fun setBookmarkSourceEnabled(source: BookmarksSource, enabled: Boolean) {
-        preferencesRepository.setBookmarkSourceEnabled(source, enabled)
-        _preferences.value = when (source) {
-            BookmarksSource.LOCAL -> _preferences.value.copy(bookmarksCustomEnabled = enabled)
-            BookmarksSource.ZEN -> _preferences.value.copy(bookmarksZenEnabled = enabled)
-        }
+    fun setCustomBookmarksEnabled(enabled: Boolean) {
+        preferencesRepository.setCustomBookmarksEnabled(enabled)
+        _preferences.value = _preferences.value.copy(bookmarksCustomEnabled = enabled)
         // The pager's bookmark pages change count: start again from a space.
         if (_browser.value.bookmarksPage != null) {
             _browser.value = _browser.value.copy(bookmarksPage = null)
@@ -1088,7 +1029,6 @@ class AppViewModel(
             searchEngineId = saved.searchEngine.id,
             blocksAdsAndTrackers = blocking.ads && blocking.trackers,
             cookies = blocking.cookieBannerMode,
-            keptPageLifetime = saved.keptPageLifetime,
             launchDestination = saved.launchDestination,
         )
     }
@@ -1100,7 +1040,6 @@ class AppViewModel(
                 .firstOrNull { it.id == choices.searchEngineId }
                 ?.let(::setSearchEngine)
         }
-        if (choices.keptPageLifetime != initial.keptPageLifetime) setKeptPageLifetime(choices.keptPageLifetime)
         if (choices.launchDestination != initial.launchDestination) setLaunchDestination(choices.launchDestination)
     }
 
@@ -1127,18 +1066,6 @@ class AppViewModel(
         _preferences.value = _preferences.value.copy(peekSpaceTabs = enabled)
     }
 
-    fun setSyncHistory(enabled: Boolean) {
-        preferencesRepository.setSyncHistory(enabled)
-        _preferences.value = _preferences.value.copy(syncHistory = enabled)
-        // Switched on, the desktop's history comes in at once.
-        if (enabled) HistorySyncService.requestSync(appContext, force = true)
-    }
-
-    fun setKeptPageLifetime(lifetime: KeptPageLifetime) {
-        preferencesRepository.setKeptPageLifetime(lifetime)
-        _preferences.value = _preferences.value.copy(keptPageLifetime = lifetime)
-    }
-
     fun setForceDark(enabled: Boolean) {
         preferencesRepository.setForceDark(enabled)
         _preferences.value = _preferences.value.copy(forceDark = enabled)
@@ -1154,11 +1081,6 @@ class AppViewModel(
         _preferences.value = _preferences.value.copy(controlsMode = mode)
     }
 
-    fun setTabLayout(layout: TabLayout) {
-        preferencesRepository.setTabLayout(layout)
-        _preferences.value = _preferences.value.copy(tabLayout = layout)
-    }
-
     fun setPageZoom(zoom: Int) {
         preferencesRepository.setPageZoom(zoom)
         _preferences.value = _preferences.value.copy(pageZoom = zoom)
@@ -1169,37 +1091,21 @@ class AppViewModel(
         _preferences.value = _preferences.value.copy(requestDesktopSite = enabled)
     }
 
-    fun setKeepPinnedTabs(enabled: Boolean) {
-        preferencesRepository.setKeepPinnedTabs(enabled)
-        _preferences.value = _preferences.value.copy(keepPinnedTabs = enabled)
-    }
-
-    fun setSaveClosedTabs(enabled: Boolean) {
-        preferencesRepository.setSaveClosedTabs(enabled)
-        _preferences.value = _preferences.value.copy(saveClosedTabs = enabled)
-    }
-
     fun setLinkPreviews(enabled: Boolean) {
         preferencesRepository.setLinkPreviews(enabled)
         _preferences.value = _preferences.value.copy(linkPreviews = enabled)
-    }
-
-    fun setDockOpensHistory(enabled: Boolean) {
-        preferencesRepository.setDockOpensHistory(enabled)
-        _preferences.value = _preferences.value.copy(dockOpensHistory = enabled)
     }
 
     /**
      * The spaces screen started: a cold start only. Asks for the chosen
      * destination once per process launch. Signed in, search waits for a space
      * to pin into; signed out there is none, so the tab opens right away.
-     * Spaces need an account: signed out the choice falls back to the tabs.
+     * Spaces need an account: signed out the choice falls back to the last tab.
      */
     fun appCameToForeground() {
         if (!launchArmed) return
         launchArmed = false
         when (_preferences.value.launchDestination) {
-            LaunchDestination.TABS -> Unit
             LaunchDestination.LAST_TAB -> _launchPending.value = LaunchDestination.LAST_TAB
             LaunchDestination.SEARCH -> {
                 val hasWhereToOpen = _session.value == null ||

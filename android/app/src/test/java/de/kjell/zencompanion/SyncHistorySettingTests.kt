@@ -4,55 +4,27 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import de.kjell.zencompanion.data.BrowserSettings
-import de.kjell.zencompanion.ui.AndroidPreferencesRepository
-import de.kjell.zencompanion.ui.PreferencesState
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * "Sync history": off when never chosen, and turning it on shares only the
- * pages opened from then on, never the history already on the phone.
+ * History is always shared with Zen, but only the pages opened from the first
+ * read on, never the history already on the phone.
  */
 class SyncHistorySettingTests {
     private val context = SyncHistoryPrefsContext()
 
     @Test
-    fun offWhenNeverChosen() {
-        assertFalse(PreferencesState().syncHistory)
-        assertFalse(AndroidPreferencesRepository(context).load().syncHistory)
+    fun theWatermarkStartsAtTheFirstRead() {
+        assertEquals(5_000L, BrowserSettings.getHistoryUploadedThrough(context, now = 5_000L))
+        assertEquals(5_000L, BrowserSettings.getHistoryUploadedThrough(context, now = 9_000L))
     }
 
     @Test
-    fun theChoicePersists() {
-        AndroidPreferencesRepository(context).setSyncHistory(true)
-        assertTrue(AndroidPreferencesRepository(context).load().syncHistory)
-
-        AndroidPreferencesRepository(context).setSyncHistory(false)
-        assertFalse(AndroidPreferencesRepository(context).load().syncHistory)
-    }
-
-    @Test
-    fun turningItOnStartsTheWatermarkAtNow() {
-        BrowserSettings.setSyncHistory(context, true, now = 5_000L)
-        assertEquals(5_000L, BrowserSettings.getHistoryUploadedThrough(context))
-    }
-
-    @Test
-    fun anOptionThatIsAlreadyOnKeepsItsWatermark() {
-        BrowserSettings.setSyncHistory(context, true, now = 5_000L)
+    fun aMovedWatermarkIsKept() {
+        BrowserSettings.getHistoryUploadedThrough(context, now = 5_000L)
         BrowserSettings.setHistoryUploadedThrough(context, 9_000L)
-        BrowserSettings.setSyncHistory(context, true, now = 20_000L)
-        assertEquals(9_000L, BrowserSettings.getHistoryUploadedThrough(context))
-    }
-
-    @Test
-    fun turningItOffAndOnAgainSkipsWhatWasOpenedInBetween() {
-        BrowserSettings.setSyncHistory(context, true, now = 5_000L)
-        BrowserSettings.setSyncHistory(context, false, now = 6_000L)
-        BrowserSettings.setSyncHistory(context, true, now = 20_000L)
-        assertEquals(20_000L, BrowserSettings.getHistoryUploadedThrough(context))
+        assertEquals(9_000L, BrowserSettings.getHistoryUploadedThrough(context, now = 20_000L))
     }
 }
 

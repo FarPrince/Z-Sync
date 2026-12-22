@@ -13,9 +13,9 @@ import org.junit.Test
  */
 class MinimalChromeTests {
     @Test
-    fun theFullChromeIsTwoRows() {
-        // TopGap 6 + BarHeight 38 + BetweenRows 5 + PageDockSide 40 + RowGap 8 under the dock.
-        assertEquals(97.dp, collapsedBarHeight(minimal = false))
+    fun theFullChromeIsOneRow() {
+        // TopGap 6 + BarHeight 38 + RowGap 8: the buttons share the address row.
+        assertEquals(52.dp, collapsedBarHeight(minimal = false))
     }
 
     @Test
@@ -30,15 +30,7 @@ class MinimalChromeTests {
         assertEquals(37.dp, minimizedBarHeight())
     }
 
-    private fun classify(dx: Float, dy: Float, allowsUp: Boolean = true) =
-        ChromeSwipe.classify(dx, dy, allowsUp)
-
-    @Test
-    fun anUpwardDragIsAPullOnlyWhereThePageMayLeave() {
-        assertEquals(ChromeSwipe.Drag.Up, classify(dx = 10f, dy = -40f))
-        // The dock has no overview to pull into: the same drag does nothing.
-        assertEquals(ChromeSwipe.Drag.None, classify(dx = 10f, dy = -40f, allowsUp = false))
-    }
+    private fun classify(dx: Float, dy: Float) = ChromeSwipe.classify(dx, dy)
 
     @Test
     fun aMostlySidewaysDragSwitchesThePage() {

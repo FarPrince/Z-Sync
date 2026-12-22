@@ -62,12 +62,11 @@ data class OnboardingChoices(
     /** Ads and trackers share one switch in the onboarding. */
     val blocksAdsAndTrackers: Boolean = true,
     val cookies: CookieBannerMode = CookieBannerMode.DECLINE,
-    val keptPageLifetime: KeptPageLifetime = KeptPageLifetime.MONTH,
-    val launchDestination: LaunchDestination = LaunchDestination.TABS,
+    val launchDestination: LaunchDestination = LaunchDestination.LAST_TAB,
 ) {
     /**
      * The start the page marks. Signed out, the spaces are not offered: it
-     * stands on the tabs then, but a saved "Spaces" stays saved until the
+     * stands on the last tab then, but a saved "Spaces" stays saved until the
      * reader picks something else.
      */
     fun shownLaunchDestination(signedIn: Boolean): LaunchDestination =
@@ -84,6 +83,6 @@ data class OnboardingChoices(
     }
 }
 
-/** Where a start can go: signed out there are no spaces, so it goes to the tabs. */
+/** Where a start can go: signed out there are no spaces, so it goes to the last tab. */
 fun LaunchDestination.reachable(signedIn: Boolean): LaunchDestination =
-    if (!signedIn && this == LaunchDestination.SPACES) LaunchDestination.TABS else this
+    if (!signedIn && this == LaunchDestination.SPACES) LaunchDestination.LAST_TAB else this

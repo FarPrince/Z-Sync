@@ -18,19 +18,19 @@ enum class SaveKind(val storageValue: String) {
 }
 
 /**
- * What a cold start of the app opens: a new search tab, the tab switcher
- * (default), the page that was on screen last, or the spaces.
+ * What a cold start of the app opens: a new search tab, the page that was on
+ * screen last (default), or the sidebar. The tab switcher an earlier version
+ * offered is gone: its stored choice reads as the last tab.
  */
 enum class LaunchDestination(val key: String) {
     SEARCH("search"),
-    TABS("tabs"),
     LAST_TAB("last_tab"),
     SPACES("spaces"),
     ;
 
     companion object {
         fun fromStorage(value: String?): LaunchDestination =
-            entries.firstOrNull { it.key == value } ?: TABS
+            entries.firstOrNull { it.key == value } ?: LAST_TAB
     }
 }
 
@@ -105,18 +105,6 @@ enum class BrowserControlsMode(val storageValue: String) {
     }
 }
 
-/** How open tabs are arranged in the tab switcher: app switcher (default) or grid. */
-enum class TabLayout(val storageValue: String) {
-    APP_SWITCHER("app_switcher"),
-    GRID("grid"),
-    ;
-
-    companion object {
-        fun fromStorage(value: String?): TabLayout =
-            entries.firstOrNull { it.storageValue == value } ?: APP_SWITCHER
-    }
-}
-
 /**
  * Whether tapping a tab opens the URL in the system default browser
  * instead of the in-app mini-browser, plus the essentials grid columns and
@@ -139,8 +127,6 @@ object BrowserSettings {
     /** The single source choice before the two switches; read only to seed them. */
     const val KEY_BOOKMARKS_SOURCE = "bookmarks_source"
     const val KEY_BOOKMARKS_CUSTOM_ENABLED = "bookmarksCustomEnabled"
-    const val KEY_BOOKMARKS_ZEN_ENABLED = "bookmarksZenEnabled"
-    const val KEY_BOOKMARKS_ZEN_TOOLBAR_ONLY = "bookmarksZenToolbarOnly"
     const val KEY_BOOKMARKS_LAST_DESTINATION = "bookmarksLastDestination"
     /** The share sheet's last save: a bookmark opened the next share there. */
     const val KEY_SHARE_LAST_WAS_BOOKMARK = "share_last_was_bookmark"
@@ -150,26 +136,19 @@ object BrowserSettings {
     /** Where the earlier "open into search" switch left its answer; read, never written. */
     private const val KEY_LEGACY_OPEN_INTO_SEARCH = "open_into_search"
     const val KEY_PEEK_SPACE_TABS = "peek_space_tabs"
-    const val KEY_SYNC_HISTORY = "sync_history"
     /** The newest page (ms) the last history sync had already written; later pages are still to go. */
     const val KEY_HISTORY_UPLOADED_THROUGH = "history_uploaded_through"
     const val KEY_HISTORY_SEEN_MODIFIED = "history_seen_modified"
     const val KEY_LOCK_PRIVATE_TABS = "lock_private_tabs"
     const val KEY_UNLOCK_PRIVATE_TABS_MANUALLY = "unlock_private_tabs_manually"
-    const val KEY_KEPT_PAGE_LIFETIME = "kept_page_lifetime"
-    const val KEY_SAVE_CLOSED_TABS = "save_closed_tabs"
-    const val KEY_KEEP_PINNED_TABS = "keep_pinned_tabs"
     const val KEY_FORCE_DARK = "force_dark"
     const val KEY_FORCE_DARK_SCHEDULE = "force_dark_schedule"
     const val KEY_ASK_BEFORE_APPS = "ask_before_opening_apps"
     const val KEY_HTTPS_ONLY = "https_only"
     const val KEY_BROWSER_CONTROLS_MODE = "browser_controls_mode"
-    const val KEY_TAB_LAYOUT = "tab_layout"
     const val KEY_PAGE_ZOOM = "page_zoom"
     const val KEY_REQUEST_DESKTOP_SITE = "request_desktop_site"
     const val KEY_LINK_PREVIEWS = "link_previews"
-    const val KEY_DOCK_OPENS_HISTORY = "dock_opens_history"
-    const val KEY_BROWSER_PASSKEYS = "browser_passkeys"
 
     /** Where the earlier minimal-mode switch left its answer; read, never written. */
     private const val KEY_LEGACY_MINIMAL_MODE = "browser_minimal_mode"
@@ -228,20 +207,6 @@ object BrowserSettings {
             .apply()
     }
 
-    /** How open tabs are arranged; the app switcher when never chosen. */
-    fun getTabLayout(context: Context): TabLayout =
-        TabLayout.fromStorage(
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getString(KEY_TAB_LAYOUT, null),
-        )
-
-    fun setTabLayout(context: Context, layout: TabLayout) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_TAB_LAYOUT, layout.storageValue)
-            .apply()
-    }
-
     /** Global page zoom in percent; 100 when never chosen. */
     fun getPageZoom(context: Context): Int =
         pageZoomFromStorage(
@@ -296,34 +261,6 @@ object BrowserSettings {
             .apply()
     }
 
-    /** Whether the overview's dock button opens the history; off opens the archive. */
-    fun getDockOpensHistory(context: Context): Boolean =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_DOCK_OPENS_HISTORY, false)
-
-    fun setDockOpensHistory(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_DOCK_OPENS_HISTORY, enabled)
-            .apply()
-    }
-
-    /**
-     * Whether pages may use passkeys through the phone's password manager; off
-     * when never chosen. Read when a page's WebView is created, so a change
-     * reaches pages opened afterwards.
-     */
-    fun getBrowserPasskeys(context: Context): Boolean =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_BROWSER_PASSKEYS, false)
-
-    fun setBrowserPasskeys(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_BROWSER_PASSKEYS, enabled)
-            .apply()
-    }
-
     /**
      * Whether links opened from the synced spaces drawer leave Tara Browser. Before
      * this scoped option, a global switch carried the same answer; its value is
@@ -358,18 +295,6 @@ object BrowserSettings {
             .apply()
     }
 
-    /** Whether a page stays in the tab view once pinned to a space; off when never chosen. */
-    fun getKeepPinnedTabs(context: Context): Boolean =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_KEEP_PINNED_TABS, false)
-
-    fun setKeepPinnedTabs(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_KEEP_PINNED_TABS, enabled)
-            .apply()
-    }
-
     /** How shared/mini-browser tabs are saved; pinned when never chosen. */
     fun getSaveKind(context: Context): SaveKind =
         SaveKind.fromStorage(
@@ -385,57 +310,29 @@ object BrowserSettings {
     }
 
     /**
-     * The two bookmark source switches: Custom on and Zen off by default; a
-     * phone that used the old single choice keeps what it had.
+     * The two bookmark source switches: Custom is the reader's to turn off
+     * (on by default), Zen's bookmarks are always on while signed in.
      */
     fun getBookmarkSourceSwitches(context: Context): BookmarkSourceSwitches {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return BookmarkSourceSwitches.resolve(
-            storedCustom = if (prefs.contains(KEY_BOOKMARKS_CUSTOM_ENABLED)) {
+        return BookmarkSourceSwitches(
+            customEnabled = if (prefs.contains(KEY_BOOKMARKS_CUSTOM_ENABLED)) {
                 prefs.getBoolean(KEY_BOOKMARKS_CUSTOM_ENABLED, true)
             } else {
-                null
+                // The old single choice: only `zen` turned the app's own list off.
+                prefs.getString(KEY_BOOKMARKS_SOURCE, null) != BookmarksSource.ZEN.storageValue
             },
-            storedZen = if (prefs.contains(KEY_BOOKMARKS_ZEN_ENABLED)) {
-                prefs.getBoolean(KEY_BOOKMARKS_ZEN_ENABLED, false)
-            } else {
-                null
-            },
-            legacySource = prefs.getString(KEY_BOOKMARKS_SOURCE, null),
+            zenEnabled = true,
         )
     }
 
-    /**
-     * Turns one source on or off. The other switch is written too, from its
-     * current (possibly migrated) value, so a later read never falls back to
-     * the legacy choice for it.
-     */
-    fun setBookmarkSourceEnabled(context: Context, source: BookmarksSource, enabled: Boolean) {
-        val current = getBookmarkSourceSwitches(context)
-        val next = when (source) {
-            BookmarksSource.LOCAL -> current.copy(customEnabled = enabled)
-            BookmarksSource.ZEN -> current.copy(zenEnabled = enabled)
-        }
+    fun setCustomBookmarksEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putBoolean(KEY_BOOKMARKS_CUSTOM_ENABLED, next.customEnabled)
-            .putBoolean(KEY_BOOKMARKS_ZEN_ENABLED, next.zenEnabled)
+            .putBoolean(KEY_BOOKMARKS_CUSTOM_ENABLED, enabled)
             .apply()
     }
 
-    /** The Zen page shows only the Bookmarks Toolbar's contents. Off by default. */
-    fun getBookmarksZenToolbarOnly(context: Context): Boolean =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_BOOKMARKS_ZEN_TOOLBAR_ONLY, false)
-
-    fun setBookmarksZenToolbarOnly(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_BOOKMARKS_ZEN_TOOLBAR_ONLY, enabled)
-            .apply()
-    }
-
-    /** The last place a bookmark was saved to, as stored; null when never. */
     fun getBookmarksLastDestination(context: Context): BookmarkDestination? =
         BookmarkDestination.fromStorage(
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -462,7 +359,7 @@ object BrowserSettings {
     }
 
     /**
-     * What the app opens on a cold start; tabs when never chosen. An earlier
+     * What the app opens on a cold start; the last tab when never chosen. An earlier
      * version's "open into search" switch is read as [LaunchDestination.SEARCH]
      * until the new choice is stored.
      */
@@ -474,7 +371,7 @@ object BrowserSettings {
         return if (prefs.getBoolean(KEY_LEGACY_OPEN_INTO_SEARCH, false)) {
             LaunchDestination.SEARCH
         } else {
-            LaunchDestination.TABS
+            LaunchDestination.LAST_TAB
         }
     }
 
@@ -512,24 +409,6 @@ object BrowserSettings {
             .apply()
     }
 
-    /** Whether the pages opened here are shared with Zen's history. Off until chosen. */
-    fun getSyncHistory(context: Context): Boolean =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_SYNC_HISTORY, false)
-
-    /**
-     * Turning it on shares the pages opened from now on, never the history
-     * already on the phone: the watermark starts at [now].
-     */
-    fun setSyncHistory(context: Context, enabled: Boolean, now: Long = System.currentTimeMillis()) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val wasEnabled = prefs.getBoolean(KEY_SYNC_HISTORY, false)
-        prefs.edit().apply {
-            putBoolean(KEY_SYNC_HISTORY, enabled)
-            if (enabled && !wasEnabled) putLong(KEY_HISTORY_UPLOADED_THROUGH, now)
-        }.apply()
-    }
-
     /** When the desktop's history last changed, as the last sync saw it; 0 before the first read. */
     fun getHistorySeenModified(context: Context): Double =
         Double.fromBits(
@@ -543,9 +422,19 @@ object BrowserSettings {
             .apply()
     }
 
-    fun getHistoryUploadedThrough(context: Context): Long =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getLong(KEY_HISTORY_UPLOADED_THROUGH, 0L)
+    /**
+     * The newest page already shared with Zen's history. History is always
+     * shared, but only the pages opened from now on, never what is already on
+     * the phone: the first read starts the watermark at [now].
+     */
+    fun getHistoryUploadedThrough(context: Context, now: Long = System.currentTimeMillis()): Long {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.contains(KEY_HISTORY_UPLOADED_THROUGH)) {
+            prefs.edit().putLong(KEY_HISTORY_UPLOADED_THROUGH, now).apply()
+            return now
+        }
+        return prefs.getLong(KEY_HISTORY_UPLOADED_THROUGH, 0L)
+    }
 
     fun setHistoryUploadedThrough(context: Context, millis: Long) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -574,32 +463,6 @@ object BrowserSettings {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_LOCK_PRIVATE_TABS, enabled)
-            .apply()
-    }
-
-    /** How long an unused page stays; a month when never chosen. */
-    fun getKeptPageLifetime(context: Context): KeptPageLifetime =
-        KeptPageLifetime.fromStorage(
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getString(KEY_KEPT_PAGE_LIFETIME, null),
-        )
-
-    fun setKeptPageLifetime(context: Context, lifetime: KeptPageLifetime) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_KEPT_PAGE_LIFETIME, lifetime.storageValue)
-            .apply()
-    }
-
-    /** Whether a closed tab goes to the archive; on when never chosen. */
-    fun getSaveClosedTabs(context: Context): Boolean =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_SAVE_CLOSED_TABS, true)
-
-    fun setSaveClosedTabs(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_SAVE_CLOSED_TABS, enabled)
             .apply()
     }
 

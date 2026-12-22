@@ -36,8 +36,8 @@ object BookmarksSaving {
 
     fun switches(context: Context): BookmarkSourceSwitches = BrowserSettings.getBookmarkSourceSwitches(context)
 
-    fun setEnabled(context: Context, source: BookmarksSource, enabled: Boolean) {
-        BrowserSettings.setBookmarkSourceEnabled(context, source, enabled)
+    fun setCustomEnabled(context: Context, enabled: Boolean) {
+        BrowserSettings.setCustomBookmarksEnabled(context, enabled)
         notifyChanged()
     }
 
@@ -64,9 +64,7 @@ object BookmarksSaving {
             sources = sources,
             hasFolder = { source, folderId -> hasFolder(tree(context, source), folderId) },
         )
-        if (destination?.source != BookmarksSource.ZEN || !BrowserSettings.getBookmarksZenToolbarOnly(context)) {
-            return destination
-        }
+        if (destination?.source != BookmarksSource.ZEN) return destination
         return inToolbar(destination, tree(context, BookmarksSource.ZEN).orEmpty())
     }
 

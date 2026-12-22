@@ -518,12 +518,8 @@ internal fun MiniBrowserWebView(
                     settings.domStorageEnabled = false
                     settings.databaseEnabled = false
                 }
-                // Passkeys for any site, the way a browser asks for them. Opt-in in
-                // Settings: a password manager has to trust Tara Browser first
-                // (Google Password Manager has not yet), or every attempt fails.
-                if (BrowserSettings.getBrowserPasskeys(ctx) &&
-                    WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)
-                ) {
+                // Passkeys for any site, the way a browser asks for them.
+                if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
                     WebSettingsCompat.setWebAuthenticationSupport(
                         settings,
                         WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_BROWSER,

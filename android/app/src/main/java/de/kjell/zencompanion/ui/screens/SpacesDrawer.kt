@@ -241,11 +241,12 @@ class SpacesDrawerState internal constructor(
             if (reduceMotion) {
                 position.animateTo(target, tween(200, easing = FastOutSlowInEasing))
             } else {
-                // Like Lens: a soft glide of about half a second, no overshoot,
-                // starting at the finger's own speed.
+                // Like Lens: a soft glide, no overshoot, starting at the
+                // finger's own speed. Transparent Zen's "smooth flow": a touch
+                // slower than a snap, so the sidebar and the page ease together.
                 position.animateTo(
                     target,
-                    spring(dampingRatio = 1f, stiffness = springStiffness(0.5), visibilityThreshold = 0.0005f),
+                    spring(dampingRatio = 1f, stiffness = springStiffness(0.6), visibilityThreshold = 0.0005f),
                     initialVelocity = DrawerMotion.startVelocity(velocityPx, travelPx, towardOpen = open),
                 )
             }

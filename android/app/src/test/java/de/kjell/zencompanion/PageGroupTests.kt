@@ -17,7 +17,7 @@ class PageGroupTests {
     private val exit = OpenPagesStore.PageExit(failed = false, pinnedHere = false, browsedAway = false)
 
     private fun store(dir: java.io.File = folder.root) =
-        OpenPagesStore(dir, now = { clock }, recordClosedPage = { _, _, _, _ -> })
+        OpenPagesStore(dir, now = { clock })
 
     private val a = "https://a.example/"
     private val b = "https://b.example/"

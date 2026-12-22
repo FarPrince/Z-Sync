@@ -12,8 +12,7 @@ import org.json.JSONObject
 
 /**
  * One page open on this phone. Pages stay open like in any browser, and on
- * disk, until they are closed or run out of their lifetime unused. They never
- * enter Zen's data.
+ * disk, until they are closed. They never enter Zen's data.
  */
 data class OpenPage(
     val id: String,
@@ -71,25 +70,6 @@ data class PageGroup(
     val colorIndex: Int,
 )
 
-/**
- * How long a page stays once the user has left it. A month by default. The
- * entries are in the Settings menu's order, shortest first.
- */
-enum class KeptPageLifetime(val storageValue: String, val millis: Long?) {
-    TWELVE_HOURS("twelve_hours", 43_200_000L),
-    DAY("day", 86_400_000L),
-    THREE_DAYS("three_days", 3 * 86_400_000L),
-    WEEK("week", 7 * 86_400_000L),
-    MONTH("month", 30 * 86_400_000L),
-    NEVER("never", null),
-    ;
-
-    companion object {
-        fun fromStorage(value: String?): KeptPageLifetime =
-            entries.firstOrNull { it.storageValue == value } ?: MONTH
-    }
-}
-
 /** What ending a browser session does with a page. */
 enum class LeaveAction { UPDATE, KEEP, DISCARD }
 
@@ -132,12 +112,6 @@ object KeptPagesPolicy {
 class OpenPagesStore(
     private val dir: File,
     private val now: () -> Long = System::currentTimeMillis,
-    /**
-     * Where a page that closes leaves its address for the archive. Injected in
-     * tests, which never write the reader's own list.
-     */
-    private val recordClosedPage: (url: String?, title: String?, reason: ClosedPageReason, at: Long) -> Unit =
-        ClosedPages::record,
 ) {
     private val _pages = MutableStateFlow(read())
     private val _activeId = MutableStateFlow<String?>(null)
@@ -446,30 +420,17 @@ class OpenPagesStore(
      * one of a close-all, `window.close()`. Back on screen comes the page that
      * opened it, otherwise the one used last. Returns the page now on screen.
      */
-    fun close(id: String): String? = end(id, ClosedPageReason.MANUAL)
+    fun close(id: String): String? = end(id)
 
-    /**
-     * Ends a page that did not close: one that moved into a space, or a new
-     * tab nothing was ever loaded in. Neither belongs in the archive.
-     */
-    fun discard(id: String): String? = end(id, reason = null)
+    /** Ends a page that did not close: one that moved into a space, or a new tab nothing was ever loaded in. */
+    fun discard(id: String): String? = end(id)
 
-    /** Ends a page the browser let go of itself, which the archive keeps too. */
-    private fun closeByItself(id: String) {
-        end(id, ClosedPageReason.AUTOMATIC)
-    }
-
-    /**
-     * Takes a page off the list, after writing it down when [reason] asks for
-     * it. The page is written down while its address and title are still
-     * there, before its files go.
-     */
-    private fun end(id: String, reason: ClosedPageReason?): String? {
+    /** Takes a page off the list. */
+    private fun end(id: String): String? {
         val pages = _pages.value
         val index = pages.indexOfFirst { it.id == id }
         if (index < 0) return _activeId.value
         val page = pages[index]
-        recordClosed(page, reason)
         val rest = pages.filterNot { it.id == id }
             .map { if (it.openerId == id) it.copy(openerId = page.openerId) else it }
         change { rest }
@@ -486,8 +447,6 @@ class OpenPagesStore(
 
     /** Ends every page. */
     fun closeAll() {
-        // Every page the reader closed, written down before any of them goes.
-        for (page in _pages.value) recordClosed(page, ClosedPageReason.MANUAL)
         val ids = _pages.value.map { it.id }
         _pages.value = emptyList()
         _activeId.value = null
@@ -523,10 +482,7 @@ class OpenPagesStore(
 
     /** The browser is closing: what nothing loaded in, a failed page and a space's untouched tab go. */
     fun endSession(leaving: (OpenPage) -> PageExit) {
-        // What each page looked like as it left, asked once: the archive's
-        // answer and the keep decision read the same moment.
-        val exits = _pages.value.associate { it.id to leaving(it) }
-        for (page in _pages.value) promote(page, exits.getValue(page.id))
+        for (page in _pages.value) promote(page, leaving(page))
         val at = now()
         val onScreen = _activeId.value
         val gone = _pages.value.filterNot { it.isKept }
@@ -544,45 +500,9 @@ class OpenPagesStore(
             }
         }
         gone.forEach {
-            recordDiscarded(it, exits.getValue(it.id))
             removeFiles(it.id)
             onPageRemoved(it.id)
         }
-    }
-
-    /**
-     * Pages past the chosen lifetime close by themselves. The page on
-     * screen is in use, so it is never one of them, and neither is a tab of a
-     * space: it is pinned there, so it stays in the tab view.
-     */
-    fun closeExpired(lifetime: KeptPageLifetime) {
-        val span = lifetime.millis ?: return
-        val deadline = now() - span
-        _pages.value
-            .filter { it.isKept && !it.openedFromSpace && it.id != _activeId.value && it.lastUsedAt <= deadline }
-            .forEach { closeByItself(it.id) }
-    }
-
-    /**
-     * Writes a page down for the archive, before it is gone. A private page is
-     * never written down, and only a web address is worth reopening.
-     */
-    private fun recordClosed(page: OpenPage, reason: ClosedPageReason?) {
-        if (reason == null || page.isPrivate) return
-        val address = page.url.ifEmpty { null }
-        recordClosedPage(address, PageTitle.usable(page.title, address), reason, now())
-    }
-
-    /**
-     * A page the browser does not carry into its next session: there was
-     * nothing worth reopening. A page that moved into a space has not closed,
-     * so it is left out.
-     */
-    private fun recordDiscarded(page: OpenPage, exit: PageExit) {
-        if (exit.pinnedHere) return
-        if (page.openedFromSpace && !exit.browsedAway) return
-        if (exit.failed) return
-        recordClosed(page, ClosedPageReason.AUTOMATIC)
     }
 
     fun snapshotFile(id: String): File = File(dir, "$id.jpg")
