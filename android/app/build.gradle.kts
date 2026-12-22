@@ -67,9 +67,7 @@ android {
         create("sideBySide") {
             initWith(getByName("release"))
             applicationIdSuffix = ".z"
-            // A test build from the workflow in .github/workflows/test-apk.yml adds
-            // its own tag after the suffix.
-            versionNameSuffix = "-z" + (providers.gradleProperty("zsyncVersionNameSuffix").orNull ?: "")
+            versionNameSuffix = "-z"
             matchingFallbacks += "release"
         }
     }
