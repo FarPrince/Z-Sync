@@ -155,7 +155,5 @@ object HistorySyncService {
     }
 
     private fun isActive(context: Context): Boolean =
-        BrowserSettings.getSyncHistory(context) &&
-            AccountStore.isSignedIn(context) &&
-            !AccountStore.isDemo(context)
+        AccountStore.isSignedIn(context) && !AccountStore.isDemo(context)
 }

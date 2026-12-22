@@ -3,6 +3,10 @@ package de.kjell.zencompanion.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,6 +26,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -53,6 +59,14 @@ internal fun SpacePageView(
     val moveSpaceName = space.name.ifEmpty { fallbackName }
     val moveFolders = PinDestinationModel.folderEntries(space)
     val listState = rememberLazyListState()
+    // The open-tabs mirror writes each open page into the space too: the
+    // sidebar lists a page once, as the open page it is.
+    val openTabs = LocalOpenTabs.current
+    val syncedTabs = if (openTabs == null) {
+        space.tabs
+    } else {
+        space.tabs.filterNot { item -> item is ZenSpaces.ZenItem.Tab && openTabs.isOpen(item.tab.url, item.tab.id) }
+    }
 
     val showTopStroke by remember {
         derivedStateOf { listState.canScrollBackward }
@@ -65,6 +79,8 @@ internal fun SpacePageView(
         // Space title stays fixed; only the tab list below scrolls.
         Row(
             verticalAlignment = Alignment.CenterVertically,
+            // SuperPins: the workspace indicator's name sits in the middle.
+            horizontalArrangement = Arrangement.Center,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
@@ -97,18 +113,32 @@ internal fun SpacePageView(
                 when (item) {
                     is ZenSpaces.ZenItem.Tab -> {
                         item(key = item.id) {
-                            TabRow(
-                                tab = item.tab,
-                                deletable = true,
-                                modifier = Modifier.padding(horizontal = 20.dp),
-                                currentFolderId = null,
-                                spaceName = moveSpaceName,
-                                moveFolders = moveFolders,
-                                onDelete = { onDeleteTab(item.id) },
-                                onRename = { label -> onRenameTab(item.tab.id, label) },
-                                onMove = { folderId -> onMoveTab(item.tab.id, folderId) },
-                                onOpenUrl = onOpenUrl,
-                            )
+                            // SuperPins: a pinned tab sits on a background of its own,
+                            // white at 40% on light spaces and 7% on dark ones.
+                            Box(
+                                Modifier
+                                    .padding(horizontal = 12.dp, vertical = 2.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = if (space.theme?.isDarkTheme ?: isSystemInDarkTheme()) 0.07f else 0.4f)),
+                            ) {
+                                TabRow(
+                                    tab = item.tab,
+                                    deletable = true,
+                                    modifier = Modifier.padding(horizontal = 8.dp),
+                                    currentFolderId = null,
+                                    spaceName = moveSpaceName,
+                                    moveFolders = moveFolders,
+                                    // As in Zen, closing a pin that is open closes the
+                                    // page and keeps the pin; only a pin at rest is deleted.
+                                    onDelete = {
+                                        val open = openTabs?.pageForPin(item.tab.url)
+                                        if (open != null) openTabs.onClose(open.id) else onDeleteTab(item.id)
+                                    },
+                                    onRename = { label -> onRenameTab(item.tab.id, label) },
+                                    onMove = { folderId -> onMoveTab(item.tab.id, folderId) },
+                                    onOpenUrl = onOpenUrl,
+                                )
+                            }
                         }
                     }
 
@@ -140,22 +170,14 @@ internal fun SpacePageView(
                 }
             }
 
-            // Normal (unpinned) tabs synced via the desktop opt-in
-            // `zen.spaces-sync.normal-tabs`, separated from pinned by a divider.
-            if (space.tabs.isNotEmpty()) {
-                if (space.pinned.isNotEmpty()) {
-                    item(key = "normal-divider") {
-                        // Ink-based (not `outlineVariant`): adapts to light/dark
-                        // spaces and stays visible on dark gradients. 1dp at 35%
-                        // ink so the pinned / normal section break reads.
-                        HorizontalDivider(
-                            color = LocalZenColors.current.ink.copy(alpha = 0.35f),
-                            thickness = 1.dp,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                        )
-                    }
-                }
-                for (item in space.tabs) {
+            // The pages open on this phone, then the normal (unpinned) tabs
+            // synced via the desktop opt-in `zen.spaces-sync.normal-tabs`. No
+            // separator between pinned and normal tabs (SuperPins: never).
+            if (openTabs != null && openTabs.listedIn(space).isNotEmpty()) {
+                item(key = "open-tabs") { OpenTabsColumn(space = space) }
+            }
+            if (syncedTabs.isNotEmpty()) {
+                for (item in syncedTabs) {
                     when (item) {
                         is ZenSpaces.ZenItem.Tab -> {
                             item(key = item.id) {
@@ -201,7 +223,7 @@ internal fun SpacePageView(
                 }
             }
 
-            if (space.pinned.isEmpty() && space.tabs.isEmpty()) {
+            if (space.pinned.isEmpty() && syncedTabs.isEmpty() && openTabs?.listedIn(space).isNullOrEmpty()) {
                 item {
                     Text(
                         stringResource(R.string.tabs_empty),

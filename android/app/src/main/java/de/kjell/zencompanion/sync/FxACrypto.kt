@@ -27,6 +27,9 @@ sealed class SyncError(message: String?) : Exception(message) {
     /** The planning read was truncated, malformed or undecryptable (SPEC §7.5). */
     object IncompleteRead : SyncError(null)
 
+    /** A write that must not pin was asked for while Zen does not sync normal tabs. */
+    object NormalTabsUnavailable : SyncError(null)
+
     /** `meta/global` reports an unknown Spaces engine or storage version (SPEC §7.5). */
     object UnsupportedSyncVersion : SyncError(null)
 

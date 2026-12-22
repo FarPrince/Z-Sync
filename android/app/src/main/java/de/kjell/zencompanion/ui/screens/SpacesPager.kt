@@ -198,7 +198,11 @@ internal fun SpacesPager(
         }
         if (spaces.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                Box(Modifier.widthIn(max = ZenLayout.MaxContentWidth).fillMaxHeight()) { spacelessHome() }
+                Column(Modifier.widthIn(max = ZenLayout.MaxContentWidth).fillMaxHeight()) {
+                    // No spaces to list tabs in: the open pages still lead.
+                    OpenTabsColumn()
+                    Box(Modifier.weight(1f).fillMaxWidth()) { spacelessHome() }
+                }
             }
             return@HorizontalPager
         }
