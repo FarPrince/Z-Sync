@@ -302,7 +302,7 @@ internal fun dockNavigationInset(): Dp {
 
 /** Air above the first row, so the bar background does not end flush with it.
  *  Small on purpose: the band belongs to the page's last line, not to the bar. */
-private val TopGap = 6.dp
+private val TopGap = 8.dp
 
 /**
  * Bottom browser chrome (port of iOS `MiniBrowserChrome`), bottom to top:
@@ -1683,7 +1683,8 @@ private const val PressedDomainAlpha = 0.4f
 
 /** The bar's side padding and the width of one glyph slot in it. */
 private val BarPadding = 8.dp
-private val GlyphWidth = 40.dp
+/** One slot is a little under the bar's height, so the icons clear its edges. */
+private val GlyphWidth = 36.dp
 
 /** How long the fade is where a domain runs out of room. */
 private val DomainFade = 28.dp
@@ -1822,6 +1823,7 @@ private fun NavGlyph(
     if (onLongClick == null) {
         IconButton(
             onClick = onClick,
+            modifier = Modifier.size(GlyphWidth),
             shapes = IconButtonDefaults.shapes(shape = CircleShape),
             enabled = enabled,
             // The bar's ink, like the reload next to it: the inherited
@@ -1842,7 +1844,7 @@ private fun NavGlyph(
         Box {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(GlyphWidth)
                     .clip(CircleShape)
                     .combinedClickable(
                         interactionSource = remember { MutableInteractionSource() },

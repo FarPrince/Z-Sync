@@ -83,6 +83,14 @@ class OpenTabMirror(private val file: File) {
     @Synchronized
     fun entry(pageId: String): Entry? = entries[pageId]
 
+    /** Tabs this mirror deleted lately: a snapshot taken before may still list them. */
+    private val removed = LinkedHashSet<String>()
+
+    /** Whether a tab is one this mirror wrote, or deleted a moment ago. */
+    @Synchronized
+    fun isMirrorRecord(recordId: String): Boolean =
+        recordId in removed || entries.values.any { it.recordId == recordId }
+
     /**
      * Notes the space the pages in [pageIds] opened in, the first time each is
      * seen. A tab is written a few seconds later, and the reader may have
@@ -148,6 +156,7 @@ class OpenTabMirror(private val file: File) {
             if (pageId in wantedIds) continue
             try {
                 remote.delete(entry.recordId)
+                noteRemoved(entry.recordId)
                 forget(pageId)
             } catch (e: Exception) {
                 failed(e)
@@ -187,6 +196,12 @@ class OpenTabMirror(private val file: File) {
         entries[pageId] = entry
         seen.remove(pageId)
         write()
+    }
+
+    @Synchronized
+    private fun noteRemoved(recordId: String) {
+        removed.add(recordId)
+        while (removed.size > RemovedKept) removed.remove(removed.first())
     }
 
     @Synchronized
@@ -244,6 +259,9 @@ class OpenTabMirror(private val file: File) {
     }
 
     companion object {
+        /** How many deleted tab ids are remembered for the sidebar. */
+        private const val RemovedKept = 50
+
         /**
          * A page that is a tab in Zen: a web address, not private or Little Tara, not a
          * space's own tab and not the page a pin was made from (its pinned

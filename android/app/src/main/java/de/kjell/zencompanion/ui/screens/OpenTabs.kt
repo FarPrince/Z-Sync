@@ -125,6 +125,9 @@ internal class OpenTabs(
      * still has the page's earlier address, as the address alone would not.
      */
     fun isOpen(url: String, recordId: String? = null): Boolean {
+        // A copy of a page that has just closed stays hidden until it is gone
+        // from the snapshot too, instead of showing at the bottom meanwhile.
+        if (recordId != null && mirror.isMirrorRecord(recordId)) return true
         return openPages.any { page ->
             page.url == url || (recordId != null && mirror.entry(page.id)?.recordId == recordId)
         }

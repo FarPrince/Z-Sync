@@ -170,12 +170,10 @@ internal fun SpacePageView(
                 }
             }
 
-            // The pages open on this phone, then the normal (unpinned) tabs
-            // synced via the desktop opt-in `zen.spaces-sync.normal-tabs`. No
-            // separator between pinned and normal tabs (SuperPins: never).
-            if (openTabs != null && openTabs.listedIn(space).isNotEmpty()) {
-                item(key = "open-tabs") { OpenTabsColumn(space = space) }
-            }
+            // The normal (unpinned) tabs synced via the desktop opt-in
+            // `zen.spaces-sync.normal-tabs`, then the pages open on this phone:
+            // a new tab joins at the bottom, as in Zen. No separator between
+            // pinned and normal tabs (SuperPins: never).
             if (syncedTabs.isNotEmpty()) {
                 for (item in syncedTabs) {
                     when (item) {
@@ -221,6 +219,10 @@ internal fun SpacePageView(
                         }
                     }
                 }
+            }
+
+            if (openTabs != null && openTabs.listedIn(space).isNotEmpty()) {
+                item(key = "open-tabs") { OpenTabsColumn(space = space) }
             }
 
             if (space.pinned.isEmpty() && syncedTabs.isEmpty() && openTabs?.listedIn(space).isNullOrEmpty()) {

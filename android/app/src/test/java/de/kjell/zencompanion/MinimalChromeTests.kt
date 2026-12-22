@@ -14,20 +14,20 @@ import org.junit.Test
 class MinimalChromeTests {
     @Test
     fun theFullChromeIsOneRow() {
-        // TopGap 6 + BarHeight 38 + RowGap 8: the buttons share the address row.
-        assertEquals(52.dp, collapsedBarHeight(minimal = false))
+        // TopGap 8 + BarHeight 38 + RowGap 8: the buttons share the address row.
+        assertEquals(54.dp, collapsedBarHeight(minimal = false))
     }
 
     @Test
     fun minimalChromeIsTheDockAndItsTopGap() {
-        // The upper row and its gap are gone: TopGap 6 + PageDockSide 40 + RowGap 8.
-        assertEquals(54.dp, collapsedBarHeight(minimal = true))
+        // The upper row and its gap are gone: TopGap 8 + PageDockSide 40 + RowGap 8.
+        assertEquals(56.dp, collapsedBarHeight(minimal = true))
     }
 
     @Test
     fun theScrolledAwayBarKeepsAStripForItsPill() {
-        // TopGap 6 + pill 28 + BetweenRows 5, sitting 2 lower than the dock would.
-        assertEquals(37.dp, minimizedBarHeight())
+        // TopGap 8 + pill 28 + BetweenRows 5, sitting 2 lower than the dock would.
+        assertEquals(39.dp, minimizedBarHeight())
     }
 
     private fun classify(dx: Float, dy: Float) = ChromeSwipe.classify(dx, dy)
