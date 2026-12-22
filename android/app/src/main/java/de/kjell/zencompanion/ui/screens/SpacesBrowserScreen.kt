@@ -250,7 +250,7 @@ fun SpacesBrowserScreen(
                 // here lives in Settings (About); repeating it on the home
                 // screen only cost a row of height. Without spaces it still
                 // leads to the bookmarks and back.
-                if (spaces.isNotEmpty() || bookmarkSources.isNotEmpty() || LocalOpenTabs.current != null) {
+                if (spaces.isNotEmpty() || bookmarkSources.isNotEmpty()) {
                     Column(
                         modifier = Modifier
                             .widthIn(max = ZenLayout.MaxContentWidth)
@@ -262,17 +262,14 @@ fun SpacesBrowserScreen(
                         // keeps its shape and the text never reads as part of
                         // the toolbar below it.
                         if (spaces.isNotEmpty()) StatusLine(state = state, onRetry = onRefresh)
-                        SidebarToolbar()
-                        if (spaces.isNotEmpty() || bookmarkSources.isNotEmpty()) {
-                            SpaceSwitcher(
-                                spaces = spaces,
-                                selectedIndex = state.selectedIndex,
-                                bookmarkSources = bookmarkSources,
-                                bookmarksPage = state.bookmarksPage,
-                                onSelect = onSelectSpace,
-                                onShowBookmarks = onShowBookmarks,
-                            )
-                        }
+                        SpaceSwitcher(
+                            spaces = spaces,
+                            selectedIndex = state.selectedIndex,
+                            bookmarkSources = bookmarkSources,
+                            bookmarksPage = state.bookmarksPage,
+                            onSelect = onSelectSpace,
+                            onShowBookmarks = onShowBookmarks,
+                        )
                     }
                 }
             }

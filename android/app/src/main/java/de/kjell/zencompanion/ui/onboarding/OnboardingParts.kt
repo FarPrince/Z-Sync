@@ -107,6 +107,7 @@ import androidx.compose.ui.unit.sp
 import de.kjell.zencompanion.R
 import de.kjell.zencompanion.data.AppRename
 import de.kjell.zencompanion.data.CookieBannerMode
+import de.kjell.zencompanion.data.KeptPageLifetime
 import de.kjell.zencompanion.data.LaunchDestination
 import de.kjell.zencompanion.data.OnboardingOpening
 import de.kjell.zencompanion.data.SearchEngine
@@ -725,8 +726,38 @@ internal fun PrivacyControls(
 }
 
 @Composable
+internal fun KeptPageLifetime.onboardingTitle(): String = stringResource(
+    when (this) {
+        KeptPageLifetime.TWELVE_HOURS -> R.string.onboarding_archive_twelve_hours
+        KeptPageLifetime.DAY -> R.string.onboarding_archive_twenty_four_hours
+        KeptPageLifetime.THREE_DAYS -> R.string.onboarding_archive_three_days
+        KeptPageLifetime.WEEK -> R.string.onboarding_archive_week
+        KeptPageLifetime.MONTH -> R.string.onboarding_archive_month
+        KeptPageLifetime.NEVER -> R.string.onboarding_archive_never
+    },
+)
+
+/** Six choices as two connected rows of three. */
+@Composable
+internal fun ArchiveChoices(selection: KeptPageLifetime, onSelect: (KeptPageLifetime) -> Unit) {
+    val zen = LocalZenColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        KeptPageLifetime.entries.chunked(3).forEach { row ->
+            ConnectedChoices(
+                options = row,
+                selected = selection,
+                label = { it.onboardingTitle() },
+                onSelect = onSelect,
+                container = zen.cell,
+                height = 52.dp,
+            )
+        }
+    }
+}
+
+@Composable
 internal fun StartChoices(selection: LaunchDestination, showsSpaces: Boolean, onSelect: (LaunchDestination) -> Unit) {
-    val options = LaunchDestination.entries.filter { it != LaunchDestination.LAST_TAB }
+    val options = LaunchDestination.entries.filter { showsSpaces || it != LaunchDestination.SPACES }
     SegmentedColumn {
         options.forEachIndexed { index, destination ->
             SegmentedChoice(
@@ -736,23 +767,47 @@ internal fun StartChoices(selection: LaunchDestination, showsSpaces: Boolean, on
                 onClick = { onSelect(destination) },
                 minHeight = 56.dp,
                 leading = { ink ->
-                    Icon(
-                        when (destination) {
-                            LaunchDestination.SEARCH -> Icons.Rounded.Search
-                            LaunchDestination.LAST_TAB -> Icons.Rounded.History
-                            LaunchDestination.SPACES -> Icons.Rounded.Laptop
-                        },
-                        contentDescription = null,
-                        tint = ink.copy(alpha = 0.8f),
-                    )
+                    when (destination) {
+                        LaunchDestination.TABS -> DeckGlyph(ink)
+                        else -> Icon(
+                            when (destination) {
+                                LaunchDestination.SEARCH -> Icons.Rounded.Search
+                                LaunchDestination.LAST_TAB -> Icons.Rounded.History
+                                else -> Icons.Rounded.Laptop
+                            },
+                            contentDescription = null,
+                            tint = ink.copy(alpha = 0.8f),
+                        )
+                    }
                 },
                 title = stringResource(
                     when (destination) {
                         LaunchDestination.SEARCH -> R.string.settings_launch_destination_search
+                        LaunchDestination.TABS -> R.string.settings_launch_destination_tabs
                         LaunchDestination.LAST_TAB -> R.string.settings_launch_destination_last_tab
                         LaunchDestination.SPACES -> R.string.onboarding_start_zen_spaces
                     },
                 ),
+            )
+        }
+    }
+}
+
+/** The tab switcher's deck: three cards fanned to the right. */
+@Composable
+private fun DeckGlyph(tint: Color) {
+    Canvas(Modifier.size(28.dp)) {
+        val w = 12.dp.toPx()
+        val h = 20.dp.toPx()
+        val r = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())
+        listOf(Triple(-7f, 0.82f, 0.3f), Triple(-3f, 0.91f, 0.55f), Triple(3f, 1f, 1f)).forEach { (dx, s, a) ->
+            val cw = w * s
+            val ch = h * s
+            drawRoundRect(
+                tint.copy(alpha = a),
+                topLeft = Offset(center.x - cw / 2 + dx.dp.toPx(), center.y - ch / 2),
+                size = Size(cw, ch),
+                cornerRadius = r,
             )
         }
     }

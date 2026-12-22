@@ -108,7 +108,8 @@ internal object StoreScreenshots {
         // Without the demo account the app would start signed out: no picture then.
         seeded = runCatching { AccountStore.save(context, DemoCatalog.account) }.isSuccess
         OnboardingStore(context).markCompleted()
-        BrowserSettings.setCustomBookmarksEnabled(context, true)
+        BrowserSettings.setBookmarkSourceEnabled(context, BookmarksSource.LOCAL, true)
+        BrowserSettings.setBookmarkSourceEnabled(context, BookmarksSource.ZEN, true)
         // The search shows the same essentials as the "Personal" space.
         SearchEssentialsStore.load(context)
         SearchEssentialsStore.setSource(context, SearchEssentialsSource.ZEN)

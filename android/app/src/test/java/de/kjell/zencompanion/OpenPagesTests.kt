@@ -1,5 +1,6 @@
 package de.kjell.zencompanion
 
+import de.kjell.zencompanion.data.KeptPageLifetime
 import de.kjell.zencompanion.data.KeptPagesPolicy
 import de.kjell.zencompanion.data.LeaveAction
 import de.kjell.zencompanion.data.OpenPage
@@ -19,7 +20,8 @@ class OpenPagesTests {
     private val exit = OpenPagesStore.PageExit(failed = false, pinnedHere = false, browsedAway = false)
 
     private fun store(dir: java.io.File = folder.root) =
-        OpenPagesStore(dir, now = { clock })
+        // Recording is tested on its own: these pages never touch the archive.
+        OpenPagesStore(dir, now = { clock }, recordClosedPage = { _, _, _, _ -> })
 
     private fun sameDocument(a: String, b: String) = a == b
 
@@ -273,6 +275,30 @@ class OpenPagesTests {
     }
 
     @Test
+    fun pinningAPageTakesItOutOfTheList() {
+        val pages = store()
+        val page = pages.open(a)
+        pages.promote(page.id) { exit }
+
+        pages.pinned(page.id, a, ::sameDocument)
+
+        assertFalse(pages.page(page.id)!!.isKept)
+        assertTrue(store().pages.value.isEmpty())
+    }
+
+    @Test
+    fun aPinOfAnEarlierAddressLeavesAMovedPageKept() {
+        val pages = store()
+        val page = pages.open(a)
+        pages.promote(page.id) { exit }
+        pages.update(page.id, b, "")
+
+        pages.pinned(page.id, a, ::sameDocument)
+
+        assertTrue(pages.page(page.id)!!.isKept)
+    }
+
+    @Test
     fun aPagesWayBackEndsWhenItsOpenerGoesWithTheBrowser() {
         val pages = store()
         // A space's untouched tab: it is the one that does not stay.
@@ -292,7 +318,7 @@ class OpenPagesTests {
         val used = pages.open(b)
         val start = clock
 
-        clock += DayMs
+        clock += KeptPageLifetime.DAY.millis!!
         pages.markActiveUsed()
 
         assertEquals(start, pages.page(idle.id)!!.lastUsedAt)
@@ -329,10 +355,123 @@ class OpenPagesTests {
         val used = pages.open(b)
         val start = clock
 
-        clock += 20 * DayMs
+        clock += 20 * KeptPageLifetime.DAY.millis!!
         pages.endSession { exit }
         assertEquals(start, pages.page(idle.id)!!.lastUsedAt)
         assertEquals(clock, pages.page(used.id)!!.lastUsedAt)
+
+        clock += 10 * KeptPageLifetime.DAY.millis!!
+        pages.closeExpired(KeptPageLifetime.MONTH)
+        assertEquals(listOf(used.id), pages.pages.value.map { it.id })
+    }
+
+    @Test
+    fun pagesCloseAfterTheChosenPeriod() {
+        val pages = store()
+        pages.open(a)
+        pages.endSession { exit }
+
+        clock += KeptPageLifetime.DAY.millis!! - 1
+        pages.closeExpired(KeptPageLifetime.DAY)
+        assertEquals(1, pages.pages.value.size)
+
+        clock += 1
+        pages.closeExpired(KeptPageLifetime.DAY)
+        assertTrue(pages.pages.value.isEmpty())
+        assertTrue(store().pages.value.isEmpty())
+    }
+
+    @Test
+    fun pagesCloseAfterTwelveHoursWhenThatIsChosen() {
+        val pages = store()
+        pages.open(a)
+        pages.endSession { exit }
+
+        clock += 12 * 60 * 60 * 1000L - 1
+        pages.closeExpired(KeptPageLifetime.TWELVE_HOURS)
+        assertEquals(1, pages.pages.value.size)
+
+        clock += 1
+        pages.closeExpired(KeptPageLifetime.TWELVE_HOURS)
+        assertTrue(pages.pages.value.isEmpty())
+        assertTrue(store().pages.value.isEmpty())
+    }
+
+    @Test
+    fun pagesCloseAfterThreeDaysWhenThatIsChosen() {
+        val pages = store()
+        pages.open(a)
+        pages.endSession { exit }
+
+        clock += 3 * 24 * 60 * 60 * 1000L - 1
+        pages.closeExpired(KeptPageLifetime.THREE_DAYS)
+        assertEquals(1, pages.pages.value.size)
+
+        clock += 1
+        pages.closeExpired(KeptPageLifetime.THREE_DAYS)
+        assertTrue(pages.pages.value.isEmpty())
+        assertTrue(store().pages.value.isEmpty())
+    }
+
+    @Test
+    fun theLifetimesAreInTheMenuOrder() {
+        assertEquals(
+            listOf(
+                KeptPageLifetime.TWELVE_HOURS,
+                KeptPageLifetime.DAY,
+                KeptPageLifetime.THREE_DAYS,
+                KeptPageLifetime.WEEK,
+                KeptPageLifetime.MONTH,
+                KeptPageLifetime.NEVER,
+            ),
+            KeptPageLifetime.entries,
+        )
+    }
+
+    @Test
+    fun thePageOnScreenNeverExpires() {
+        val pages = store()
+        val page = pages.open(a)
+        pages.promote(page.id) { exit }
+
+        clock += 10 * KeptPageLifetime.DAY.millis!!
+        pages.closeExpired(KeptPageLifetime.DAY)
+
+        assertEquals(page.id, pages.activeId.value)
+    }
+
+    @Test
+    fun aSpaceTabNeverExpires() {
+        val pages = store()
+        val page = pages.open(a, openedFromSpace = true)
+        pages.endSession { exit.copy(browsedAway = true) }
+
+        clock += 365 * KeptPageLifetime.DAY.millis!!
+        pages.closeExpired(KeptPageLifetime.DAY)
+
+        assertEquals(listOf(page.id), pages.pages.value.map { it.id })
+    }
+
+    @Test
+    fun pagesStayWhenNoLifetimeIsChosen() {
+        val pages = store()
+        val page = pages.open(a)
+        pages.endSession { exit }
+
+        clock += 365 * KeptPageLifetime.DAY.millis!!
+        pages.closeExpired(KeptPageLifetime.NEVER)
+
+        assertEquals(listOf(page.id), pages.pages.value.map { it.id })
+    }
+
+    @Test
+    fun pagesCloseAfterAMonthUnlessToldOtherwise() {
+        assertEquals(KeptPageLifetime.MONTH, KeptPageLifetime.fromStorage(null))
+        assertEquals(KeptPageLifetime.MONTH, KeptPageLifetime.fromStorage("nonsense"))
+        assertEquals(KeptPageLifetime.TWELVE_HOURS, KeptPageLifetime.fromStorage("twelve_hours"))
+        assertEquals(KeptPageLifetime.DAY, KeptPageLifetime.fromStorage("day"))
+        assertEquals(KeptPageLifetime.THREE_DAYS, KeptPageLifetime.fromStorage("three_days"))
+        assertEquals(KeptPageLifetime.NEVER, KeptPageLifetime.fromStorage("never"))
     }
 
     @Test
@@ -343,6 +482,20 @@ class OpenPagesTests {
 
         assertEquals(listOf(page.id), pages.pages.value.map { it.id })
         assertEquals(listOf(a), store().pages.value.map { it.url })
+    }
+
+    @Test
+    fun aPageThatWasPinnedStaysOnceTheUserBrowsesOn() {
+        val pages = store()
+        val page = pages.open(a)
+        pages.promote(page.id) { exit }
+
+        pages.pinned(page.id, a, ::sameDocument)
+        assertFalse(pages.page(page.id)!!.isKept)
+
+        pages.update(page.id, b, "")
+        pages.endSession { exit }
+        assertEquals(listOf(page.id), pages.pages.value.map { it.id })
     }
 
     @Test
@@ -394,9 +547,5 @@ class OpenPagesTests {
     fun aPrivatePageFromBeforeProfilesGetsOneOfItsOwn() {
         val raw = """[{"id":"a","url":"https://a.example/","title":"A","keptAt":1,"lastUsedAt":1,"isPrivate":true}]"""
         assertEquals("private-a", OpenPagesStore.decode(raw).single().privateProfile)
-    }
-
-    private companion object {
-        const val DayMs = 24 * 60 * 60 * 1000L
     }
 }

@@ -30,8 +30,6 @@ android {
         // .github/workflows/upstream-sync.yml); otherwise the line above.
         providers.gradleProperty("zsyncVersionCode").orNull?.toIntOrNull()?.let { versionCode = it }
         vectorDrawables { useSupportLibrary = true }
-        // Whether browser passkeys start on; only the test build turns it on.
-        buildConfigField("boolean", "BROWSER_PASSKEYS_DEFAULT", "false")
     }
 
     signingConfigs {
@@ -69,19 +67,10 @@ android {
         create("sideBySide") {
             initWith(getByName("release"))
             applicationIdSuffix = ".z"
-            versionNameSuffix = "-z"
+            // A test build from the workflow in .github/workflows/test-apk.yml adds
+            // its own tag after the suffix.
+            versionNameSuffix = "-z" + (providers.gradleProperty("zsyncVersionNameSuffix").orNull ?: "")
             matchingFallbacks += "release"
-        }
-        // Side-by-side test build: release optimizations (R8, resource
-        // shrinking) under its own application id and label, signed with the
-        // debug key, so it installs next to the Play Store app.
-        create("staging") {
-            initWith(getByName("release"))
-            applicationIdSuffix = ".test"
-            versionNameSuffix = "-test"
-            signingConfig = signingConfigs.getByName("debug")
-            matchingFallbacks += "release"
-            buildConfigField("boolean", "BROWSER_PASSKEYS_DEFAULT", "true")
         }
     }
     compileOptions {

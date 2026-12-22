@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import de.kjell.zencompanion.data.BrowserHistory
 import de.kjell.zencompanion.data.BrowserSettings
 import de.kjell.zencompanion.data.InMemorySiteTranslationRules
+import de.kjell.zencompanion.data.KeptPageLifetime
 import de.kjell.zencompanion.sync.HistorySyncService
 import de.kjell.zencompanion.data.OpenPage
 import de.kjell.zencompanion.data.OpenPagesStore
@@ -214,13 +215,6 @@ class PageSession(
     var privateProfile by mutableStateOf<String?>(null)
         private set
     val isPrivate: Boolean get() = privateProfile != null
-    /** Little Tara: see [OpenPage.littleTara]. */
-    var littleTara by mutableStateOf(false)
-        private set
-
-    fun makeLittleTara(value: Boolean) {
-        littleTara = value
-    }
     /**
      * Whose lock this page goes by: its own, even when a popup shares its
      * opener's profile. A preview goes by the page it came from.
@@ -509,11 +503,17 @@ class BrowserPages(
         // The desktop choice stays with the page the same way.
         viewModel.onPageDesktopChange = { next -> store.updateDesktop(id, next) }
         if (page.desktop == null) store.updateDesktop(id, desktop)
-        // A pinned page belongs to its space: the sidebar lists it there, still open.
-        viewModel.onPinStarted = { url -> store.markPinned(id, url) }
+        // With "Keep tabs after pinning" on, a pinned page is still its own
+        // page: it is neither marked nor given up.
+        viewModel.onPinStarted = { url ->
+            if (!BrowserSettings.getKeepPinnedTabs(context)) store.markPinned(id, url)
+        }
         viewModel.onPinFailed = { store.unmarkPinned(id) }
-        viewModel.onPinned = { _ ->
-            sessions[id]?.let(::holdReleasedShot)
+        viewModel.onPinned = { url ->
+            if (!BrowserSettings.getKeepPinnedTabs(context)) {
+                store.pinned(id, url, PageTitle::sameDocument)
+                sessions[id]?.let(::holdReleasedShot)
+            }
         }
         val session = PageSession(
             id,
@@ -525,7 +525,6 @@ class BrowserPages(
             isActive = { active?.id == id },
         )
         session.makePrivate(page.privateProfile)
-        session.makeLittleTara(page.littleTara)
         if (page.isKept) {
             // The history file is read once a WebView asks for it ([takeHistory]).
             // Coming back to a page is not visiting it again.
@@ -546,8 +545,6 @@ class BrowserPages(
         profile: String? = null,
         /** False: the page joins beside its opener and the browser slides to it. */
         activates: Boolean = true,
-        /** A new Little Tara page; a page a link opens from one is Little Tara too. */
-        littleTara: Boolean = false,
     ): PageSession {
         if (activates) leaveScreen(store.activeId.value)
         // A page opened from a private one is private too, with data of its
@@ -563,7 +560,6 @@ class BrowserPages(
             openerId,
             privateProfile,
             activates,
-            littleTara || openerId?.let(store::page)?.littleTara == true,
         )
         // A page opened from an open private one, or a preview kept as a page:
         // what was on screen stays open.
@@ -995,12 +991,18 @@ class BrowserPages(
         keptShotsToDisk()
     }
 
+    fun closeExpired() {
+        store.closeExpired(BrowserSettings.getKeptPageLifetime(context))
+    }
+
+    fun lifetime(): KeptPageLifetime = BrowserSettings.getKeptPageLifetime(context)
+
     private fun exit(page: OpenPage): OpenPagesStore.PageExit {
         val session = sessions[page.id]
         val state = session?.viewModel?.state?.value
         return OpenPagesStore.PageExit(
             failed = state?.pageError != null,
-            pinnedHere = false,
+            pinnedHere = PageTitle.sameDocument(page.pinnedUrl.orEmpty(), page.url),
             browsedAway = session?.webView?.canGoBack() ?: (state?.canGoBack == true),
         )
     }

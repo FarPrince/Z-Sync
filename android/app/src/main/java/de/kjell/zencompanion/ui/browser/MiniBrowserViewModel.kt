@@ -11,7 +11,6 @@ import de.kjell.zencompanion.R
 import de.kjell.zencompanion.data.BrowserHistory
 import de.kjell.zencompanion.data.BrowserVisit
 import de.kjell.zencompanion.data.SaveKind
-import de.kjell.zencompanion.data.AppContextHolder
 import de.kjell.zencompanion.data.SearchEngines
 import de.kjell.zencompanion.data.SearchSuggestions
 import de.kjell.zencompanion.data.visitSuggestions
@@ -20,8 +19,6 @@ import de.kjell.zencompanion.data.AddressEntry
 import de.kjell.zencompanion.data.AddressKind
 import de.kjell.zencompanion.data.AddressQuery
 import de.kjell.zencompanion.data.AddressScope
-import de.kjell.zencompanion.data.SiteSearch
-import de.kjell.zencompanion.data.SiteSearches
 import de.kjell.zencompanion.data.AddressSearch
 import de.kjell.zencompanion.data.BookmarksSource
 import de.kjell.zencompanion.sync.BookmarkNode
@@ -98,12 +95,9 @@ data class AddressSuggestion(
     val kind: AddressKind? = null,
     /** What a space row does: the space's index. */
     val command: String? = null,
-    /** The site a row offers to search: Tab or a tap puts it before the text. */
-    val site: SiteSearch? = null,
 ) {
     val id: String
         get() = when {
-            site != null -> "site:${site.name}"
             command != null -> "${kind?.name?.lowercase()}:$command"
             visit != null -> "${(kind ?: AddressKind.HISTORY).name.lowercase()}:${visit.url}"
             else -> "search:$text"
@@ -276,10 +270,6 @@ class MiniBrowserViewModel(
         val historySuggestions: List<BrowserVisit> = emptyList(),
         /** The scope the field recognized, worn as a pill before the text. */
         val addressScope: AddressScope? = null,
-        /** The site the field searches, worn as a pill before the text. */
-        val siteSearch: SiteSearch? = null,
-        /** The site the text names, offered for Tab or a tap. */
-        val siteOffer: SiteSearch? = null,
         /** Bookmarks, tabs and spaces for the same text, above the history. */
         val sourceSuggestions: List<AddressEntry> = emptyList(),
         val suggestions: List<String> = emptyList(),
@@ -561,21 +551,12 @@ class MiniBrowserViewModel(
     fun onAddressTextChange(value: TextFieldValue) {
         // A scope word followed by a space becomes a pill, and only the rest
         // stays in the field.
-        val plain = _state.value.addressScope == null && _state.value.siteSearch == null
-        val pill = if (plain) AddressQuery.pill(value.text) else null
-        // A site keyword and a space does the same for a site search.
-        val sites = if (plain) siteSearches() else emptyList()
-        val keyword = if (plain && pill == null) SiteSearches.keywordPill(value.text, sites) else null
+        val pill = if (_state.value.addressScope == null) AddressQuery.pill(value.text) else null
         _state.update {
-            when {
-                pill != null ->
-                    it.copy(addressScope = pill.scope, addressText = TextFieldValue(pill.text, TextRange(pill.text.length)))
-                keyword != null ->
-                    it.copy(siteSearch = keyword.first, siteOffer = null, addressText = TextFieldValue(keyword.second, TextRange(keyword.second.length)))
-                else -> it.copy(
-                    addressText = value,
-                    siteOffer = if (plain) SiteSearches.offer(value.text, sites) else null,
-                )
+            if (pill == null) {
+                it.copy(addressText = value)
+            } else {
+                it.copy(addressScope = pill.scope, addressText = TextFieldValue(pill.text, TextRange(pill.text.length)))
             }
         }
         refreshSuggestions()
@@ -583,25 +564,9 @@ class MiniBrowserViewModel(
 
     /** Backspace on an empty field takes the pill off, and the field searches everything again. */
     fun clearAddressScope() {
-        if (_state.value.addressScope == null && _state.value.siteSearch == null) return
-        _state.update { it.copy(addressScope = null, siteSearch = null) }
+        if (_state.value.addressScope == null) return
+        _state.update { it.copy(addressScope = null) }
         refreshSuggestions()
-    }
-
-    /** Tab, or a tap on the offered row: the field now searches that site, with an empty text. */
-    fun acceptSiteOffer() {
-        val site = _state.value.siteOffer ?: return
-        suggestionsSuspended = false
-        _state.update {
-            it.copy(siteSearch = site, siteOffer = null, addressText = TextFieldValue(""))
-        }
-        refreshSuggestions()
-    }
-
-    /** The built-in sites and the installed engines, with the custom ones read when the field is typed in. */
-    private fun siteSearches(): List<SiteSearch> {
-        val ctx = runCatching { AppContextHolder.appContext }.getOrNull()
-        return SiteSearches.all(if (ctx != null) SearchEngines.all(ctx) else SearchEngines.builtIn)
     }
 
     fun onAddressFocusChange(focused: Boolean) {
@@ -618,8 +583,6 @@ class MiniBrowserViewModel(
             it.copy(
                 isAddressFocused = focused,
                 addressScope = null,
-                siteSearch = null,
-                siteOffer = null,
                 addressAtFocus = if (focused) text else "",
                 suggestions = if (focused) it.suggestions else emptyList(),
                 historySuggestions = if (focused) it.historySuggestions else emptyList(),
@@ -791,10 +754,6 @@ class MiniBrowserViewModel(
      */
     fun submitAddress(input: String): String {
         closeSuggestions()
-        // A site search opens the site's results, or its front page with no words.
-        _state.value.siteSearch?.let { site ->
-            return if (input.isBlank()) site.home else site.formatQuery(input)
-        }
         return formatBrowserInput(input)
     }
 
@@ -830,12 +789,6 @@ class MiniBrowserViewModel(
     private fun refreshSuggestions() {
         suggestionJob?.cancel()
         if (suggestionsSuspended || !_state.value.isAddressFocused) {
-            clearSuggestionLists()
-            publishSuggestionRows()
-            return
-        }
-        // A site search asks nothing of the engine and lists nothing of the sources.
-        if (_state.value.siteSearch != null) {
             clearSuggestionLists()
             publishSuggestionRows()
             return
@@ -915,8 +868,6 @@ class MiniBrowserViewModel(
             }
             val unseen = state.suggestions.filter { named.add(it.lowercase()) }
             rows += SearchSuggestions.fitting(unseen, rows.size).map { AddressSuggestion(it) }
-            // The site the text names is the row right above the bar.
-            state.siteOffer?.let { rows.add(0, AddressSuggestion(it.name, kind = null, site = it)) }
             state.copy(suggestionRows = rows)
         }
     }

@@ -151,12 +151,6 @@ object SnapshotCache {
         cache(SpacesSyncCacheOps.renameTab(current, tabId, staticLabel, fetchedAtMillis))
     }
 
-    /** A normal tab follows the page it mirrors to a new address and title. */
-    fun retargetCachedTab(tabId: String, url: String, title: String, fetchedAtMillis: Long) {
-        val current = cachedSnapshotShared ?: return
-        cache(SpacesSyncCacheOps.retargetTab(current, tabId, url, title, fetchedAtMillis))
-    }
-
     fun moveCachedTab(tabId: String, folderId: String?, spaceId: String, fetchedAtMillis: Long) {
         val current = cachedSnapshotShared ?: return
         cache(SpacesSyncCacheOps.moveTab(current, tabId, folderId, spaceId, fetchedAtMillis))
@@ -282,28 +276,6 @@ internal object SpacesSyncCacheOps {
         }
         return false
     }
-
-    /** Sets the address and title of a normal tab; pinned tabs and essentials are left alone. */
-    fun retargetTab(
-        snapshot: ZenSpaces.ZenSnapshot,
-        tabId: String,
-        url: String,
-        title: String,
-        fetchedAtMillis: Long,
-    ): ZenSpaces.ZenSnapshot = snapshot.copy(
-        spaces = snapshot.spaces.map { space ->
-            space.copy(
-                tabs = space.tabs.map { item ->
-                    if (item is ZenSpaces.ZenItem.Tab && item.tab.id == tabId) {
-                        ZenSpaces.ZenItem.Tab(item.tab.copy(url = url, title = title))
-                    } else {
-                        item
-                    }
-                },
-            )
-        },
-        fetchedAtMillis = fetchedAtMillis,
-    )
 
     fun renameTab(
         snapshot: ZenSpaces.ZenSnapshot,

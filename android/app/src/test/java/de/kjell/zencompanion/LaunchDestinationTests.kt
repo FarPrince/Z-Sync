@@ -25,10 +25,10 @@ class LaunchDestinationTests {
     }
 
     @Test
-    fun spacesWhenNeverChosen() {
-        assertEquals(LaunchDestination.SPACES, LaunchDestination.fromStorage(null))
-        assertEquals(LaunchDestination.SPACES, LaunchDestination.fromStorage("elsewhere"))
-        assertEquals(LaunchDestination.SPACES, repository().load().launchDestination)
+    fun tabsWhenNeverChosen() {
+        assertEquals(LaunchDestination.TABS, LaunchDestination.fromStorage(null))
+        assertEquals(LaunchDestination.TABS, LaunchDestination.fromStorage("elsewhere"))
+        assertEquals(LaunchDestination.TABS, repository().load().launchDestination)
     }
 
     @Test
@@ -39,10 +39,10 @@ class LaunchDestinationTests {
     }
 
     @Test
-    fun theOldSwitchOffReadsAsSpaces() {
+    fun theOldSwitchOffReadsAsTabs() {
         context.prefs.edit().putBoolean("open_into_search", false).apply()
 
-        assertEquals(LaunchDestination.SPACES, repository().load().launchDestination)
+        assertEquals(LaunchDestination.TABS, repository().load().launchDestination)
     }
 
     @Test

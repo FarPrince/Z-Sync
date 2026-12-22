@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.kjell.zencompanion.R
 import de.kjell.zencompanion.data.CookieBannerMode
+import de.kjell.zencompanion.data.KeptPageLifetime
 import de.kjell.zencompanion.data.LaunchDestination
 import de.kjell.zencompanion.data.OnboardingChoices
 import de.kjell.zencompanion.data.OnboardingOpening
@@ -72,14 +73,14 @@ import de.kjell.zencompanion.ui.components.rememberIsDefaultBrowser
 import de.kjell.zencompanion.ui.theme.LocalZenColors
 import de.kjell.zencompanion.ui.theme.ZenLayout
 
-internal enum class OnboardingStep { WELCOME, SEARCH, PRIVACY, FORK, SPACES, DEFAULT_BROWSER, START, MORE }
+internal enum class OnboardingStep { WELCOME, SEARCH, PRIVACY, ARCHIVE, FORK, SPACES, DEFAULT_BROWSER, START, MORE }
 
 /**
  * The pages in order. The default browser comes late: its button can leave
  * the app, and by then the rest is chosen.
  */
 internal fun onboardingPath(usesZen: Boolean, offersDefaultBrowser: Boolean): List<OnboardingStep> = buildList {
-    addAll(listOf(OnboardingStep.WELCOME, OnboardingStep.SEARCH, OnboardingStep.PRIVACY, OnboardingStep.FORK))
+    addAll(listOf(OnboardingStep.WELCOME, OnboardingStep.SEARCH, OnboardingStep.PRIVACY, OnboardingStep.ARCHIVE, OnboardingStep.FORK))
     if (usesZen) add(OnboardingStep.SPACES)
     if (offersDefaultBrowser) add(OnboardingStep.DEFAULT_BROWSER)
     add(OnboardingStep.START)
@@ -377,6 +378,13 @@ private fun StepContent(
                 onCookies = { onChoices(choices.copy(cookies = it)) },
             )
         }
+        OnboardingStep.ARCHIVE -> OnboardingPage(
+            title = stringResource(R.string.onboarding_archive_title),
+            subtitle = stringResource(R.string.onboarding_archive_subtitle),
+            art = { ArchiveDemo(choices.keptPageLifetime) },
+        ) {
+            ArchiveChoices(choices.keptPageLifetime) { onChoices(choices.copy(keptPageLifetime = it)) }
+        }
         OnboardingStep.FORK -> OnboardingPage(
             title = stringResource(R.string.onboarding_zen_title),
             subtitle = stringResource(R.string.onboarding_zen_subtitle),
@@ -414,14 +422,15 @@ private fun StepContent(
 /** The choices across a process the system ended. */
 internal val OnboardingChoicesSaver = listSaver<OnboardingChoices, Any>(
     save = {
-        listOf(it.searchEngineId, it.blocksAdsAndTrackers, it.cookies.name, it.launchDestination.name)
+        listOf(it.searchEngineId, it.blocksAdsAndTrackers, it.cookies.name, it.keptPageLifetime.name, it.launchDestination.name)
     },
     restore = {
         OnboardingChoices(
             searchEngineId = it[0] as String,
             blocksAdsAndTrackers = it[1] as Boolean,
             cookies = CookieBannerMode.valueOf(it[2] as String),
-            launchDestination = LaunchDestination.valueOf(it[3] as String),
+            keptPageLifetime = KeptPageLifetime.valueOf(it[3] as String),
+            launchDestination = LaunchDestination.valueOf(it[4] as String),
         )
     },
 )

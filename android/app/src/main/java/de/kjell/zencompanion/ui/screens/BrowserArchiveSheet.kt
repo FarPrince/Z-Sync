@@ -1,0 +1,115 @@
+package de.kjell.zencompanion.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import de.kjell.zencompanion.R
+import de.kjell.zencompanion.data.ClosedPage
+import de.kjell.zencompanion.data.KeptPageLifetime
+import de.kjell.zencompanion.ui.sheets.ZenSheet
+import de.kjell.zencompanion.ui.theme.LocalZenColors
+import de.kjell.zencompanion.ui.theme.ZenSheetTopBar
+
+/** The sheet's two views: this phone's closed tabs, and its history behind them. */
+private const val CLOSED_VIEW = 0
+private const val HISTORY_VIEW = 1
+
+/**
+ * The browser's archive, this phone's own: the pages it closed, grouped by
+ * day, and the pages it opened one button away.
+ *
+ * Closing tabs is what the sheet is for, so they own the first screen. The
+ * history is a sub-view of the same sheet, with the back arrow and the system
+ * Back returning here before the sheet itself closes.
+ *
+ * The synced Zen archive is hidden for now — no switch and no page of its own;
+ * its content still lives in [de.kjell.zencompanion.ui.sheets.SyncedActivityContent]
+ * and can come back into this sheet.
+ */
+@Composable
+internal fun BrowserArchiveSheet(
+    signedIn: Boolean,
+    /** The Zen archive's content; kept for when the archive returns to this sheet. */
+    zenArchive: (@Composable (onOpenUrl: (String) -> Unit) -> Unit)? = null,
+    onOpenUrl: (String) -> Unit,
+    /** Opens on the history, the closed tabs one Back away. */
+    startsOnHistory: Boolean = false,
+    /** A page from "Closed Tabs", reopened as a page of its own. */
+    onOpenClosed: (ClosedPage) -> Unit,
+    /** When unused tabs are archived: the archive's top row, as in Settings. */
+    keptPageLifetime: KeptPageLifetime,
+    onSetKeptPageLifetime: (KeptPageLifetime) -> Unit,
+    onClose: () -> Unit,
+) {
+    val zen = LocalZenColors.current
+    var view by rememberSaveable {
+        mutableIntStateOf(if (startsOnHistory) HISTORY_VIEW else CLOSED_VIEW)
+    }
+    val showsHistory = view == HISTORY_VIEW
+
+    // The sheet's own fill is the grouped ground: its shape stays the sheet's
+    // (rounded, inset like Settings), instead of a plain rectangle painted
+    // inside it.
+    ZenSheet(onDismiss = onClose, skipPartiallyExpanded = true, containerColor = zen.grouped) {
+        // Inside the sheet's content: the modal sheet's dialog owns Back at the
+        // window level, so a handler composed outside it never sees the press.
+        BackHandler(enabled = showsHistory) { view = CLOSED_VIEW }
+        Column(modifier = Modifier.fillMaxSize()) {
+            // One bar, one title: the archive's closed tabs are its first
+            // page, and the history is one visible button away (as on iOS),
+            // pushed as a page of its own with a back arrow.
+            ZenSheetTopBar(
+                title = stringResource(
+                    if (showsHistory) R.string.archive_history else R.string.archive_title,
+                ),
+                onClose = onClose,
+                onBack = if (showsHistory) { { view = CLOSED_VIEW } } else null,
+                actions = {
+                    if (!showsHistory) {
+                        IconButton(
+                            onClick = { view = HISTORY_VIEW },
+                            shapes = IconButtonDefaults.shapes(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.History,
+                                contentDescription = stringResource(R.string.archive_history),
+                            )
+                        }
+                    }
+                },
+            )
+
+            // Taken out for now: the "This phone"/"Zen" switch and the synced
+            // archive page behind it; this sheet is this phone's alone.
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                if (showsHistory) {
+                    BrowserHistoryContent(onOpen = onOpenUrl)
+                } else {
+                    ClosedTabsContent(
+                        lifetime = keptPageLifetime,
+                        onSetLifetime = onSetKeptPageLifetime,
+                        onOpen = onOpenClosed,
+                    )
+                }
+            }
+        }
+    }
+}
