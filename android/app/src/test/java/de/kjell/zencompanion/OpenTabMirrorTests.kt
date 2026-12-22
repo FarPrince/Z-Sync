@@ -92,12 +92,13 @@ class OpenTabMirrorTests {
     }
 
     @Test
-    fun privateSpaceOwnedPinnedAndNonWebPagesAreSkipped() {
+    fun privateLittleTaraSpaceOwnedPinnedAndNonWebPagesAreSkipped() {
         val m = mirror().also { it.enable(emptyList()) }
         val remote = FakeRemote()
         run(
             m, remote,
             page("p", "https://p.example/") { it.copy(privateProfile = "x") },
+            page("l", "https://l.example/") { it.copy(littleTara = true) },
             page("s", "https://s.example/") { it.copy(openedFromSpace = true) },
             page("n", "https://n.example/") { it.copy(pinnedUrl = "https://n.example/") },
             page("f", "file:///a"),

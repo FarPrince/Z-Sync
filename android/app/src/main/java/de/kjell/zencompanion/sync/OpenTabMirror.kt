@@ -214,12 +214,12 @@ class OpenTabMirror(private val file: File) {
 
     companion object {
         /**
-         * A page that is a tab in Zen: a web address, not private, not a
+         * A page that is a tab in Zen: a web address, not private or Little Tara, not a
          * space's own tab and not the page a pin was made from (its pinned
          * copy is already in Zen).
          */
         fun isMirrorable(page: OpenPage): Boolean =
-            !page.isPrivate &&
+            page.syncsToSpace &&
                 !page.openedFromSpace &&
                 page.pinnedUrl == null &&
                 KeptPagesPolicy.isWebAddress(page.url)

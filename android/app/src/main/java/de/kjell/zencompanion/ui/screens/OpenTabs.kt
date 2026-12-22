@@ -90,7 +90,7 @@ internal class OpenTabs(
     val pinsIntoFolders: Boolean,
     val onOpen: (String) -> Unit,
     val onClose: (String) -> Unit,
-    val onNewTab: () -> Unit,
+    val onNewTab: (NewPageKind) -> Unit,
     val onHistory: () -> Unit,
     val onSettings: (() -> Unit)?,
     val onPin: (OpenPage, PinDestination) -> Unit,
@@ -153,10 +153,10 @@ internal fun OpenTabsHost(
             drawer.showRequestedPage()
         },
         onClose = { id -> pages.close(id) },
-        onNewTab = {
+        onNewTab = { kind ->
             pages.releaseSwitchingOrder()
             pages.updateSpaces(spaces, spaces.firstOrNull()?.id.orEmpty())
-            pages.open(null)
+            pages.openBlank(kind)
             drawer.showRequestedPage()
         },
         onHistory = onHistory,
@@ -259,10 +259,33 @@ internal fun SidebarToolbar(modifier: Modifier = Modifier) {
             }
         }
         Spacer(Modifier.weight(1f))
-        TextButton(onClick = tabs.onNewTab, shapes = ButtonDefaults.shapes()) {
-            Icon(Icons.Outlined.Add, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.sidebar_new_tab), color = ink)
+        // A tap opens a new tab; a long press offers a private or a Little Tara one.
+        var newTabMenu by remember { mutableStateOf(false) }
+        val context = LocalContext.current
+        Box {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .combinedClickable(
+                        onClick = { tabs.onNewTab(NewPageKind.NORMAL) },
+                        onLongClick = {
+                            Haptics.perform(context, Haptics.Kind.IMPACT)
+                            newTabMenu = true
+                        },
+                    )
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.Add, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.sidebar_new_tab), color = ink)
+            }
+            NewPageMenu(
+                expanded = newTabMenu,
+                onDismiss = { newTabMenu = false },
+                onNewPrivatePage = { tabs.onNewTab(NewPageKind.PRIVATE) },
+                onNewLittleTaraPage = { tabs.onNewTab(NewPageKind.LITTLE_TARA) },
+            )
         }
     }
 }

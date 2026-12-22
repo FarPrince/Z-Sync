@@ -126,6 +126,7 @@ object BrowserSettings {
     const val KEY_OPEN_SPACE_LINKS_EXTERNALLY = "open_space_links_externally"
     const val KEY_ESSENTIALS_COLUMNS = "essentials_columns"
     const val KEY_SAVE_KIND = "save_tab_kind"
+    const val KEY_SYNC_OPEN_TABS = "sync_open_tabs"
     /** The single source choice before the two switches; read only to seed them. */
     const val KEY_BOOKMARKS_SOURCE = "bookmarks_source"
     const val KEY_BOOKMARKS_CUSTOM_ENABLED = "bookmarksCustomEnabled"
@@ -294,6 +295,18 @@ object BrowserSettings {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_ESSENTIALS_COLUMNS, columns.storageValue)
+            .apply()
+    }
+
+    /** Whether the pages open here are mirrored as normal tabs in Zen. On unless turned off. */
+    fun getSyncOpenTabs(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_SYNC_OPEN_TABS, true)
+
+    fun setSyncOpenTabs(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_SYNC_OPEN_TABS, enabled)
             .apply()
     }
 

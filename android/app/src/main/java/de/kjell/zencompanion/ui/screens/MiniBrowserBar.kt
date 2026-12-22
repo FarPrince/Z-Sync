@@ -336,7 +336,7 @@ internal fun MiniBrowserBar(
      */
     beforeMenu: (open: () -> Unit) -> Unit = { it() },
     /** The bar's plus: a new page. */
-    onNewPage: () -> Unit = {},
+    onNewPage: (NewPageKind) -> Unit = {},
     /** The long press on the new page button: a private page, a Little Tara page. */
     onNewPrivatePage: () -> Unit = {},
     onNewLittleTaraPage: () -> Unit = {},
@@ -939,24 +939,38 @@ private fun BarActions(
     modifier: Modifier = Modifier,
     ink: Color,
     menuOpen: Boolean,
-    onNewPage: () -> Unit,
+    onNewPage: (NewPageKind) -> Unit,
     onToggleMenu: () -> Unit,
 ) {
     val context = LocalContext.current
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Spacer(Modifier.width(ActionGap))
-        DockButton(
-            icon = Icons.Outlined.Add,
-            description = stringResource(R.string.kept_new_page),
-            tint = ink,
-            width = ActionSide,
-            height = ActionSide,
-            iconSize = PageDockIcon,
-            onClick = {
-                Haptics.perform(context, Haptics.Kind.IMPACT)
-                onNewPage()
-            },
-        )
+        // A tap opens a new page; a long press offers a private or a Little Tara one.
+        var newPageMenu by remember { mutableStateOf(false) }
+        Box {
+            DockButton(
+                icon = Icons.Outlined.Add,
+                description = stringResource(R.string.kept_new_page),
+                tint = ink,
+                width = ActionSide,
+                height = ActionSide,
+                iconSize = PageDockIcon,
+                onLongClick = {
+                    Haptics.perform(context, Haptics.Kind.IMPACT)
+                    newPageMenu = true
+                },
+                onClick = {
+                    Haptics.perform(context, Haptics.Kind.IMPACT)
+                    onNewPage(NewPageKind.NORMAL)
+                },
+            )
+            NewPageMenu(
+                expanded = newPageMenu,
+                onDismiss = { newPageMenu = false },
+                onNewPrivatePage = { onNewPage(NewPageKind.PRIVATE) },
+                onNewLittleTaraPage = { onNewPage(NewPageKind.LITTLE_TARA) },
+            )
+        }
         Spacer(Modifier.width(ActionGap))
         DockButton(
             icon = if (menuOpen) Icons.Outlined.Close else Icons.Outlined.MoreVert,

@@ -1099,6 +1099,7 @@ private fun SpacesBrowserRoot(viewModel: AppViewModel) {
             onSetOpenSpaceLinksExternally = { viewModel.setOpenSpaceLinksExternally(it) },
             onSetEssentialsColumns = { viewModel.setEssentialsColumns(it) },
             onSetSaveKind = { viewModel.setSaveKind(it) },
+            onSetSyncOpenTabs = { viewModel.setSyncOpenTabs(it) },
             onSetCustomBookmarksEnabled = { viewModel.setCustomBookmarksEnabled(it) },
             onSetLaunchDestination = { viewModel.setLaunchDestination(it) },
             onSetSpacesFullScreen = { viewModel.setSpacesFullScreen(it) },

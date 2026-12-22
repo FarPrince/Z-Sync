@@ -211,6 +211,8 @@ data class PreferencesState(
     val essentialsColumns: EssentialsColumns = EssentialsColumns.AUTOMATIC,
     /** Pinned (default) or normal tab for tabs saved from share/mini browser. */
     val saveKind: SaveKind = SaveKind.PINNED,
+    /** Pages open here are mirrored as normal tabs in a Zen space. */
+    val syncOpenTabs: Boolean = true,
     /** The app's own bookmarks are on: their page sits before the first space. */
     val bookmarksCustomEnabled: Boolean = true,
     /** What a cold start opens: the last tab (default), search or the sidebar. */
@@ -244,6 +246,7 @@ interface PreferencesRepository {
     fun setOpenSpaceLinksExternally(enabled: Boolean)
     fun setEssentialsColumns(columns: EssentialsColumns)
     fun setSaveKind(kind: SaveKind)
+    fun setSyncOpenTabs(enabled: Boolean) {}
     fun setCustomBookmarksEnabled(enabled: Boolean)
     fun setLaunchDestination(destination: LaunchDestination)
     fun setSpacesFullScreen(enabled: Boolean)
@@ -272,6 +275,7 @@ internal class AndroidPreferencesRepository(private val context: Context) : Pref
         openSpaceLinksExternally = BrowserSettings.getOpenSpaceLinksExternally(context),
         essentialsColumns = BrowserSettings.getEssentialsColumns(context),
         saveKind = BrowserSettings.getSaveKind(context),
+        syncOpenTabs = BrowserSettings.getSyncOpenTabs(context),
         bookmarksCustomEnabled = BrowserSettings.getBookmarkSourceSwitches(context).customEnabled,
         launchDestination = BrowserSettings.getLaunchDestination(context),
         spacesFullScreen = BrowserSettings.getSpacesFullScreen(context),
@@ -296,6 +300,9 @@ internal class AndroidPreferencesRepository(private val context: Context) : Pref
         BrowserSettings.setEssentialsColumns(context, columns)
 
     override fun setSaveKind(kind: SaveKind) = BrowserSettings.setSaveKind(context, kind)
+
+    override fun setSyncOpenTabs(enabled: Boolean) =
+        BrowserSettings.setSyncOpenTabs(context, enabled)
 
     override fun setCustomBookmarksEnabled(enabled: Boolean) =
         BrowserSettings.setCustomBookmarksEnabled(context, enabled)
@@ -1006,6 +1013,18 @@ class AppViewModel(
     fun setSaveKind(kind: SaveKind) {
         preferencesRepository.setSaveKind(kind)
         _preferences.value = _preferences.value.copy(saveKind = kind)
+    }
+
+    fun setSyncOpenTabs(enabled: Boolean) {
+        preferencesRepository.setSyncOpenTabs(enabled)
+        _preferences.value = _preferences.value.copy(syncOpenTabs = enabled)
+        // The pages open now stay on the phone; off, the tabs in Zen are left be.
+        val mirror = OpenTabMirror.shared(appContext)
+        if (enabled) {
+            mirror.enable(OpenPagesStore.shared(appContext).pages.value.map { it.id })
+        } else {
+            mirror.disable()
+        }
     }
 
     fun setCustomBookmarksEnabled(enabled: Boolean) {
